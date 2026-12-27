@@ -1,0 +1,17 @@
+# Jogo compilado e registos
+/jogo/
+/build/
+*.log
+*.exe
+*.dll
+*.app/
+*.dmg
+
+# ROM e o que sai dela
+*.z64
+*.n64
+*.v64
+
+# Sistema
+.DS_Store
+Thumbs.db
