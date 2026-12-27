@@ -1,0 +1,10 @@
+# Instala no MSYS2 o que falta para compilar. Usado por construir_windows.sh e codigo.sh, com ". ferramentas_windows.sh".
+case "${MSYSTEM:-}" in
+    UCRT64 | MINGW64) ;;
+    *) echo "[ERRO] Isto tem de correr no MSYS2, na janela UCRT64. Usa os ficheiros .bat." >&2; exit 1 ;;
+esac
+pacotes=(git make python "$MINGW_PACKAGE_PREFIX-gcc" "$MINGW_PACKAGE_PREFIX-SDL2" "$MINGW_PACKAGE_PREFIX-glew")
+if ! pacman -Q "${pacotes[@]}" >/dev/null 2>&1; then
+    echo "O MSYS2 vai mostrar o que falta instalar e pedir confirmação:"
+    pacman -S --needed "${pacotes[@]}" || { echo "[ERRO] Não foi possível instalar as ferramentas. Actualiza o MSYS2 com: pacman -Syu" >&2; exit 1; }
+fi

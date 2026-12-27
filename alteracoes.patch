@@ -1,0 +1,3800 @@
+diff --git a/Makefile b/Makefile
+index cfac1e8..afefaf3 100644
+--- a/Makefile
++++ b/Makefile
+@@ -4,0 +5,5 @@ include util.mk
++# macOS ships GNU Make 3.81, which does not understand the != operator used below
++ifeq ($(filter 4.% 5.%,$(MAKE_VERSION)),)
++  $(error GNU Make 4.0 or newer is required, but this is $(MAKE_VERSION). On macOS: 'brew install make', then run 'gmake')
++endif
++
+@@ -43,2 +48,6 @@ ifeq ($(TARGET_N64),0)
+-      # TODO: Detect Mac OS X, BSD, etc. For now, assume Linux
+-      TARGET_LINUX := 1
++      ifeq ($(shell uname -s),Darwin)
++        TARGET_MACOS := 1
++      else
++        # TODO: Detect BSD, etc. For now, assume Linux
++        TARGET_LINUX := 1
++      endif
+@@ -54,0 +64,5 @@ ifeq ($(TARGET_N64),0)
++  else ifeq ($(TARGET_MACOS),1)
++    # On macOS, default to Metal
++    ifneq ($(ENABLE_OPENGL),1)
++      ENABLE_METAL ?= 1
++    endif
+@@ -60,0 +75,8 @@ ifeq ($(TARGET_N64),0)
++  ifeq ($(ENABLE_METAL),1)
++    ifneq ($(TARGET_MACOS),1)
++      $(error The Metal backend is only supported on macOS)
++    endif
++    ifeq ($(ENABLE_OPENGL),1)
++      $(error Cannot specify multiple graphics backends)
++    endif
++  endif
+@@ -274,0 +297,2 @@ else ifeq ($(TARGET_WEB),1)
++else ifeq ($(ENABLE_METAL),1)
++  BUILD_DIR := $(BUILD_DIR_BASE)/$(VERSION)_metal
+@@ -361,0 +386,9 @@ O_FILES := $(foreach file,$(C_FILES),$(BUILD_DIR)/$(file:.c=.o)) \
++ifeq ($(ENABLE_METAL),1)
++  O_FILES += $(BUILD_DIR)/src/pc/gfx/gfx_metal.o $(BUILD_DIR)/src/pc/gfx/hd_textures.o
++  # Generated from the textures that are compiled into the other files
++  $(BUILD_DIR)/src/pc/gfx/texture_names.c: $(O_FILES) $(TOOLS_DIR)/gen_texture_names.py
++	@$(PRINT) "$(GREEN)Generating texture names $(NO_COL)\n"
++	$(V)$(PYTHON) $(TOOLS_DIR)/gen_texture_names.py $(BUILD_DIR) $@
++  O_FILES += $(BUILD_DIR)/src/pc/gfx/texture_names.o
++endif
++
+@@ -461 +494,2 @@ ifneq ($(TARGET_WEB),1)
+-  CC := gcc
++  # Newer compilers have a stricter default
++  CC := gcc -std=gnu11 -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion
+@@ -465,0 +500,4 @@ endif
++ifeq ($(TARGET_MACOS),1)
++  CC := clang
++  CXX := clang++
++endif
+@@ -470,0 +509,4 @@ endif
++ifeq ($(TARGET_MACOS),1)
++  # The C++ sources are Windows-only, so there is no need for the C++ runtime
++  LD := $(CC)
++endif
+@@ -483,0 +526,12 @@ endif
++ifeq ($(TARGET_MACOS),1)
++  SDL2_CONFIG ?= sdl2-config
++  ifeq ($(filter clean distclean print-%,$(MAKECMDGOALS)),)
++    ifeq ($(call find-command,$(SDL2_CONFIG)),)
++      $(error sdl2-config not found. Install SDL2 ('brew install sdl2') or set SDL2_CONFIG=/path/to/sdl2-config)
++    endif
++  endif
++  MACOS_MIN_VERSION ?= 11.0
++  # The fortify macros in the macOS headers clash with the libultra bcopy and bzero prototypes
++  PLATFORM_CFLAGS  := -DTARGET_MACOS -D_FORTIFY_SOURCE=0 -mmacosx-version-min=$(MACOS_MIN_VERSION)
++  PLATFORM_LDFLAGS := -mmacosx-version-min=$(MACOS_MIN_VERSION)
++endif
+@@ -502,0 +557,6 @@ ifeq ($(ENABLE_OPENGL),1)
++  ifeq ($(TARGET_MACOS),1)
++    SDL2_PREFIX := $(shell $(SDL2_CONFIG) --prefix)
++    # The sources include both <SDL2/SDL.h> and "SDL.h"
++    GFX_CFLAGS  += $(shell $(SDL2_CONFIG) --cflags) -idirafter $(SDL2_PREFIX)/include
++    GFX_LDFLAGS += $(shell $(SDL2_CONFIG) --libs) -Wl,-rpath,$(SDL2_PREFIX)/lib -framework OpenGL
++  endif
+@@ -507,0 +568,8 @@ endif
++ifeq ($(ENABLE_METAL),1)
++  # Apple silicon only
++  PLATFORM_CFLAGS  += -arch arm64 -mcpu=native
++  PLATFORM_LDFLAGS += -arch arm64
++  SDL2_PREFIX := $(shell $(SDL2_CONFIG) --prefix)
++  GFX_CFLAGS  := -DENABLE_METAL $(shell $(SDL2_CONFIG) --cflags) -idirafter $(SDL2_PREFIX)/include
++  GFX_LDFLAGS := $(shell $(SDL2_CONFIG) --libs) -Wl,-rpath,$(SDL2_PREFIX)/lib -framework Metal -framework QuartzCore -framework Foundation -framework CoreGraphics -framework ImageIO -framework Accelerate -framework MetalPerformanceShaders -weak_framework MetalFX
++endif
+@@ -520 +588,4 @@ CC_CHECK := $(CC) -fsyntax-only -fsigned-char -Wall -Wextra -Wno-format-security
+-CFLAGS := $(OPT_FLAGS) -D_LANGUAGE_C $(DEF_INC_CFLAGS) $(PLATFORM_CFLAGS) $(GFX_CFLAGS) -fno-strict-aliasing -fwrapv -march=native
++CFLAGS := $(OPT_FLAGS) -D_LANGUAGE_C $(DEF_INC_CFLAGS) $(PLATFORM_CFLAGS) $(GFX_CFLAGS) -fno-strict-aliasing -fwrapv
++ifneq ($(TARGET_MACOS),1)
++  CFLAGS += -march=native
++endif
+@@ -772,0 +844,3 @@ $(SOUND_BIN_DIR)/%.m64: $(SOUND_BIN_DIR)/%.o
++ifeq ($(TARGET_MACOS),1)
++	$(V)$(PYTHON) $(TOOLS_DIR)/extract_elf_section.py .rodata $< $@
++else
+@@ -773,0 +848 @@ $(SOUND_BIN_DIR)/%.m64: $(SOUND_BIN_DIR)/%.o
++endif
+@@ -844,0 +920,5 @@ $(BUILD_DIR)/%.o: $(BUILD_DIR)/%.c
++# Objective-C. The game's include directories are left out as they clash with Apple's headers.
++$(BUILD_DIR)/%.o: %.m
++	$(call print,Compiling:,$<,$@)
++	$(V)$(CC) -c -fobjc-arc -Wall -Wextra $(OPT_FLAGS) $(PLATFORM_CFLAGS) $(GFX_CFLAGS) -MMD -MP -MT $@ -MF $(BUILD_DIR)/$*.d -o $@ $<
++
+@@ -902,0 +983,5 @@ $(BUILD_DIR)/%.o: %.s
++ifeq ($(TARGET_MACOS),1)
++	@# Only sequence data is assembled for ports, so any little-endian ELF target will do
++	$(V)$(CPP) $(CPPFLAGS) -MMD -MP -MT $@ -MF $(BUILD_DIR)/$*.d $< -o $@.s
++	$(V)$(CC) -c -x assembler --target=x86_64-linux-gnu -I include -I $(BUILD_DIR) $(foreach d,$(DEFINES),-Wa,--defsym,$(d)) -o $@ $@.s
++else
+@@ -903,0 +989 @@ $(BUILD_DIR)/%.o: %.s
++endif
+@@ -943,0 +1030,8 @@ $(EXE): $(O_FILES) $(MIO0_FILES:.mio0=.o) $(ULTRA_O_FILES) $(GODDARD_O_FILES)
++
++ifeq ($(TARGET_MACOS),1)
++APP := $(BUILD_DIR)/Eight\ Reds.app
++
++# Self-contained application bundle
++app: $(EXE)
++	$(TOOLS_DIR)/make_macos_app.sh $(EXE) $(APP) $(SDL2_PREFIX)/lib $(MACOS_MIN_VERSION)
++endif
+@@ -948 +1042 @@ endif
+-.PHONY: all clean distclean default diff test load libultra
++.PHONY: all app clean distclean default diff test load libultra
+diff --git a/include/types.h b/include/types.h
+index 5b092bb..2edadf8 100644
+--- a/include/types.h
++++ b/include/types.h
+@@ -121,0 +122,4 @@ struct AnimInfo
++    s16 prevAnimFrame;
++    s16 prevAnimID;
++    u32 prevAnimFrameTimestamp;
++    struct Animation *prevAnimPtr;
+@@ -131,0 +136,5 @@ struct GraphNodeObject
++    Vec3s prevAngle;
++    Vec3f prevPos;
++    u32 prevTimestamp;
++    Vec3f prevShadowPos;
++    u32 prevShadowPosTimestamp;
+@@ -132,0 +142,2 @@ struct GraphNodeObject
++    Vec3f prevScale;
++    u32 prevScaleTimestamp;
+@@ -135,0 +147,3 @@ struct GraphNodeObject
++    Mat4 prevThrowMatrix;
++    u32 prevThrowMatrixTimestamp;
++    Mat4 *throwMatrixInterpolated;
+@@ -136,0 +151 @@ struct GraphNodeObject
++    u32 skipInterpolationTimestamp;
+@@ -246,0 +262,4 @@ struct Surface
++    Vec3s prevVertex1;
++    Vec3s prevVertex2;
++    Vec3s prevVertex3;
++    u32 modifiedTimestamp;
+diff --git a/levels/ttm/areas/1/7/model.inc.c b/levels/ttm/areas/1/7/model.inc.c
+index e9669b9..b20b948 100644
+--- a/levels/ttm/areas/1/7/model.inc.c
++++ b/levels/ttm/areas/1/7/model.inc.c
+@@ -25,2 +25,2 @@ static const Vtx ttm_seg7_vertex_0700BCE0[] = {
+-    {{{   355,    -15,    355}, 0, {    64,   2514}, {0x58, 0x5a, 0x00, 0xff}}},
+-    {{{   355,    -15,    355}, 0, {    64,   2514}, {0x00, 0x5a, 0x58, 0xff}}},
++    {{{   359,    -19,    359}, 0, {    64,   2514}, {0x58, 0x5a, 0x00, 0xff}}},
++    {{{   359,    -19,    359}, 0, {    64,   2514}, {0x00, 0x5a, 0x58, 0xff}}},
+@@ -28 +28 @@ static const Vtx ttm_seg7_vertex_0700BCE0[] = {
+-    {{{  -369,    -30,    370}, 0, { -1380,   2544}, {0x00, 0x5a, 0x58, 0xff}}},
++    {{{  -373,    -34,    374}, 0, { -1380,   2544}, {0x00, 0x5a, 0x58, 0xff}}},
+@@ -31,2 +31,2 @@ static const Vtx ttm_seg7_vertex_0700BCE0[] = {
+-    {{{  -369,    -30,    370}, 0, { -1380,   2544}, {0x00, 0x5a, 0x59, 0xff}}},
+-    {{{  -369,    -30,    370}, 0, { -1380,   2544}, {0xa7, 0x5a, 0x00, 0xff}}},
++    {{{  -373,    -34,    374}, 0, { -1380,   2544}, {0x00, 0x5a, 0x59, 0xff}}},
++    {{{  -373,    -34,    374}, 0, { -1380,   2544}, {0xa7, 0x5a, 0x00, 0xff}}},
+diff --git a/src/engine/behavior_script.c b/src/engine/behavior_script.c
+index 5617e5b..670b5f4 100644
+--- a/src/engine/behavior_script.c
++++ b/src/engine/behavior_script.c
+@@ -994,0 +995 @@ void cur_obj_update(void) {
++                gCurrentObject->header.gfx.node.flags |= GRAPH_RENDER_FAR;
+@@ -998,0 +1000 @@ void cur_obj_update(void) {
++                gCurrentObject->header.gfx.node.flags &= ~GRAPH_RENDER_FAR;
+diff --git a/src/engine/graph_node.h b/src/engine/graph_node.h
+index e20064c..0c27808 100644
+--- a/src/engine/graph_node.h
++++ b/src/engine/graph_node.h
+@@ -15,0 +16 @@
++#define GRAPH_RENDER_FAR            (1 << 6) // An object that is not active because the player is far away, but can be drawn
+@@ -111,0 +113,2 @@ struct GraphNodePerspective
++    f32 prevFov;
++    f32 prevTimestamp;
+@@ -119,0 +123 @@ struct DisplayListNode
++    void *transformInterpolated;
+@@ -120,0 +125 @@ struct DisplayListNode
++    void *displayListInterpolated;
+@@ -121,0 +127,2 @@ struct DisplayListNode
++    u8 caster; // Index in gSceneEffects.casters
++    u8 playerPart; // enum BodyPart
+@@ -186,0 +194,3 @@ struct GraphNodeCamera
++    Vec3f prevPos;
++    Vec3f prevFocus;
++    u32 prevTimestamp;
+@@ -187,0 +198 @@ struct GraphNodeCamera
++    Mat4 *matrixPtrInterpolated;
+@@ -228 +239,2 @@ struct GraphNodeRotation
+-    u8 pad1E[2];
++    Vec3s prevRotation;
++    u32 prevTimestamp;
+@@ -324,0 +337,3 @@ struct GraphNodeBackground
++    Vec3f prevCameraPos;
++    Vec3f prevCameraFocus;
++    u32 prevCameraTimestamp;
+@@ -334,0 +350,2 @@ struct GraphNodeHeldObject
++    Vec3f prevShadowPos;
++    u32 prevShadowPosTimestamp;
+diff --git a/src/engine/level_script.c b/src/engine/level_script.c
+index 70bf675..52c800e 100644
+--- a/src/engine/level_script.c
++++ b/src/engine/level_script.c
+@@ -26,0 +27,3 @@
++#ifndef TARGET_N64
++#include "pc/hd_models.h"
++#endif
+@@ -323,0 +327,2 @@ static void level_cmd_load_mio0_texture(void) {
++static struct GraphNode *sModelsOutsideLevel[256];
++
+@@ -328,0 +334 @@ static void level_cmd_init_level(void) {
++    bcopy(gLoadedGraphNodes, sModelsOutsideLevel, sizeof(sModelsOutsideLevel));
+@@ -337,0 +344,3 @@ static void level_cmd_clear_level(void) {
++    // The models of the level are gone. An object that uses one of them in a level that doesn't load it
++    // must find nothing, instead of memory that now belongs to something else.
++    bcopy(sModelsOutsideLevel, gLoadedGraphNodes, sizeof(sModelsOutsideLevel));
+@@ -408,0 +418,3 @@ static void level_cmd_load_model_from_dl(void) {
++#ifndef TARGET_N64
++        hd_models_register(val1, gLoadedGraphNodes[val1], val3);
++#endif
+@@ -419,0 +432,3 @@ static void level_cmd_load_model_from_geo(void) {
++#ifndef TARGET_N64
++        hd_models_register(arg0, gLoadedGraphNodes[arg0], arg1);
++#endif
+@@ -441,0 +457,3 @@ static void level_cmd_23(void) {
++#ifndef TARGET_N64
++        hd_models_register(model, gLoadedGraphNodes[model], NULL);
++#endif
+diff --git a/src/engine/surface_collision.c b/src/engine/surface_collision.c
+index 318a804..ce57cf1 100644
+--- a/src/engine/surface_collision.c
++++ b/src/engine/surface_collision.c
+@@ -9,0 +10 @@
++#include "game/game_init.h"
+@@ -395,0 +397,2 @@ f32 find_floor_height_and_data(f32 xPos, f32 yPos, f32 zPos, struct FloorGeometr
++u8 gInterpolatingSurfaces;
++
+@@ -401 +404 @@ static struct Surface *find_floor_from_list(struct SurfaceNode *surfaceNode, s32
+-    register s32 x1, z1, x2, z2, x3, z3;
++    register f32 x1, z1, x2, z2, x3, z3;
+@@ -405,0 +409 @@ static struct Surface *find_floor_from_list(struct SurfaceNode *surfaceNode, s32
++    s32 interpolate;
+@@ -410,0 +415 @@ static struct Surface *find_floor_from_list(struct SurfaceNode *surfaceNode, s32
++        interpolate = gInterpolatingSurfaces && surf->modifiedTimestamp == gGlobalTimer;
+@@ -415,0 +421,14 @@ static struct Surface *find_floor_from_list(struct SurfaceNode *surfaceNode, s32
++        if (interpolate) {
++            f32 diff = (surf->prevVertex1[0] - x1) * (surf->prevVertex1[0] - x1);
++            diff += (surf->prevVertex1[1] - surf->vertex1[1]) * (surf->prevVertex1[1] - surf->vertex1[1]);
++            diff += (surf->prevVertex1[2] - z1) * (surf->prevVertex1[2] - z1);
++            //printf("%f\n", sqrtf(diff));
++            if (diff > 10000) {
++                interpolate = FALSE;
++            } else {
++                x1 = (surf->prevVertex1[0] + x1) / 2;
++                z1 = (surf->prevVertex1[2] + z1) / 2;
++                x2 = (surf->prevVertex2[0] + x2) / 2;
++                z2 = (surf->prevVertex2[2] + z2) / 2;
++            }
++        }
+@@ -424,0 +444,4 @@ static struct Surface *find_floor_from_list(struct SurfaceNode *surfaceNode, s32
++        if (interpolate) {
++            x3 = (surf->prevVertex3[0] + x3) / 2;
++            z3 = (surf->prevVertex3[2] + z3) / 2;
++        }
+@@ -444,4 +467,24 @@ static struct Surface *find_floor_from_list(struct SurfaceNode *surfaceNode, s32
+-        nx = surf->normal.x;
+-        ny = surf->normal.y;
+-        nz = surf->normal.z;
+-        oo = surf->originOffset;
++        if (interpolate) {
++            f32 y1, y2, y3;
++            f32 mag;
++            y1 = (surf->prevVertex1[1] + surf->vertex1[1]) / 2;
++            y2 = (surf->prevVertex2[1] + surf->vertex2[1]) / 2;
++            y3 = (surf->prevVertex3[1] + surf->vertex3[1]) / 2;
++            nx = (y2 - y1) * (z3 - z2) - (z2 - z1) * (y3 - y2);
++            ny = (z2 - z1) * (x3 - x2) - (x2 - x1) * (z3 - z2);
++            nz = (x2 - x1) * (y3 - y2) - (y2 - y1) * (x3 - x2);
++            mag = sqrtf(nx * nx + ny * ny + nz * nz);
++            if (mag < 0.0001) {
++                continue;
++            }
++            mag = (f32)(1.0 / mag);
++            nx *= mag;
++            ny *= mag;
++            nz *= mag;
++            oo = -(nx * x1 + ny * y1 + nz * z1);
++        } else {
++            nx = surf->normal.x;
++            ny = surf->normal.y;
++            nz = surf->normal.z;
++            oo = surf->originOffset;
++        }
+@@ -461,0 +505,9 @@ static struct Surface *find_floor_from_list(struct SurfaceNode *surfaceNode, s32
++        if (interpolate) {
++            static struct Surface s;
++            s.type = surf->type;
++            s.normal.x = nx;
++            s.normal.y = ny;
++            s.normal.z = nz;
++            s.originOffset = oo;
++            return &s;
++        }
+diff --git a/src/engine/surface_load.c b/src/engine/surface_load.c
+index 9a5f177..d4c03f6 100644
+--- a/src/engine/surface_load.c
++++ b/src/engine/surface_load.c
+@@ -15,0 +16 @@
++#include "math_util.h"
+@@ -16,0 +18 @@
++#include "game/game_init.h"
+@@ -385,0 +388,5 @@ static struct Surface *read_surface_data(s16 *vertexData, s16 **vertexIndices) {
++    vec3s_copy(surface->prevVertex1, surface->vertex1);
++    vec3s_copy(surface->prevVertex2, surface->vertex2);
++    vec3s_copy(surface->prevVertex3, surface->vertex3);
++    surface->modifiedTimestamp = gGlobalTimer;
++
+@@ -846,0 +854 @@ void load_object_collision_model(void) {
++        gCurrentObject->header.gfx.node.flags &= ~GRAPH_RENDER_FAR;
+@@ -848,0 +857 @@ void load_object_collision_model(void) {
++        gCurrentObject->header.gfx.node.flags |= GRAPH_RENDER_FAR;
+diff --git a/src/game/area.c b/src/game/area.c
+index c5660ca..4da0ab6 100644
+--- a/src/game/area.c
++++ b/src/game/area.c
+@@ -5,0 +6,3 @@
++#ifndef TARGET_N64
++#include "pc/options_menu.h"
++#endif
+@@ -24,0 +28,5 @@
++#ifndef TARGET_N64
++#include "pc/graphics_options.h"
++#include "pc/weather.h"
++#include "pc/daytime.h"
++#endif
+@@ -369,0 +378,8 @@ void render_game(void) {
++#ifndef TARGET_N64
++        gSceneEffects.valid = FALSE; // Until the camera is known
++        gSceneEffects.num_shadows = 0;
++        gSceneEffects.fading = FALSE;
++#endif
++#ifndef TARGET_N64
++        daytime_update();
++#endif
+@@ -370,0 +387,4 @@ void render_game(void) {
++#ifndef TARGET_N64
++        weather_update_scene_effects();
++        gDPNoOpTag(gDisplayListHead++, GFX_TAG_SCENE_END);
++#endif
+@@ -411,0 +432,3 @@ void render_game(void) {
++#ifndef TARGET_N64
++        render_performance();
++#endif
+diff --git a/src/game/area.h b/src/game/area.h
+index 60010a7..4dfeeda 100644
+--- a/src/game/area.h
++++ b/src/game/area.h
+@@ -130,0 +131 @@ enum MenuOption {
++    MENU_OPT_TITLE = 100, // The menu before the game
+diff --git a/src/game/behavior_actions.c b/src/game/behavior_actions.c
+index a42849a..ce03d94 100644
+--- a/src/game/behavior_actions.c
++++ b/src/game/behavior_actions.c
+@@ -46,0 +47,7 @@
++#ifdef TARGET_N64
++#define FAR_SPAWN FALSE
++#else
++#include "pc/graphics_options.h"
++#include "pc/particles.h"
++#define FAR_SPAWN configFarView
++#endif
+diff --git a/src/game/behaviors/butterfly.inc.c b/src/game/behaviors/butterfly.inc.c
+index 2b530d8..7329ded 100644
+--- a/src/game/behaviors/butterfly.inc.c
++++ b/src/game/behaviors/butterfly.inc.c
+@@ -95,0 +96,29 @@ void butterfly_act_return_home(void) {
++#ifndef TARGET_N64
++// They fly up and away when rain comes, and are back at their places when it is over
++static s32 butterfly_is_away(void) {
++    f32 scale = o->header.gfx.scale[0];
++
++    if (weather_keeps_butterflies_away()) {
++        if (scale > 0.05f && !(o->header.gfx.node.flags & GRAPH_RENDER_INVISIBLE)) {
++            cur_obj_scale(scale - 0.02f);
++            o->oPosY += 7.0f;
++            return FALSE;
++        }
++        if (o->oAction != BUTTERFLY_ACT_RESTING) {
++            cur_obj_init_animation(1);
++            o->oAction = BUTTERFLY_ACT_RESTING;
++        }
++        o->oPosX = o->oHomeX;
++        o->oPosY = o->oHomeY;
++        o->oPosZ = o->oHomeZ;
++        cur_obj_scale(0.05f);
++        o->header.gfx.node.flags |= GRAPH_RENDER_INVISIBLE;
++        return TRUE;
++    }
++    if (scale < 1.0f) {
++        cur_obj_scale(scale + 0.02f < 1.0f ? scale + 0.02f : 1.0f);
++    }
++    return FALSE;
++}
++#endif
++
+@@ -96,0 +126,5 @@ void bhv_butterfly_loop(void) {
++#ifndef TARGET_N64
++    if (butterfly_is_away()) {
++        return;
++    }
++#endif
+diff --git a/src/game/behaviors/coin.inc.c b/src/game/behaviors/coin.inc.c
+index ea6b84c..f0f2485 100644
+--- a/src/game/behaviors/coin.inc.c
++++ b/src/game/behaviors/coin.inc.c
+@@ -117,0 +118,4 @@ void bhv_coin_formation_spawn_loop(void) {
++            if (o->oCoinUnk1B0) {
++                // Seen from far away, where platforms are not solid yet. The real coins replace these ones later.
++                o->oPosY = absf(o->oPosY - 300.0f - o->oFloorHeight) > 300.0f ? o->oPosY - 300.0f : o->oFloorHeight;
++            } else
+@@ -132 +136 @@ void bhv_coin_formation_spawn_loop(void) {
+-    if (o->parentObj->oAction == 2)
++    if (o->parentObj->oAction == 2 || (o->oCoinUnk1B0 && o->parentObj->oAction != 3))
+@@ -173,0 +178 @@ void spawn_coin_in_formation(s32 sp50, s32 sp54) {
++        sp4C->oCoinUnk1B0 = o->oAction == 3;
+@@ -190 +195,18 @@ void bhv_coin_formation_loop(void) {
+-                o->oAction++;
++                o->oAction = 1;
++            } else if (FAR_SPAWN && o->oDistanceToMario < 9000.0f) {
++                o->oAction = 3;
++                for (bitIndex = 0; bitIndex < 8; bitIndex++) {
++                    if (!(o->oCoinUnkF4 & (1 << bitIndex)))
++                        spawn_coin_in_formation(bitIndex, o->oBehParams2ndByte);
++                }
++            }
++            break;
++        case 3:
++            if (o->oDistanceToMario < 2000.0f) {
++                o->oAction = 1;
++                for (bitIndex = 0; bitIndex < 8; bitIndex++) {
++                    if (!(o->oCoinUnkF4 & (1 << bitIndex)))
++                        spawn_coin_in_formation(bitIndex, o->oBehParams2ndByte);
++                }
++            } else if (o->oDistanceToMario > 9500.0f || !FAR_SPAWN) {
++                o->oAction = 2;
+diff --git a/src/game/behaviors/goomba.inc.c b/src/game/behaviors/goomba.inc.c
+index 2dab2fe..f5aef20 100644
+--- a/src/game/behaviors/goomba.inc.c
++++ b/src/game/behaviors/goomba.inc.c
+@@ -81 +81 @@ void bhv_goomba_triplet_spawner_update(void) {
+-        if (o->oDistanceToMario < 3000.0f) {
++        if (o->oDistanceToMario < (FAR_SPAWN ? 7000.0f : 3000.0f)) {
+@@ -102 +102 @@ void bhv_goomba_triplet_spawner_update(void) {
+-    } else if (o->oDistanceToMario > 4000.0f) {
++    } else if (o->oDistanceToMario > (FAR_SPAWN ? 8000.0f : 4000.0f)) {
+diff --git a/src/game/behaviors/piranha_plant.inc.c b/src/game/behaviors/piranha_plant.inc.c
+index 17f298d..eed9e16 100644
+--- a/src/game/behaviors/piranha_plant.inc.c
++++ b/src/game/behaviors/piranha_plant.inc.c
+@@ -333,0 +334,3 @@ void bhv_piranha_plant_loop(void) {
++#ifndef TARGET_N64
++        if (gMarioObject->oPosY > 3400.0f && !configFarView)
++#else
+@@ -334,0 +338 @@ void bhv_piranha_plant_loop(void) {
++#endif
+diff --git a/src/game/behaviors/sound_waterfall.inc.c b/src/game/behaviors/sound_waterfall.inc.c
+index 5763ac8..6ab5654 100644
+--- a/src/game/behaviors/sound_waterfall.inc.c
++++ b/src/game/behaviors/sound_waterfall.inc.c
+@@ -4,0 +5,7 @@ void bhv_waterfall_sound_loop(void) {
++#ifndef TARGET_N64
++    if (o->oTimer % 8 == 0 && o->oDistanceToMario < 9000.0f) {
++        f32 water = find_water_level(o->oPosX, o->oPosZ);
++        if (water > FLOOR_LOWER_LIMIT_MISC)
++            particles_burst(BURST_WATERFALL, o->oPosX, water, o->oPosZ, 1.0f);
++    }
++#endif
+diff --git a/src/game/behaviors/triplet_butterfly.inc.c b/src/game/behaviors/triplet_butterfly.inc.c
+index 3da4f57..011465d 100644
+--- a/src/game/behaviors/triplet_butterfly.inc.c
++++ b/src/game/behaviors/triplet_butterfly.inc.c
+@@ -145,0 +146,30 @@ static void triplet_butterfly_act_explode(void) {
++#ifndef TARGET_N64
++// They don't come out in the rain. Those that are out disappear, and the first one waits for the player again.
++// One that turns into something already goes on.
++static s32 triplet_butterfly_is_away(void) {
++    if (!weather_keeps_butterflies_away()) {
++        if (o->oAction == TRIPLET_BUTTERFLY_ACT_WANDER && o->oTripletButterflyScale < 1.0f) {
++            o->oTripletButterflyScale = min(o->oTripletButterflyScale + 0.03f, 1.0f);
++        }
++        return FALSE;
++    }
++    if (o->oAction == TRIPLET_BUTTERFLY_ACT_WANDER) {
++        o->oTripletButterflyScale -= 0.03f;
++        if (o->oTripletButterflyScale > 0.05f) {
++            return FALSE;
++        }
++        if ((o->oBehParams2ndByte & TRIPLET_BUTTERFLY_BP_BUTTERFLY_NUM) != 0) {
++            obj_mark_for_deletion(o);
++            return TRUE;
++        }
++        cur_obj_hide();
++        cur_obj_set_pos_to_home();
++        o->oTripletButterflyScale = 1.0f;
++        o->oTripletButterflySpeed = 0.0f;
++        o->oTripletButterflyType = TRIPLET_BUTTERFLY_TYPE_EXPLODES;
++        o->oAction = TRIPLET_BUTTERFLY_ACT_INIT;
++    }
++    return o->oAction == TRIPLET_BUTTERFLY_ACT_INIT;
++}
++#endif
++
+@@ -146,0 +177,5 @@ void bhv_triplet_butterfly_update(void) {
++#ifndef TARGET_N64
++    if (triplet_butterfly_is_away()) {
++        return;
++    }
++#endif
+diff --git a/src/game/behaviors/water_splashes_and_waves.inc.c b/src/game/behaviors/water_splashes_and_waves.inc.c
+index de512d5..8a420e5 100644
+--- a/src/game/behaviors/water_splashes_and_waves.inc.c
++++ b/src/game/behaviors/water_splashes_and_waves.inc.c
+@@ -52,0 +53,4 @@ void bhv_water_splash_spawn_droplets(void) {
++#ifndef TARGET_N64
++    if (o->oTimer == 0 && o->oPosY > FLOOR_LOWER_LIMIT_MISC)
++        particles_burst(BURST_WATER, o->oPosX, o->oPosY, o->oPosZ, 1.0f);
++#endif
+@@ -106,0 +111,3 @@ void bhv_shallow_water_splash_init(void) {
++#ifndef TARGET_N64
++    particles_burst(BURST_WATER, o->oPosX, find_water_level(o->oPosX, o->oPosZ), o->oPosZ, 0.45f);
++#endif
+diff --git a/src/game/camera.c b/src/game/camera.c
+index e2fb175..901daa9 100644
+--- a/src/game/camera.c
++++ b/src/game/camera.c
+@@ -4,0 +5,3 @@
++#ifndef TARGET_N64
++#include "pc/controls.h"
++#endif
+@@ -489,0 +493,4 @@ extern u8 sZoomOutAreaMasks[];
++static void skip_camera_interpolation(void) {
++    gLakituState.skipCameraInterpolationTimestamp = gGlobalTimer;
++}
++
+@@ -3013,0 +3021,104 @@ void update_lakitu(struct Camera *c) {
++#ifndef TARGET_N64
++/**
++ * A camera turned freely around the character, instead of the automatic ones for walking around.
++ * The others (water, slides, bosses, fixed places) stay as they are.
++ */
++#define CLAMP(x, low, high) ((x) < (low) ? (low) : (x) > (high) ? (high) : (x))
++static struct {
++    s32 active;
++    s32 far;
++    f32 yaw, pitch, dist;
++} sFreeCamera;
++
++static s32 can_free_camera(struct Camera *c) {
++    if (!configFreeCamera || c->cutscene != 0 || (gCameraMovementFlags & CAM_MOVE_PAUSE_SCREEN)) {
++        return FALSE;
++    }
++    switch (c->mode) {
++        case CAMERA_MODE_RADIAL:
++        case CAMERA_MODE_OUTWARD_RADIAL:
++        case CAMERA_MODE_8_DIRECTIONS:
++        case CAMERA_MODE_CLOSE:
++        case CAMERA_MODE_FREE_ROAM:
++            return TRUE;
++    }
++    return FALSE;
++}
++
++// How far it can go from the focus in this direction
++static f32 free_camera_room(Vec3f focus, Vec3f dir, f32 dist) {
++    struct Surface *surface;
++    struct WallCollisionData wall;
++
++    for (f32 t = 100.f; t < dist; t += 50.f) {
++        f32 x = focus[0] + dir[0] * t, y = focus[1] + dir[1] * t, z = focus[2] + dir[2] * t;
++        f32 floor = find_floor(x, MAX(y, focus[1]) + 50.f, z, &surface);
++        if (floor > y - 40.f) {
++            return t - 50.f;
++        }
++        if (find_ceil(x, focus[1], z, &surface) < y + 40.f) {
++            return t - 50.f;
++        }
++        wall.x = x, wall.y = y, wall.z = z;
++        wall.offsetY = 0.f;
++        wall.radius = 45.f;
++        if (find_wall_collisions(&wall) != 0) {
++            return t - 50.f;
++        }
++    }
++    return dist;
++}
++
++static void update_free_camera(struct Camera *c, u16 pressed, u16 down) {
++    f32 turn, tilt, wanted, room;
++    Vec3f focus, dir;
++
++    controls_take_camera(&turn, &tilt);
++    if (!can_free_camera(c)) {
++        sFreeCamera.active = FALSE;
++        return;
++    }
++    if (!sFreeCamera.active) {
++        // From where it is now
++        f32 dist;
++        s16 pitch, yaw;
++        vec3f_get_dist_and_angle(gLakituState.focus, gLakituState.pos, &dist, &pitch, &yaw);
++        sFreeCamera.active = TRUE;
++        sFreeCamera.yaw = yaw;
++        sFreeCamera.pitch = CLAMP(pitch, 0x400, 0x1800);
++        sFreeCamera.dist = CLAMP(dist, 300.f, 1500.f);
++    }
++    if (down & L_CBUTTONS) turn -= 0x380;
++    if (down & R_CBUTTONS) turn += 0x380;
++    if (down & U_CBUTTONS) tilt += 0x200;
++    if (down & D_CBUTTONS) tilt -= 0x200;
++    if (pressed & R_TRIG) {
++        sFreeCamera.far ^= 1;
++        play_sound(SOUND_MENU_CAMERA_ZOOM_OUT, gGlobalSoundSource);
++    }
++    sFreeCamera.yaw -= turn;
++    sFreeCamera.pitch = CLAMP(sFreeCamera.pitch + tilt, -0x0C00, 0x3400);
++    if (sFreeCamera.yaw > 0x10000 || sFreeCamera.yaw < -0x10000) {
++        sFreeCamera.yaw -= sFreeCamera.yaw > 0 ? 0x10000 : -0x10000;
++    }
++
++    s16 yaw = (s16) (s32) sFreeCamera.yaw, pitch = (s16) (s32) sFreeCamera.pitch;
++    vec3f_set(focus, sMarioCamState->pos[0], sMarioCamState->pos[1] + 125.f, sMarioCamState->pos[2]);
++    vec3f_set(dir, coss(pitch) * sins(yaw), sins(pitch), coss(pitch) * coss(yaw));
++    wanted = (c->mode == CAMERA_MODE_CLOSE ? 700.f : 1000.f) * (sFreeCamera.far ? 1.5f : 1.f);
++    room = MAX(free_camera_room(focus, dir, wanted), 150.f);
++    // Closer at once, so that nothing gets in between, and slowly away again
++    sFreeCamera.dist = room < sFreeCamera.dist ? room : MIN(room, sFreeCamera.dist + 45.f);
++
++    vec3f_copy(c->focus, focus);
++    for (s32 i = 0; i < 3; i++) {
++        c->pos[i] = focus[i] + dir[i] * sFreeCamera.dist;
++    }
++    c->nextYaw = yaw;
++    sYawSpeed = 0; // The stick is always as it is seen
++    sStatusFlags &= ~CAM_FLAG_SMOOTH_MOVEMENT;
++    gLakituState.posHSpeed = 0.75f;
++    gLakituState.posVSpeed = 0.75f;
++}
++#endif
++
+@@ -3021,0 +3133,9 @@ void update_camera(struct Camera *c) {
++#ifndef TARGET_N64
++    // With the free camera these turn it, and don't do what they did
++    const u16 cameraButtons = U_CBUTTONS | D_CBUTTONS | L_CBUTTONS | R_CBUTTONS | R_TRIG;
++    const u16 allPressed = gPlayer1Controller->buttonPressed, allDown = gPlayer1Controller->buttonDown;
++    if (can_free_camera(c)) {
++        gPlayer1Controller->buttonPressed &= ~cameraButtons;
++        gPlayer1Controller->buttonDown &= ~cameraButtons;
++    }
++#endif
+@@ -3165,0 +3286,3 @@ void update_camera(struct Camera *c) {
++#ifndef TARGET_N64
++    update_free_camera(c, allPressed, allDown);
++#endif
+@@ -3206,0 +3330,4 @@ void update_camera(struct Camera *c) {
++#ifndef TARGET_N64
++    gPlayer1Controller->buttonPressed = allPressed;
++    gPlayer1Controller->buttonDown = allDown;
++#endif
+@@ -5523,0 +5651 @@ s32 set_camera_mode_fixed(struct Camera *c, s16 x, s16 y, s16 z) {
++        skip_camera_interpolation();
+@@ -5673,0 +5802 @@ BAD_RETURN(s32) cam_rr_enter_building_side(struct Camera *c) {
++        skip_camera_interpolation();
+@@ -5868,0 +5998 @@ BAD_RETURN(s32) cam_castle_enter_lobby(struct Camera *c) {
++        skip_camera_interpolation();
+@@ -7232,0 +7363 @@ BAD_RETURN(s32) cutscene_ending_mario_fall_start(struct Camera *c) {
++    skip_camera_interpolation();
+@@ -7264,0 +7396 @@ BAD_RETURN(s32) cutscene_ending_mario_land_closeup(struct Camera *c) {
++    skip_camera_interpolation();
+@@ -7273,0 +7406 @@ BAD_RETURN(s32) cutscene_ending_reset_spline(UNUSED struct Camera *c) {
++    skip_camera_interpolation();
+@@ -7308,0 +7442 @@ BAD_RETURN(s32) cutscene_ending_peach_appear_closeup(struct Camera *c) {
++    skip_camera_interpolation();
+@@ -7326,0 +7461 @@ BAD_RETURN(s32) cutscene_ending_peach_descends_start(UNUSED struct Camera *c) {
++    skip_camera_interpolation();
+@@ -7412,0 +7548 @@ BAD_RETURN(s32) cutscene_ending_dialog(struct Camera *c) {
++    skip_camera_interpolation();
+@@ -7422,0 +7559 @@ BAD_RETURN(s32) cutscene_ending_kiss_closeup(struct Camera *c) {
++    skip_camera_interpolation();
+@@ -7457,0 +7595 @@ BAD_RETURN(s32) cutscene_ending_look_at_sky(struct Camera *c) {
++    skip_camera_interpolation();
+@@ -10278,0 +10417 @@ BAD_RETURN(s32) cutscene_door_fix_cam(struct Camera *c) {
++    skip_camera_interpolation();
+@@ -10311,0 +10451 @@ BAD_RETURN(s32) cutscene_door_move_behind_mario(struct Camera *c) {
++    skip_camera_interpolation();
+diff --git a/src/game/camera.h b/src/game/camera.h
+index f56ed02..2b682ed 100644
+--- a/src/game/camera.h
++++ b/src/game/camera.h
+@@ -656,0 +657,2 @@ struct LakituState
++
++    u32 skipCameraInterpolationTimestamp;
+diff --git a/src/game/envfx_bubbles.c b/src/game/envfx_bubbles.c
+index 9bc0e6e..be12c75 100644
+--- a/src/game/envfx_bubbles.c
++++ b/src/game/envfx_bubbles.c
+@@ -11,0 +12 @@
++#include "rendering_graph_node.h"
+@@ -37,0 +39,14 @@ Vtx_t gBubbleTempVtx[3] = {
++static Gfx sGfxSaved[60 / 5];
++static Gfx *sBubbleInterpolatedDisplayListPos[60 / 5];
++static Vec3s sPrevBubblePositions[60];
++
++void patch_interpolated_bubble_particles(void) {
++    s32 i;
++    for (i = 0; i < 60 / 5; i++) {
++        if (sBubbleInterpolatedDisplayListPos[i] != NULL) {
++            *sBubbleInterpolatedDisplayListPos[i] = sGfxSaved[i];
++            sBubbleInterpolatedDisplayListPos[i] = NULL;
++        }
++    }
++}
++
+@@ -243,0 +259 @@ void envfx_update_whirlpool(void) {
++            (gEnvFxBuffer + i)->spawnTimestamp = gGlobalTimer;
+@@ -301,0 +318 @@ void envfx_update_jetstream(void) {
++            (gEnvFxBuffer + i)->spawnTimestamp = gGlobalTimer;
+@@ -474,0 +492,6 @@ Gfx *envfx_update_bubble_particles(s32 mode, UNUSED Vec3s marioPos, Vec3s camFro
++    Vec3s interpolatedVertices[3];
++
++    static Vec3s prevVertex1;
++    static Vec3s prevVertex2;
++    static Vec3s prevVertex3;
++    static u32 prevTimestamp;
+@@ -489,0 +513,14 @@ Gfx *envfx_update_bubble_particles(s32 mode, UNUSED Vec3s marioPos, Vec3s camFro
++    if (gGlobalTimer == prevTimestamp + 1) {
++        interpolate_vectors_s16(interpolatedVertices[0], prevVertex1, vertex1);
++        interpolate_vectors_s16(interpolatedVertices[1], prevVertex2, vertex2);
++        interpolate_vectors_s16(interpolatedVertices[2], prevVertex3, vertex3);
++    } else {
++        vec3s_copy(interpolatedVertices[0], vertex1);
++        vec3s_copy(interpolatedVertices[1], vertex2);
++        vec3s_copy(interpolatedVertices[2], vertex3);
++    }
++    vec3s_copy(prevVertex1, vertex1);
++    vec3s_copy(prevVertex2, vertex2);
++    vec3s_copy(prevVertex3, vertex3);
++    prevTimestamp = gGlobalTimer;
++
+@@ -492,0 +530,2 @@ Gfx *envfx_update_bubble_particles(s32 mode, UNUSED Vec3s marioPos, Vec3s camFro
++        Vtx *interpolatedVertBuf = alloc_display_list(15 * sizeof(Vtx));
++        s32 j, k;
+@@ -495 +534,18 @@ Gfx *envfx_update_bubble_particles(s32 mode, UNUSED Vec3s marioPos, Vec3s camFro
+-        append_bubble_vertex_buffer(sGfxCursor++, i, vertex1, vertex2, vertex3, (Vtx *) gBubbleTempVtx);
++        sBubbleInterpolatedDisplayListPos[i / 5] = sGfxCursor;
++        for (j = 0; j < 5; j++) {
++            for (k = 0; k < 3; k++) {
++                Vtx *v = &interpolatedVertBuf[j * 3 + k];
++                v->v = gBubbleTempVtx[k];
++                if (gGlobalTimer != gEnvFxBuffer[i + j].spawnTimestamp && mode != ENVFX_LAVA_BUBBLES) {
++                    v->v.ob[0] = (sPrevBubblePositions[i + j][0] + gEnvFxBuffer[i + j].xPos) / 2.0f + interpolatedVertices[k][0];
++                    v->v.ob[1] = (sPrevBubblePositions[i + j][1] + gEnvFxBuffer[i + j].yPos) / 2.0f + interpolatedVertices[k][1];
++                    v->v.ob[2] = (sPrevBubblePositions[i + j][2] + gEnvFxBuffer[i + j].zPos) / 2.0f + interpolatedVertices[k][2];
++                } else {
++                    v->v.ob[0] = gEnvFxBuffer[i + j].xPos + interpolatedVertices[k][0];
++                    v->v.ob[1] = gEnvFxBuffer[i + j].yPos + interpolatedVertices[k][1];
++                    v->v.ob[2] = gEnvFxBuffer[i + j].zPos + interpolatedVertices[k][2];
++                }
++            }
++        }
++        gSPVertex(sGfxCursor++, VIRTUAL_TO_PHYSICAL(interpolatedVertBuf), 15, 0);
++        append_bubble_vertex_buffer(&sGfxSaved[i / 5], i, vertex1, vertex2, vertex3, (Vtx *) gBubbleTempVtx);
+@@ -501,0 +558,5 @@ Gfx *envfx_update_bubble_particles(s32 mode, UNUSED Vec3s marioPos, Vec3s camFro
++    for (i = 0; i < sBubbleParticleMaxCount; i++) {
++        sPrevBubblePositions[i][0] = gEnvFxBuffer[i].xPos;
++        sPrevBubblePositions[i][1] = gEnvFxBuffer[i].yPos;
++        sPrevBubblePositions[i][2] = gEnvFxBuffer[i].zPos;
++    }
+diff --git a/src/game/envfx_snow.c b/src/game/envfx_snow.c
+index 5686da7..fc49471 100644
+--- a/src/game/envfx_snow.c
++++ b/src/game/envfx_snow.c
+@@ -57,0 +58,22 @@ extern void *tiny_bubble_dl_0B006CD8;
++static struct {
++    Gfx *pos;
++    Vtx vertices[15];
++} sPrevSnowVertices[140 / 5];
++static s16 sPrevSnowParticleCount;
++static u32 sPrevSnowTimestamp;
++static s8 sSnowToPatch; // Its list was made in this update
++
++void patch_interpolated_snow_particles(void) {
++    int i;
++
++    if (!sSnowToPatch) {
++        return;
++    }
++    sSnowToPatch = FALSE;
++
++    for (i = 0; i < sPrevSnowParticleCount; i += 5) {
++        gSPVertex(sPrevSnowVertices[i / 5].pos,
++                  VIRTUAL_TO_PHYSICAL(sPrevSnowVertices[i / 5].vertices), 15, 0);
++    }
++}
++
+@@ -220,0 +243 @@ void envfx_update_snow_normal(s32 snowCylinderX, s32 snowCylinderY, s32 snowCyli
++            (gEnvFxBuffer + i)->spawnTimestamp = gGlobalTimer;
+@@ -254,0 +278 @@ void envfx_update_snow_blizzard(s32 snowCylinderX, s32 snowCylinderY, s32 snowCy
++            (gEnvFxBuffer + i)->spawnTimestamp = gGlobalTimer;
+@@ -297,0 +322 @@ void envfx_update_snow_water(s32 snowCylinderX, s32 snowCylinderY, s32 snowCylin
++            (gEnvFxBuffer + i)->spawnTimestamp = gGlobalTimer;
+@@ -347,0 +373,2 @@ void append_snowflake_vertex_buffer(Gfx *gfx, s32 index, Vec3s vertex1, Vec3s ve
++    Vtx *vertBufInterpolated = (Vtx *) alloc_display_list(15 * sizeof(Vtx));
++    Vtx *v;
+@@ -370 +397,17 @@ void append_snowflake_vertex_buffer(Gfx *gfx, s32 index, Vec3s vertex1, Vec3s ve
+-    gSPVertex(gfx, VIRTUAL_TO_PHYSICAL(vertBuf), 15, 0);
++    for (i = 0; i < 15; i++) {
++        v = &sPrevSnowVertices[index / 5].vertices[i];
++        vertBufInterpolated[i] = gSnowTempVtx[i % 3];
++        if (index < sPrevSnowParticleCount && gGlobalTimer == sPrevSnowTimestamp + 1 &&
++            gGlobalTimer != gEnvFxBuffer[index + i / 3].spawnTimestamp) {
++            vertBufInterpolated[i].v.ob[0] = (v->v.ob[0] + vertBuf[i].v.ob[0]) / 2;
++            vertBufInterpolated[i].v.ob[1] = (v->v.ob[1] + vertBuf[i].v.ob[1]) / 2;
++            vertBufInterpolated[i].v.ob[2] = (v->v.ob[2] + vertBuf[i].v.ob[2]) / 2;
++        } else {
++            vertBufInterpolated[i].v.ob[0] = vertBuf[i].v.ob[0];
++            vertBufInterpolated[i].v.ob[1] = vertBuf[i].v.ob[1];
++            vertBufInterpolated[i].v.ob[2] = vertBuf[i].v.ob[2];
++        }
++        *v = vertBuf[i];
++    }
++    sPrevSnowVertices[index / 5].pos = gfx;
++    gSPVertex(gfx, VIRTUAL_TO_PHYSICAL(vertBufInterpolated), 15, 0);
+@@ -389 +432 @@ Gfx *envfx_update_snow(s32 snowMode, Vec3s marioPos, Vec3s camFrom, Vec3s camTo)
+-    gfxStart = (Gfx *) alloc_display_list((gSnowParticleCount * 6 + 3) * sizeof(Gfx));
++    gfxStart = (Gfx *) alloc_display_list((gSnowParticleMaxCount * 6 + 3) * sizeof(Gfx));
+@@ -453,0 +497,3 @@ Gfx *envfx_update_snow(s32 snowMode, Vec3s marioPos, Vec3s camFrom, Vec3s camTo)
++    sPrevSnowParticleCount = gSnowParticleCount;
++    sPrevSnowTimestamp = gGlobalTimer;
++    sSnowToPatch = TRUE;
+diff --git a/src/game/envfx_snow.h b/src/game/envfx_snow.h
+index 7a83b53..f4acc2d 100644
+--- a/src/game/envfx_snow.h
++++ b/src/game/envfx_snow.h
+@@ -28 +28,2 @@ struct EnvFxParticle {
+-    s8 filler20[56 - 0x20];
++    //s8 filler20[56 - 0x20];
++    u32 spawnTimestamp;
+diff --git a/src/game/game_init.c b/src/game/game_init.c
+index ba8a485..8e20e18 100644
+--- a/src/game/game_init.c
++++ b/src/game/game_init.c
+@@ -22,0 +23,3 @@
++#ifndef TARGET_N64
++#include "pc/options_menu.h"
++#endif
+@@ -241 +244 @@ void draw_screen_borders(void) {
+-void make_viewport_clip_rect(Vp *viewport) {
++void write_viewport_clip_rect(Gfx *pos, Vp *viewport) {
+@@ -247 +250,5 @@ void make_viewport_clip_rect(Vp *viewport) {
+-    gDPSetScissor(gDisplayListHead++, G_SC_NON_INTERLACE, vpUlx, vpPly, vpLrx, vpLry);
++    gDPSetScissor(pos, G_SC_NON_INTERLACE, vpUlx, vpPly, vpLrx, vpLry);
++}
++
++void make_viewport_clip_rect(Vp *viewport) {
++    write_viewport_clip_rect(gDisplayListHead++, viewport);
+@@ -358 +365 @@ Gfx **alloc_next_dl(void) {
+-    u32 size = 1000;
++    u32 size = DISPLAY_LIST_CHUNK;
+@@ -366,0 +374,14 @@ Gfx **alloc_next_dl(void) {
++/**
++ * The head of the master display list, for commands that are changed later for the second of the two
++ * frames of an update. That many are certain to be one after the other: without this the list can
++ * continue in another chunk between them, and changing them would overwrite the branch to it.
++ */
++Gfx *reserve_display_list(UNUSED u32 count) {
++#ifdef USE_SYSTEM_MALLOC
++    if (gDisplayListEndInChunk - gDisplayListHeadInChunk < (s32) count + 1) {
++        alloc_next_dl();
++    }
++#endif
++    return gDisplayListHead;
++}
++
+@@ -731,0 +753,3 @@ void game_loop_one_iteration(void) {
++#ifndef TARGET_N64
++        if (!start_menu_update_and_render())
++#endif
+diff --git a/src/game/game_init.h b/src/game/game_init.h
+index 5c3b2ca..c302d1e 100644
+--- a/src/game/game_init.h
++++ b/src/game/game_init.h
+@@ -11,0 +12,4 @@
++#ifndef DISPLAY_LIST_CHUNK
++#define DISPLAY_LIST_CHUNK 1000
++#endif
++
+@@ -79,0 +84 @@ void make_viewport_clip_rect(Vp *viewport);
++void write_viewport_clip_rect(Gfx *pos, Vp *viewport);
+@@ -83,0 +89 @@ void select_gfx_pool(void);
++Gfx *reserve_display_list(u32 count);
+diff --git a/src/game/hud.c b/src/game/hud.c
+index 8c7de52..cd18c2d 100644
+--- a/src/game/hud.c
++++ b/src/game/hud.c
+@@ -15,0 +16,4 @@
++#ifndef TARGET_N64
++#include "pc/options_menu.h"
++#include "pc/hud_models.h"
++#endif
+@@ -59,0 +64,17 @@ static struct CameraHUD sCameraHUD = { CAM_STATUS_NONE };
++static u32 sPowerMeterLastRenderTimestamp;
++static s16 sPowerMeterLastY;
++static Gfx *sPowerMeterDisplayListPos;
++
++void patch_interpolated_hud(void) {
++#ifndef TARGET_N64
++    hud_models_patch_interpolated();
++#endif
++    if (sPowerMeterDisplayListPos != NULL) {
++        Mtx *mtx = alloc_display_list(sizeof(Mtx));
++        guTranslate(mtx, (f32) sPowerMeterHUD.x, (f32) sPowerMeterHUD.y, 0);
++        gSPMatrix(sPowerMeterDisplayListPos, VIRTUAL_TO_PHYSICAL(mtx),
++              G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
++        sPowerMeterDisplayListPos = NULL;
++    }
++}
++
+@@ -111,0 +133 @@ void render_dl_power_meter(s16 numHealthWedges) {
++    f32 interpolatedY;
+@@ -119 +141,9 @@ void render_dl_power_meter(s16 numHealthWedges) {
+-    guTranslate(mtx, (f32) sPowerMeterHUD.x, (f32) sPowerMeterHUD.y, 0);
++    if (gGlobalTimer == sPowerMeterLastRenderTimestamp + 1) {
++        interpolatedY = (sPowerMeterLastY + sPowerMeterHUD.y) / 2.0f;
++    } else {
++        interpolatedY = sPowerMeterHUD.y;
++    }
++    guTranslate(mtx, (f32) sPowerMeterHUD.x, interpolatedY, 0);
++    sPowerMeterLastY = sPowerMeterHUD.y;
++    sPowerMeterLastRenderTimestamp = gGlobalTimer;
++    sPowerMeterDisplayListPos = gDisplayListHead;
+@@ -268,0 +299,3 @@ void render_hud_mario_lives(void) {
++#ifndef TARGET_N64
++    if (!hud_model_player(GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(22), HUD_TOP_Y, gHudDisplay.lives, gHudDisplay.wedges))
++#endif
+@@ -277,0 +311,3 @@ void render_hud_coins(void) {
++#ifndef TARGET_N64
++    if (!hud_model_coin(168, HUD_TOP_Y, gHudDisplay.coins))
++#endif
+@@ -303,0 +340,3 @@ void render_hud_stars(void) {
++#ifndef TARGET_N64
++    if (!hud_model_star(GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(HUD_STARS_X), HUD_TOP_Y, gHudDisplay.stars))
++#endif
+@@ -428,0 +468,6 @@ void render_hud(void) {
++#ifndef TARGET_N64
++    if (options_menu_is_open()) {
++        return; // The coins would be on its title
++    }
++#endif
++
+diff --git a/src/game/ingame_menu.c b/src/game/ingame_menu.c
+index 6bf1673..27700c7 100644
+--- a/src/game/ingame_menu.c
++++ b/src/game/ingame_menu.c
+@@ -24,0 +25,3 @@
++#ifndef TARGET_N64
++#include "pc/options_menu.h"
++#endif
+@@ -113,0 +117,35 @@ s32 gDialogResponse = DIALOG_RESPONSE_NONE;
++static Gfx *sInterpolatedDialogOffsetPos;
++static f32 sInterpolatedDialogOffset;
++static Gfx *sInterpolatedDialogRotationPos;
++static f32 sInterpolatedDialogScale;
++static f32 sInterpolatedDialogRotation;
++static Gfx *sInterpolatedDialogZoomPos;
++
++void patch_interpolated_dialog(void) {
++    Mtx *matrix;
++
++    if (sInterpolatedDialogOffsetPos != NULL) {
++        matrix = (Mtx *) alloc_display_list(sizeof(Mtx));
++        guTranslate(matrix, 0, sInterpolatedDialogOffset, 0);
++        gSPMatrix(sInterpolatedDialogOffsetPos, VIRTUAL_TO_PHYSICAL(matrix), G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_NOPUSH);
++        sInterpolatedDialogOffsetPos = NULL;
++    }
++    if (sInterpolatedDialogRotationPos != NULL) {
++        matrix = (Mtx *) alloc_display_list(sizeof(Mtx));
++        guScale(matrix, 1.0 / sInterpolatedDialogScale, 1.0 / sInterpolatedDialogScale, 1.0f);
++        gSPMatrix(sInterpolatedDialogRotationPos++, VIRTUAL_TO_PHYSICAL(matrix), G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_NOPUSH);
++        matrix = (Mtx *) alloc_display_list(sizeof(Mtx));
++        guRotate(matrix, sInterpolatedDialogRotation * 4.0f, 0, 0, 1.0f);
++        gSPMatrix(sInterpolatedDialogRotationPos, VIRTUAL_TO_PHYSICAL(matrix), G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_NOPUSH);
++        sInterpolatedDialogRotationPos = NULL;
++    }
++    if (sInterpolatedDialogZoomPos != NULL) {
++        matrix = (Mtx *) alloc_display_list(sizeof(Mtx));
++        guTranslate(matrix, 65.0 - (65.0 / sInterpolatedDialogScale), (40.0 / sInterpolatedDialogScale) - 40, 0);
++        gSPMatrix(sInterpolatedDialogZoomPos++, VIRTUAL_TO_PHYSICAL(matrix), G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_NOPUSH);
++        matrix = (Mtx *) alloc_display_list(sizeof(Mtx));
++        guScale(matrix, 1.0 / sInterpolatedDialogScale, 1.0 / sInterpolatedDialogScale, 1.0f);
++        gSPMatrix(sInterpolatedDialogZoomPos, VIRTUAL_TO_PHYSICAL(matrix), G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_NOPUSH);
++        sInterpolatedDialogZoomPos = NULL;
++    }
++}
+@@ -947,0 +986,8 @@ void render_dialog_box_type(struct DialogEntry *dialog, s8 linesPerBox) {
++                sInterpolatedDialogRotationPos = reserve_display_list(2);
++                if (gDialogBoxState == DIALOG_STATE_OPENING) {
++                    sInterpolatedDialogScale = gDialogBoxScale - 2 / 2;
++                    sInterpolatedDialogRotation = gDialogBoxOpenTimer - 7.5f / 2;
++                } else {
++                    sInterpolatedDialogScale = gDialogBoxScale + 2 / 2;
++                    sInterpolatedDialogRotation = gDialogBoxOpenTimer + 7.5f / 2;
++                }
+@@ -955,0 +1002,6 @@ void render_dialog_box_type(struct DialogEntry *dialog, s8 linesPerBox) {
++                sInterpolatedDialogZoomPos = reserve_display_list(2);
++                if (gDialogBoxState == DIALOG_STATE_OPENING) {
++                    sInterpolatedDialogScale = gDialogBoxScale - 2 / 2;
++                } else {
++                    sInterpolatedDialogScale = gDialogBoxScale + 2 / 2;
++                }
+@@ -1237,0 +1290,2 @@ void handle_dialog_text_and_pages(s8 colorMode, struct DialogEntry *dialog, s8 l
++        sInterpolatedDialogOffset = gDialogScrollOffsetY + dialog->linesPerBox;
++        sInterpolatedDialogOffsetPos = gDisplayListHead;
+@@ -2629,0 +2684,11 @@ s16 render_pause_courses_and_castle(void) {
++#ifndef TARGET_N64
++            if (options_menu_update_and_render()) {
++                return MENU_OPT_NONE;
++            }
++            if (options_menu_wants_title()) {
++                level_set_transition(0, NULL);
++                gDialogBoxState = DIALOG_STATE_OPENING;
++                gMenuMode = MENU_MODE_NONE;
++                return MENU_OPT_TITLE;
++            }
++#endif
+@@ -2659,0 +2725,11 @@ s16 render_pause_courses_and_castle(void) {
++#ifndef TARGET_N64
++            if (options_menu_update_and_render()) {
++                return MENU_OPT_NONE;
++            }
++            if (options_menu_wants_title()) {
++                level_set_transition(0, NULL);
++                gDialogBoxState = DIALOG_STATE_OPENING;
++                gMenuMode = MENU_MODE_NONE;
++                return MENU_OPT_TITLE;
++            }
++#endif
+diff --git a/src/game/level_geo.c b/src/game/level_geo.c
+index 1fc4b88..5cabaf1 100644
+--- a/src/game/level_geo.c
++++ b/src/game/level_geo.c
+@@ -10,0 +11,3 @@
++#ifndef TARGET_N64
++#include "pc/weather.h"
++#endif
+@@ -16 +19 @@
+-Gfx *geo_envfx_main(s32 callContext, struct GraphNode *node, Mat4 mtxf) {
++Gfx *geo_envfx_main(s32 callContext, struct GraphNode *node, UNUSED Mat4 mtxf) {
+@@ -34,0 +38,5 @@ Gfx *geo_envfx_main(s32 callContext, struct GraphNode *node, Mat4 mtxf) {
++#ifndef TARGET_N64
++            if (weather_replaces_original_snow()) {
++                snowMode = ENVFX_MODE_NONE;
++            }
++#endif
+@@ -37,6 +45 @@ Gfx *geo_envfx_main(s32 callContext, struct GraphNode *node, Mat4 mtxf) {
+-                Mtx *mtx = alloc_display_list(sizeof(*mtx));
+-
+-                gfx = alloc_display_list(2 * sizeof(*gfx));
+-                mtxf_to_mtx(mtx, mtxf);
+-                gSPMatrix(&gfx[0], VIRTUAL_TO_PHYSICAL(mtx), G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
+-                gSPBranchList(&gfx[1], VIRTUAL_TO_PHYSICAL(particleList));
++                gfx = particleList; // The matrix of the camera is loaded for each list
+diff --git a/src/game/level_update.c b/src/game/level_update.c
+index 907a012..0bf8207 100644
+--- a/src/game/level_update.c
++++ b/src/game/level_update.c
+@@ -3,0 +4,3 @@
++#ifndef TARGET_N64
++#include "pc/options_menu.h"
++#endif
+@@ -1024,0 +1028,6 @@ s32 play_mode_paused(void) {
++#ifndef TARGET_N64
++    } else if (gMenuOptSelectIndex == MENU_OPT_TITLE) {
++        fade_into_special_warp(-2, 0);
++        gSavedCourseNum = COURSE_NONE;
++        gCameraMovementFlags &= ~CAM_MOVE_PAUSE_SCREEN;
++#endif
+@@ -1108,0 +1118,3 @@ s32 play_mode_change_level(void) {
++#ifndef TARGET_N64
++            start_menu_show_again();
++#endif
+@@ -1125,0 +1138,3 @@ UNUSED static s32 play_mode_unused(void) {
++#ifndef TARGET_N64
++            start_menu_show_again();
++#endif
+diff --git a/src/game/mario.c b/src/game/mario.c
+index 634d3ec..fe6c9bc 100644
+--- a/src/game/mario.c
++++ b/src/game/mario.c
+@@ -3,0 +4,4 @@
++#ifndef TARGET_N64
++#include "pc/footprints.h"
++#include "pc/player_weather.h"
++#endif
+@@ -314,0 +319,3 @@ void play_mario_landing_sound(struct MarioState *m, u32 soundBits) {
++#ifndef TARGET_N64
++    footprints_land(m);
++#endif
+@@ -324,0 +332,5 @@ void play_mario_landing_sound_once(struct MarioState *m, u32 soundBits) {
++#ifndef TARGET_N64
++    if (!(m->flags & MARIO_ACTION_SOUND_PLAYED)) {
++        footprints_land(m);
++    }
++#endif
+@@ -332,0 +345,7 @@ void play_mario_heavy_landing_sound(struct MarioState *m, u32 soundBits) {
++#ifndef TARGET_N64
++    if (m->action == ACT_GROUND_POUND) {
++        footprints_pound(m);
++    } else {
++        footprints_land(m);
++    }
++#endif
+@@ -1754,0 +1774,4 @@ s32 execute_mario_action(UNUSED struct Object *o) {
++#ifndef TARGET_N64
++        footprints_update(gMarioState);
++        player_weather_update(gMarioState);
++#endif
+diff --git a/src/game/mario_actions_airborne.c b/src/game/mario_actions_airborne.c
+index 387e202..65ae058 100644
+--- a/src/game/mario_actions_airborne.c
++++ b/src/game/mario_actions_airborne.c
+@@ -15,0 +16,3 @@
++#ifndef TARGET_N64
++#include "pc/footprints.h"
++#endif
+@@ -960,0 +964,3 @@ s32 act_ground_pound(struct MarioState *m) {
++#endif
++#ifndef TARGET_N64
++                footprints_pound(m);
+@@ -967,0 +974,5 @@ s32 act_ground_pound(struct MarioState *m) {
++#ifndef TARGET_N64
++                    if (footprints_splashes(m)) {
++                        m->particleFlags &= ~PARTICLE_MIST_CIRCLE; // Mud and water make no dust
++                    }
++#endif
+diff --git a/src/game/mario_actions_moving.c b/src/game/mario_actions_moving.c
+index be7dd10..afaeaaf 100644
+--- a/src/game/mario_actions_moving.c
++++ b/src/game/mario_actions_moving.c
+@@ -3,0 +4,3 @@
++#ifndef TARGET_N64
++#include "pc/footprints.h"
++#endif
+@@ -71,0 +75,3 @@ void play_step_sound(struct MarioState *m, s16 frame1, s16 frame2) {
++#ifndef TARGET_N64
++        footprints_step(m, is_anim_past_frame(m, frame1));
++#endif
+diff --git a/src/game/mario_misc.c b/src/game/mario_misc.c
+index 56e1a0a..b60f4d9 100644
+--- a/src/game/mario_misc.c
++++ b/src/game/mario_misc.c
+@@ -332,0 +333,3 @@ Gfx *geo_mirror_mario_set_alpha(s32 callContext, struct GraphNode *node, UNUSED
++#ifndef TARGET_N64
++        alpha = geo_fade_whole_object(alpha);
++#endif
+@@ -488,0 +492,5 @@ Gfx *geo_switch_mario_cap_effect(s32 callContext, struct GraphNode *node, UNUSED
++#ifndef TARGET_N64
++        if ((bodyState->modelState & 0x100) && geo_fade_whole_object(bodyState->modelState & 0xFF) == 255) {
++            switchCase->selectedCase &= ~1; // The solid model
++        }
++#endif
+diff --git a/src/game/obj_behaviors.c b/src/game/obj_behaviors.c
+index fdfc70f..14a03c5 100644
+--- a/src/game/obj_behaviors.c
++++ b/src/game/obj_behaviors.c
+@@ -33,0 +34,3 @@
++#ifndef TARGET_N64
++#include "pc/weather.h"
++#endif
+@@ -826,0 +830,4 @@ s8 UNUSED debug_sequence_tracker(s16 debugInputSequence[]) {
++#ifndef TARGET_N64
++#include "pc/particles.h"
++#include "pc/graphics_options.h"
++#endif
+diff --git a/src/game/obj_behaviors_2.c b/src/game/obj_behaviors_2.c
+index ae01edc..d92c19d 100644
+--- a/src/game/obj_behaviors_2.c
++++ b/src/game/obj_behaviors_2.c
+@@ -47,0 +48,7 @@
++#ifdef TARGET_N64
++#define FAR_SPAWN FALSE
++#else
++#include "pc/graphics_options.h"
++#include "pc/weather.h"
++#define FAR_SPAWN configFarView
++#endif
+diff --git a/src/game/object_helpers.c b/src/game/object_helpers.c
+index 8a138cd..12fe806 100644
+--- a/src/game/object_helpers.c
++++ b/src/game/object_helpers.c
+@@ -28,0 +29,3 @@
++#ifndef TARGET_N64
++#include "pc/graphics_options.h"
++#endif
+@@ -71,0 +75,6 @@ Gfx *geo_update_layer_transparency(s32 callContext, struct GraphNode *node, UNUS
++#ifndef TARGET_N64
++        // Only the eyes of an invisible Bowser are drawn
++        if (objectOpacity != 0 || segmented_to_virtual(bhvBowser) != objectGraphNode->behavior) {
++            objectOpacity = geo_fade_whole_object(objectOpacity);
++        }
++#endif
+@@ -757 +766 @@ void cur_obj_disable_rendering_and_become_intangible(struct Object *obj) {
+-    obj->header.gfx.node.flags &= ~GRAPH_RENDER_ACTIVE;
++    obj->header.gfx.node.flags &= ~(GRAPH_RENDER_ACTIVE | GRAPH_RENDER_FAR);
+@@ -762 +771 @@ void cur_obj_disable_rendering(void) {
+-    o->header.gfx.node.flags &= ~GRAPH_RENDER_ACTIVE;
++    o->header.gfx.node.flags &= ~(GRAPH_RENDER_ACTIVE | GRAPH_RENDER_FAR);
+@@ -1552,0 +1562 @@ void cur_obj_set_pos_to_home(void) {
++    o->header.gfx.skipInterpolationTimestamp = gGlobalTimer;
+@@ -2497,0 +2508,6 @@ s32 cur_obj_hide_if_mario_far_away_y(f32 distY) {
++#ifndef TARGET_N64
++        if (configFarView) {
++            cur_obj_unhide();
++            return TRUE;
++        }
++#endif
+diff --git a/src/game/object_list_processor.h b/src/game/object_list_processor.h
+index e3884f3..16ef5d3 100644
+--- a/src/game/object_list_processor.h
++++ b/src/game/object_list_processor.h
+@@ -25,0 +26 @@
++#ifdef TARGET_N64
+@@ -26,0 +28,3 @@
++#else
++#define OBJECT_POOL_CAPACITY 720 // Coins and enemies are there from further away
++#endif
+diff --git a/src/game/paintings.c b/src/game/paintings.c
+index d98ea9a..0d11532 100644
+--- a/src/game/paintings.c
++++ b/src/game/paintings.c
+@@ -191,0 +192,26 @@ s16 gLastPaintingUpdateCounter = 0;
++static Vtx sLastVertices[2 * 264 * 3];
++static u32 sLastVerticesTimestamp;
++static Vtx *sVerticesPtr[2];
++static s32 sVerticesCount;
++
++void patch_interpolated_paintings(void) {
++    if (sVerticesPtr[0] != NULL) {
++        s32 i;
++        if (sVerticesPtr[1] != NULL) {
++            for (i = 0; i < sVerticesCount / 2; i++) {
++                sVerticesPtr[0][i] = sLastVertices[i];
++            }
++            for (; i < sVerticesCount; i++) {
++                sVerticesPtr[1][i - sVerticesCount / 2] = sLastVertices[i];
++            }
++        } else {
++            for (i = 0; i < sVerticesCount; i++) {
++                sVerticesPtr[0][i] = sLastVertices[i];
++            }
++        }
++        sVerticesPtr[0] = NULL;
++        sVerticesPtr[1] = NULL;
++        sVerticesCount = 0;
++    }
++}
++
+@@ -901,0 +928,17 @@ Gfx *render_painting(u8 *img, s16 tWidth, s16 tHeight, s16 *textureMap, s16 mapV
++    if (sVerticesCount >= numVtx * 2) {
++        sVerticesCount = 0;
++    }
++    for (map = 0; map < numVtx; map++) {
++        Vtx v = verts[map];
++        if (gGlobalTimer == sLastVerticesTimestamp + 1) {
++            s32 i;
++            for (i = 0; i < 3; i++) {
++                verts[map].n.ob[i] = (v.n.ob[i] + sLastVertices[sVerticesCount + map].n.ob[i]) / 2;
++                verts[map].n.n[i] = (v.n.n[i] + sLastVertices[sVerticesCount + map].n.n[i]) / 2;
++            }
++        }
++        sLastVertices[sVerticesCount + map] = v;
++    }
++    sVerticesPtr[sVerticesCount / numVtx] = verts;
++    sVerticesCount += numVtx;
++
+@@ -965,0 +1009 @@ Gfx *painting_ripple_image(struct Painting *painting) {
++    sLastVerticesTimestamp = gGlobalTimer;
+@@ -1002,0 +1047 @@ Gfx *painting_ripple_env_mapped(struct Painting *painting) {
++    sLastVerticesTimestamp = gGlobalTimer;
+diff --git a/src/game/rendering_graph_node.c b/src/game/rendering_graph_node.c
+index 1f94b56..852aca2 100644
+--- a/src/game/rendering_graph_node.c
++++ b/src/game/rendering_graph_node.c
+@@ -7,0 +8 @@
++#include "mario_misc.h"
+@@ -12,0 +14,12 @@
++#ifndef TARGET_N64
++#include <math.h>
++#include <string.h>
++#include "behavior_data.h"
++#include "model_ids.h"
++#include "area.h"
++#include "object_list_processor.h"
++#include "engine/surface_collision.h"
++#include "pc/graphics_options.h"
++#include "pc/hd_models.h"
++#include "pc/weather.h"
++#endif
+@@ -41,0 +55,2 @@ Mtx *gMatStackFixed[32];
++Mat4 gMatStackInterpolated[32];
++Mtx *gMatStackInterpolatedFixed[32];
+@@ -54,0 +70 @@ struct GeoAnimState {
++    s16 prevFrame;
+@@ -63,0 +80 @@ s16 gCurrAnimFrame;
++s16 gPrevAnimFrame;
+@@ -131,0 +149,61 @@ LookAt lookAt;
++static Gfx *sPerspectivePos;
++static Mtx *sPerspectiveMtx;
++
++struct {
++    Gfx *pos;
++    void *mtx;
++    void *displayList;
++} gMtxTbl[6400];
++s32 gMtxTblSize;
++
++static Gfx *sViewportPos;
++static Vp sPrevViewport;
++
++#ifndef TARGET_N64
++#define FAR_VIEW 30000.0f
++#define HD_MODEL_DISTANCE 6.5f // Half of the height of what is seen there, in radii of the object
++
++// The camera of the second of the two frames drawn for each update of the game
++static struct SceneEffects sSceneFinal;
++static s8 sSceneFinalValid;
++#endif
++
++void mtx_patch_interpolated(void) {
++    s32 i;
++
++    if (sPerspectivePos != NULL) {
++        gSPMatrix(sPerspectivePos, VIRTUAL_TO_PHYSICAL(sPerspectiveMtx), G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH);
++    }
++
++#ifndef TARGET_N64
++    for (i = 1; i < gSceneEffects.num_casters; i++) {
++        gSceneEffects.casters[i].base = gSceneEffects.casters[i].final_base;
++    }
++#endif
++    for (i = 0; i < gMtxTblSize; i++) {
++        Gfx *pos = gMtxTbl[i].pos;
++        gSPMatrix(pos++, VIRTUAL_TO_PHYSICAL(gMtxTbl[i].mtx),
++                  G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
++        gSPDisplayList(pos++, gMtxTbl[i].displayList);
++    }
++
++    if (sViewportPos != NULL) {
++        write_viewport_clip_rect(sViewportPos, &sPrevViewport);
++        gSPViewport(sViewportPos + 1, VIRTUAL_TO_PHYSICAL(&sPrevViewport));
++    }
++
++    gMtxTblSize = 0;
++    sPerspectivePos = NULL;
++    sViewportPos = NULL;
++#ifndef TARGET_N64
++    if (sSceneFinalValid) {
++        gSceneEffects.particles.halfway = FALSE;
++        gSceneEffects.tan_half_fov = sSceneFinal.tan_half_fov;
++        memcpy(gSceneEffects.axes, sSceneFinal.axes, sizeof(sSceneFinal.axes));
++        memcpy(gSceneEffects.camera, sSceneFinal.camera, sizeof(sSceneFinal.camera));
++        memcpy(gSceneEffects.sun, sSceneFinal.sun, sizeof(sSceneFinal.sun));
++        sSceneFinalValid = FALSE;
++    }
++#endif
++}
++
+@@ -138,0 +217,3 @@ static void geo_process_master_list_sub(struct GraphNodeMasterList *node) {
++#ifndef TARGET_N64
++    u8 caster = 0, playerPart = BODY_PART_NONE;
++#endif
+@@ -159 +240,16 @@ static void geo_process_master_list_sub(struct GraphNodeMasterList *node) {
+-                gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(currList->transform),
++#ifndef TARGET_N64
++                if (currList->caster != caster) {
++                    caster = currList->caster;
++                    gDPNoOpTag(gDisplayListHead++, GFX_TAG_CASTER | caster);
++                }
++                if (currList->playerPart != playerPart) {
++                    playerPart = currList->playerPart;
++                    gDPNoOpTag(gDisplayListHead++, GFX_TAG_PLAYER | playerPart);
++                }
++#endif
++                if ((u32) gMtxTblSize < sizeof(gMtxTbl) / sizeof(gMtxTbl[0])) {
++                    gMtxTbl[gMtxTblSize].pos = reserve_display_list(2);
++                    gMtxTbl[gMtxTblSize].mtx = currList->transform;
++                    gMtxTbl[gMtxTblSize++].displayList = currList->displayList;
++                }
++                gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(currList->transformInterpolated),
+@@ -161 +257 @@ static void geo_process_master_list_sub(struct GraphNodeMasterList *node) {
+-                gSPDisplayList(gDisplayListHead++, currList->displayList);
++                gSPDisplayList(gDisplayListHead++, currList->displayListInterpolated);
+@@ -165,0 +262,8 @@ static void geo_process_master_list_sub(struct GraphNodeMasterList *node) {
++#ifndef TARGET_N64
++    if (caster != 0) {
++        gDPNoOpTag(gDisplayListHead++, GFX_TAG_CASTER);
++    }
++    if (playerPart != BODY_PART_NONE) {
++        gDPNoOpTag(gDisplayListHead++, GFX_TAG_PLAYER);
++    }
++#endif
+@@ -171,0 +276,19 @@ static void geo_process_master_list_sub(struct GraphNodeMasterList *node) {
++#ifndef TARGET_N64
++static u8 sHasVolume; // The current object is an HD model, even if it turns to the camera
++static u8 sInHeadWithCap; // Of a player
++static Vec3f sTreasureStep; // How far the current object has moved since the last update
++static u8 sTreasure; // The enum BodyPart of a star or coin that is being drawn
++static u8 sJoint; // Of the player: how many animated parts have come so far. His legs come last.
++
++static u8 player_part(void) {
++    static const u8 legs[] = { BODY_PART_THIGH, BODY_PART_THIGH, BODY_PART_SHIN, BODY_PART_FOOT };
++    if (sInHeadWithCap) {
++        return BODY_PART_HEAD_WITH_CAP;
++    }
++    return sJoint > 12 && sJoint <= 20 ? legs[(sJoint - 13) % 4] : BODY_PART_BODY;
++}
++static u8 sCaster; // What is drawn now, in gSceneEffects.casters
++static s16 sFadeOpacity = 255; // Of the current object. 255 when it doesn't fade.
++static s8 sNumFading;
++#endif
++
+@@ -177 +300 @@ static void geo_process_master_list_sub(struct GraphNodeMasterList *node) {
+-static void geo_append_display_list(void *displayList, s16 layer) {
++static void geo_append_display_list2(void *displayList, void *displayListInterpolated, s16 layer) {
+@@ -186,0 +310 @@ static void geo_append_display_list(void *displayList, s16 layer) {
++        listNode->transformInterpolated = gMatStackInterpolatedFixed[gMatStackIndex];
+@@ -187,0 +312 @@ static void geo_append_display_list(void *displayList, s16 layer) {
++        listNode->displayListInterpolated = displayListInterpolated;
+@@ -188,0 +314,9 @@ static void geo_append_display_list(void *displayList, s16 layer) {
++#ifndef TARGET_N64
++        listNode->caster = sCaster;
++        listNode->playerPart = BODY_PART_NONE;
++        if (gMarioObject != NULL && gCurGraphNodeObject == &gMarioObject->header.gfx && gCurGraphNodeHeldObject == NULL) {
++            listNode->playerPart = player_part();
++        } else if (sTreasure != BODY_PART_NONE) {
++            listNode->playerPart = sTreasure;
++        }
++#endif
+@@ -197,0 +332,4 @@ static void geo_append_display_list(void *displayList, s16 layer) {
++static void geo_append_display_list(void *displayList, s16 layer) {
++    geo_append_display_list2(displayList, displayList, layer);
++}
++
+@@ -206,0 +345,3 @@ static void geo_process_master_list(struct GraphNodeMasterList *node) {
++#ifndef TARGET_N64
++        sNumFading = 0;
++#endif
+@@ -243,0 +385,2 @@ static void geo_process_perspective(struct GraphNodePerspective *node) {
++        f32 far = node->far;
++        Mtx *mtxInterpolated = alloc_display_list(sizeof(*mtxInterpolated));
+@@ -244,0 +388 @@ static void geo_process_perspective(struct GraphNodePerspective *node) {
++        f32 fovInterpolated;
+@@ -252,2 +396,22 @@ static void geo_process_perspective(struct GraphNodePerspective *node) {
+-        guPerspective(mtx, &perspNorm, node->fov, aspect, node->near, node->far, 1.0f);
+-        gSPPerspNormalize(gDisplayListHead++, perspNorm);
++#ifndef TARGET_N64
++        if (configFarView && gMarioObject != NULL) {
++            far = MAX(far, FAR_VIEW);
++        }
++#endif
++        guPerspective(mtx, &perspNorm, node->fov, aspect, node->near, far, 1.0f);
++        fovInterpolated = node->fov;
++        if (gGlobalTimer == node->prevTimestamp + 1 && gGlobalTimer != gLakituState.skipCameraInterpolationTimestamp) {
++            fovInterpolated = (node->prevFov + node->fov) / 2.0f;
++            guPerspective(mtxInterpolated, &perspNorm, fovInterpolated, aspect, node->near, far, 1.0f);
++            gSPPerspNormalize(gDisplayListHead++, perspNorm);
++
++            sPerspectivePos = reserve_display_list(1);
++            sPerspectiveMtx = mtx;
++            gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(mtxInterpolated),
++                      G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH);
++        } else {
++            gSPPerspNormalize(gDisplayListHead++, perspNorm);
++            gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(mtx), G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH);
++        }
++        node->prevFov = node->fov;
++        node->prevTimestamp = gGlobalTimer;
+@@ -255 +419,7 @@ static void geo_process_perspective(struct GraphNodePerspective *node) {
+-        gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(mtx), G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH);
++#ifndef TARGET_N64
++        gSceneEffects.valid = TRUE;
++        gSceneEffects.near = node->near;
++        gSceneEffects.far = far;
++        gSceneEffects.tan_half_fov = tanf(fovInterpolated * 0.5f * 3.14159265f / 180.0f);
++        sSceneFinal.tan_half_fov = tanf(node->fov * 0.5f * 3.14159265f / 180.0f);
++#endif
+@@ -307,0 +478,8 @@ static void geo_process_switch(struct GraphNodeSwitchCase *node) {
++#ifndef TARGET_N64
++        u8 before = sInHeadWithCap;
++        if (node->fnNode.func == (GraphNodeFunc) geo_switch_mario_cap_on_off) {
++            sInHeadWithCap = node->selectedCase == 0;
++        }
++        geo_process_node_and_siblings(selectedChild);
++        sInHeadWithCap = before;
++#else
+@@ -308,0 +487 @@ static void geo_process_switch(struct GraphNodeSwitchCase *node) {
++#endif
+@@ -311,0 +491,50 @@ static void geo_process_switch(struct GraphNodeSwitchCase *node) {
++void interpolate_vectors(Vec3f res, Vec3f a, Vec3f b) {
++    res[0] = (a[0] + b[0]) / 2.0f;
++    res[1] = (a[1] + b[1]) / 2.0f;
++    res[2] = (a[2] + b[2]) / 2.0f;
++}
++
++void interpolate_vectors_s16(Vec3s res, Vec3s a, Vec3s b) {
++    res[0] = (a[0] + b[0]) / 2;
++    res[1] = (a[1] + b[1]) / 2;
++    res[2] = (a[2] + b[2]) / 2;
++}
++
++static s16 interpolate_angle(s16 a, s16 b) {
++    s32 absDiff = b - a;
++    if (absDiff < 0) {
++        absDiff = -absDiff;
++    }
++    if (absDiff >= 0x4000 && absDiff <= 0xC000) {
++        return b;
++    }
++    if (absDiff <= 0x8000) {
++        return (a + b) / 2;
++    } else {
++        return (a + b) / 2 + 0x8000;
++    }
++}
++
++static void interpolate_angles(Vec3s res, Vec3s a, Vec3s b) {
++    res[0] = interpolate_angle(a[0], b[0]);
++    res[1] = interpolate_angle(a[1], b[1]);
++    res[2] = interpolate_angle(a[2], b[2]);
++}
++
++#ifndef TARGET_N64
++static void set_scene_camera(struct SceneEffects *scene, Mat4 mtx, Vec3f pos, s16 roll) {
++    // The light that shows the relief of surfaces comes from the same side in every level, except where the sun moves
++    const f32 *sun = gSceneEffects.day.light_from;
++    f32 rollSin = sins(roll), rollCos = coss(roll);
++    s32 i;
++    for (i = 0; i < 3; i++) {
++        // The roll is done by the projection matrix
++        scene->axes[i][0] = mtx[i][0] * rollCos - mtx[i][1] * rollSin;
++        scene->axes[i][1] = mtx[i][0] * rollSin + mtx[i][1] * rollCos;
++        scene->axes[i][2] = mtx[i][2];
++        scene->camera[i] = pos[i];
++        scene->sun[i] = sun[0] * mtx[0][i] + sun[1] * mtx[1][i] + sun[2] * mtx[2][i];
++    }
++}
++#endif
++
+@@ -318,0 +548,3 @@ static void geo_process_camera(struct GraphNodeCamera *node) {
++    Mtx *mtxInterpolated = alloc_display_list(sizeof(*mtxInterpolated));
++    Vec3f posInterpolated;
++    Vec3f focusInterpolated;
+@@ -328,0 +561,25 @@ static void geo_process_camera(struct GraphNodeCamera *node) {
++
++    if (gGlobalTimer == node->prevTimestamp + 1 && gGlobalTimer != gLakituState.skipCameraInterpolationTimestamp) {
++        interpolate_vectors(posInterpolated, node->prevPos, node->pos);
++        interpolate_vectors(focusInterpolated, node->prevFocus, node->focus);
++        float magnitude = 0;
++        for (int i = 0; i < 3; i++) {
++            float diff = node->pos[i] - node->prevPos[i];
++            magnitude += diff * diff;
++        }
++        if (magnitude > 500000) {
++            // Observed ~479000 in BBH when toggling R camera
++            // Can get over 3 million in VCUTM though...
++            vec3f_copy(posInterpolated, node->pos);
++            vec3f_copy(focusInterpolated, node->focus);
++        }
++    } else {
++        vec3f_copy(posInterpolated, node->pos);
++        vec3f_copy(focusInterpolated, node->focus);
++    }
++    vec3f_copy(node->prevPos, node->pos);
++    vec3f_copy(node->prevFocus, node->focus);
++    node->prevTimestamp = gGlobalTimer;
++    mtxf_lookat(cameraTransform, posInterpolated, focusInterpolated, node->roll);
++    mtxf_mul(gMatStackInterpolated[gMatStackIndex + 1], cameraTransform, gMatStackInterpolated[gMatStackIndex]);
++
+@@ -331,0 +589,2 @@ static void geo_process_camera(struct GraphNodeCamera *node) {
++    mtxf_to_mtx(mtxInterpolated, gMatStackInterpolated[gMatStackIndex]);
++    gMatStackInterpolatedFixed[gMatStackIndex] = mtxInterpolated;
+@@ -334,0 +594,16 @@ static void geo_process_camera(struct GraphNodeCamera *node) {
++        node->matrixPtrInterpolated = &gMatStackInterpolated[gMatStackIndex];
++#ifndef TARGET_N64
++        {
++            // The center is in front of the camera, in steps of the pixels of the shadow map so that edges don't flicker
++            f32 x = node->focus[0] - node->pos[0], z = node->focus[2] - node->pos[2], length = sqrtf(x * x + z * z) + 0.01f;
++            f32 step = SHADOW_AREA / 1024.0f;
++            gSceneEffects.shadow_center[0] = floorf((node->pos[0] + x / length * 1300.0f) / step) * step;
++            gSceneEffects.shadow_center[1] = node->focus[1];
++            gSceneEffects.shadow_center[2] = floorf((node->pos[2] + z / length * 1300.0f) / step) * step;
++            gSceneEffects.num_casters = 1;
++            gSceneEffects.num_trees = 0;
++            gSceneEffects.num_treasures = 0;
++            gSceneEffects.particles.visible = FALSE;
++            sCaster = 0;
++        }
++#endif
+@@ -335,0 +611,14 @@ static void geo_process_camera(struct GraphNodeCamera *node) {
++#ifndef TARGET_N64
++        // Until mtx_patch_interpolated
++        set_scene_camera(&gSceneEffects, gMatStackInterpolated[gMatStackIndex], posInterpolated, node->rollScreen);
++        set_scene_camera(&sSceneFinal, gMatStack[gMatStackIndex], node->pos, node->rollScreen);
++        sSceneFinalValid = TRUE;
++        gSceneEffects.underwater = gMarioObject != NULL && node->pos[1] < find_water_level(node->pos[0], node->pos[2]);
++        if (gMarioObject != NULL && gCurGraphNodeMasterList != NULL) {
++            Gfx *weather = weather_render(node->pos, node->focus);
++
++            if (weather != NULL) {
++                geo_append_display_list(weather, LAYER_TRANSPARENT);
++            }
++        }
++#endif
+@@ -350,0 +640 @@ static void geo_process_translation_rotation(struct GraphNodeTranslationRotation
++    Mtx *mtxInterpolated = alloc_display_list(sizeof(*mtxInterpolated));
+@@ -354,0 +645 @@ static void geo_process_translation_rotation(struct GraphNodeTranslationRotation
++    mtxf_mul(gMatStackInterpolated[gMatStackIndex + 1], mtxf, gMatStackInterpolated[gMatStackIndex]);
+@@ -357,0 +649,2 @@ static void geo_process_translation_rotation(struct GraphNodeTranslationRotation
++    mtxf_to_mtx(mtxInterpolated, gMatStackInterpolated[gMatStackIndex]);
++    gMatStackInterpolatedFixed[gMatStackIndex] = mtxInterpolated;
+@@ -375,0 +669 @@ static void geo_process_translation(struct GraphNodeTranslation *node) {
++    Mtx *mtxInterpolated = alloc_display_list(sizeof(*mtxInterpolated));
+@@ -379,0 +674 @@ static void geo_process_translation(struct GraphNodeTranslation *node) {
++    mtxf_mul(gMatStackInterpolated[gMatStackIndex + 1], mtxf, gMatStackInterpolated[gMatStackIndex]);
+@@ -382,0 +678,2 @@ static void geo_process_translation(struct GraphNodeTranslation *node) {
++    mtxf_to_mtx(mtxInterpolated, gMatStackInterpolated[gMatStackIndex]);
++    gMatStackInterpolatedFixed[gMatStackIndex] = mtxInterpolated;
+@@ -399,0 +697,2 @@ static void geo_process_rotation(struct GraphNodeRotation *node) {
++    Mtx *mtxInterpolated = alloc_display_list(sizeof(*mtxInterpolated));
++    Vec3s rotationInterpolated;
+@@ -402,0 +702,7 @@ static void geo_process_rotation(struct GraphNodeRotation *node) {
++    if (gGlobalTimer == node->prevTimestamp + 1) {
++        interpolate_angles(rotationInterpolated, node->prevRotation, node->rotation);
++        mtxf_rotate_zxy_and_translate(mtxf, gVec3fZero, rotationInterpolated);
++    }
++    vec3s_copy(node->prevRotation, node->rotation);
++    node->prevTimestamp = gGlobalTimer;
++    mtxf_mul(gMatStackInterpolated[gMatStackIndex + 1], mtxf, gMatStackInterpolated[gMatStackIndex]);
+@@ -405,0 +712,2 @@ static void geo_process_rotation(struct GraphNodeRotation *node) {
++    mtxf_to_mtx(mtxInterpolated, gMatStackInterpolated[gMatStackIndex]);
++    gMatStackInterpolatedFixed[gMatStackIndex] = mtxInterpolated;
+@@ -423,0 +732 @@ static void geo_process_scale(struct GraphNodeScale *node) {
++    Mtx *mtxInterpolated = alloc_display_list(sizeof(*mtxInterpolated));
+@@ -426,0 +736 @@ static void geo_process_scale(struct GraphNodeScale *node) {
++    mtxf_scale_vec3f(gMatStackInterpolated[gMatStackIndex + 1], gMatStackInterpolated[gMatStackIndex], scaleVec);
+@@ -429,0 +740,2 @@ static void geo_process_scale(struct GraphNodeScale *node) {
++    mtxf_to_mtx(mtxInterpolated, gMatStackInterpolated[gMatStackIndex]);
++    gMatStackInterpolatedFixed[gMatStackIndex] = mtxInterpolated;
+@@ -447,0 +760 @@ static void geo_process_billboard(struct GraphNodeBillboard *node) {
++    Mtx *mtxInterpolated = alloc_display_list(sizeof(*mtxInterpolated));
+@@ -452,0 +766,2 @@ static void geo_process_billboard(struct GraphNodeBillboard *node) {
++    mtxf_billboard(gMatStackInterpolated[gMatStackIndex], gMatStackInterpolated[gMatStackIndex - 1], translation,
++                   gCurGraphNodeCamera->roll);
+@@ -455,0 +771,2 @@ static void geo_process_billboard(struct GraphNodeBillboard *node) {
++        mtxf_scale_vec3f(gMatStackInterpolated[gMatStackIndex], gMatStackInterpolated[gMatStackIndex],
++                         gCurGraphNodeHeldObject->objNode->header.gfx.scale);
+@@ -458,0 +776,2 @@ static void geo_process_billboard(struct GraphNodeBillboard *node) {
++        mtxf_scale_vec3f(gMatStackInterpolated[gMatStackIndex], gMatStackInterpolated[gMatStackIndex],
++                         gCurGraphNodeObject->scale);
+@@ -462,0 +782,2 @@ static void geo_process_billboard(struct GraphNodeBillboard *node) {
++    mtxf_to_mtx(mtxInterpolated, gMatStackInterpolated[gMatStackIndex]);
++    gMatStackInterpolatedFixed[gMatStackIndex] = mtxInterpolated;
+@@ -510,0 +832 @@ static void geo_process_background(struct GraphNodeBackground *node) {
++    Gfx *listInterpolated = NULL;
+@@ -512,0 +835,17 @@ static void geo_process_background(struct GraphNodeBackground *node) {
++        Vec3f posCopy;
++        Vec3f focusCopy;
++        Vec3f posInterpolated;
++        Vec3f focusInterpolated;
++
++        if (gGlobalTimer == node->prevCameraTimestamp + 1 &&
++            gGlobalTimer != gLakituState.skipCameraInterpolationTimestamp) {
++            interpolate_vectors(posInterpolated, node->prevCameraPos, gLakituState.pos);
++            interpolate_vectors(focusInterpolated, node->prevCameraFocus, gLakituState.focus);
++        } else {
++            vec3f_copy(posInterpolated, gLakituState.pos);
++            vec3f_copy(focusInterpolated, gLakituState.focus);
++        }
++        vec3f_copy(node->prevCameraPos, gLakituState.pos);
++        vec3f_copy(node->prevCameraFocus, gLakituState.focus);
++        node->prevCameraTimestamp = gGlobalTimer;
++
+@@ -514,0 +854,13 @@ static void geo_process_background(struct GraphNodeBackground *node) {
++        vec3f_copy(posCopy, gLakituState.pos);
++        vec3f_copy(focusCopy, gLakituState.focus);
++        vec3f_copy(gLakituState.pos, posInterpolated);
++        vec3f_copy(gLakituState.focus, focusInterpolated);
++#ifndef TARGET_N64
++        gSceneEffects.sky_turn -= gSceneEffects.sky_turn_step * 0.5f;
++#endif
++        listInterpolated = node->fnNode.func(GEO_CONTEXT_RENDER, &node->fnNode.node, NULL);
++#ifndef TARGET_N64
++        gSceneEffects.sky_turn += gSceneEffects.sky_turn_step * 0.5f;
++#endif
++        vec3f_copy(gLakituState.pos, posCopy);
++        vec3f_copy(gLakituState.focus, focusCopy);
+@@ -515,0 +868 @@ static void geo_process_background(struct GraphNodeBackground *node) {
++
+@@ -517 +870,10 @@ static void geo_process_background(struct GraphNodeBackground *node) {
+-        geo_append_display_list((void *) VIRTUAL_TO_PHYSICAL(list), node->fnNode.node.flags >> 8);
++        geo_append_display_list2((void *) VIRTUAL_TO_PHYSICAL(list),
++                                 (void *) VIRTUAL_TO_PHYSICAL(listInterpolated), node->fnNode.node.flags >> 8);
++#ifndef TARGET_N64
++        if (gCanDrawClouds && (configClouds || gSceneEffects.day.active)) {
++            Gfx *clouds = alloc_display_list(2 * sizeof(*clouds));
++            geo_append_display_list(clouds, node->fnNode.node.flags >> 8);
++            gDPNoOpTag(clouds++, GFX_TAG_SKY | node->background);
++            gSPEndDisplayList(clouds);
++        }
++#endif
+@@ -542,14 +904,3 @@ static void geo_process_background(struct GraphNodeBackground *node) {
+-/**
+- * Render an animated part. The current animation state is not part of the node
+- * but set in global variables. If an animated part is skipped, everything afterwards desyncs.
+- */
+-static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
+-    Mat4 matrix;
+-    Vec3s rotation;
+-    Vec3f translation;
+-    Mtx *matrixPtr = alloc_display_list(sizeof(*matrixPtr));
+-
+-    vec3s_copy(rotation, gVec3sZero);
+-    vec3f_set(translation, node->translation[0], node->translation[1], node->translation[2]);
+-    if (gCurAnimType == ANIM_TYPE_TRANSLATION) {
+-        translation[0] += gCurAnimData[retrieve_animation_index(gCurrAnimFrame, &gCurrAnimAttribute)]
++static void anim_process(Vec3f translation, Vec3s rotation, u8 *animType, s16 animFrame, u16 **animAttribute) {
++    if (*animType == ANIM_TYPE_TRANSLATION) {
++        translation[0] += gCurAnimData[retrieve_animation_index(animFrame, animAttribute)]
+@@ -557 +908 @@ static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
+-        translation[1] += gCurAnimData[retrieve_animation_index(gCurrAnimFrame, &gCurrAnimAttribute)]
++        translation[1] += gCurAnimData[retrieve_animation_index(animFrame, animAttribute)]
+@@ -559 +910 @@ static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
+-        translation[2] += gCurAnimData[retrieve_animation_index(gCurrAnimFrame, &gCurrAnimAttribute)]
++        translation[2] += gCurAnimData[retrieve_animation_index(animFrame, animAttribute)]
+@@ -561 +912 @@ static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
+-        gCurAnimType = ANIM_TYPE_ROTATION;
++        *animType = ANIM_TYPE_ROTATION;
+@@ -563 +914 @@ static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
+-        if (gCurAnimType == ANIM_TYPE_LATERAL_TRANSLATION) {
++        if (*animType == ANIM_TYPE_LATERAL_TRANSLATION) {
+@@ -565 +916 @@ static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
+-                gCurAnimData[retrieve_animation_index(gCurrAnimFrame, &gCurrAnimAttribute)]
++                gCurAnimData[retrieve_animation_index(animFrame, animAttribute)]
+@@ -567 +918 @@ static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
+-            gCurrAnimAttribute += 2;
++            *animAttribute += 2;
+@@ -569 +920 @@ static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
+-                gCurAnimData[retrieve_animation_index(gCurrAnimFrame, &gCurrAnimAttribute)]
++                gCurAnimData[retrieve_animation_index(animFrame, animAttribute)]
+@@ -571 +922 @@ static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
+-            gCurAnimType = ANIM_TYPE_ROTATION;
++            *animType = ANIM_TYPE_ROTATION;
+@@ -573,2 +924,2 @@ static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
+-            if (gCurAnimType == ANIM_TYPE_VERTICAL_TRANSLATION) {
+-                gCurrAnimAttribute += 2;
++            if (*animType == ANIM_TYPE_VERTICAL_TRANSLATION) {
++                *animAttribute += 2;
+@@ -576 +927 @@ static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
+-                    gCurAnimData[retrieve_animation_index(gCurrAnimFrame, &gCurrAnimAttribute)]
++                    gCurAnimData[retrieve_animation_index(animFrame, animAttribute)]
+@@ -578,5 +929,5 @@ static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
+-                gCurrAnimAttribute += 2;
+-                gCurAnimType = ANIM_TYPE_ROTATION;
+-            } else if (gCurAnimType == ANIM_TYPE_NO_TRANSLATION) {
+-                gCurrAnimAttribute += 6;
+-                gCurAnimType = ANIM_TYPE_ROTATION;
++                *animAttribute += 2;
++                *animType = ANIM_TYPE_ROTATION;
++            } else if (*animType == ANIM_TYPE_NO_TRANSLATION) {
++                *animAttribute += 6;
++                *animType = ANIM_TYPE_ROTATION;
+@@ -587,4 +938,4 @@ static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
+-    if (gCurAnimType == ANIM_TYPE_ROTATION) {
+-        rotation[0] = gCurAnimData[retrieve_animation_index(gCurrAnimFrame, &gCurrAnimAttribute)];
+-        rotation[1] = gCurAnimData[retrieve_animation_index(gCurrAnimFrame, &gCurrAnimAttribute)];
+-        rotation[2] = gCurAnimData[retrieve_animation_index(gCurrAnimFrame, &gCurrAnimAttribute)];
++    if (*animType == ANIM_TYPE_ROTATION) {
++        rotation[0] = gCurAnimData[retrieve_animation_index(animFrame, animAttribute)];
++        rotation[1] = gCurAnimData[retrieve_animation_index(animFrame, animAttribute)];
++        rotation[2] = gCurAnimData[retrieve_animation_index(animFrame, animAttribute)];
+@@ -591,0 +943,32 @@ static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
++}
++
++/**
++ * Render an animated part. The current animation state is not part of the node
++ * but set in global variables. If an animated part is skipped, everything afterwards desyncs.
++ */
++static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
++    Mat4 matrix;
++    Vec3s rotation;
++    Vec3f translation;
++    Vec3s rotationInterpolated;
++    Vec3f translationInterpolated;
++    Mtx *matrixPtr = alloc_display_list(sizeof(*matrixPtr));
++    Mtx *mtxInterpolated = alloc_display_list(sizeof(*mtxInterpolated));
++    u16 *animAttribute = gCurrAnimAttribute;
++    u8 animType = gCurAnimType;
++
++#ifndef TARGET_N64
++    if (gCurGraphNodeHeldObject == NULL) {
++        sJoint++;
++    }
++#endif
++    vec3s_copy(rotation, gVec3sZero);
++    vec3f_set(translation, node->translation[0], node->translation[1], node->translation[2]);
++    vec3s_copy(rotationInterpolated, rotation);
++    vec3f_copy(translationInterpolated, translation);
++
++    anim_process(translationInterpolated, rotationInterpolated, &animType, gPrevAnimFrame, &animAttribute);
++    anim_process(translation, rotation, &gCurAnimType, gCurrAnimFrame, &gCurrAnimAttribute);
++    interpolate_vectors(translationInterpolated, translationInterpolated, translation);
++    interpolate_angles(rotationInterpolated, rotationInterpolated, rotation);
++
+@@ -593,0 +977,2 @@ static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
++    mtxf_rotate_xyz_and_translate(matrix, translationInterpolated, rotationInterpolated);
++    mtxf_mul(gMatStackInterpolated[gMatStackIndex + 1], matrix, gMatStackInterpolated[gMatStackIndex]);
+@@ -596,0 +982,2 @@ static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
++    mtxf_to_mtx(mtxInterpolated, gMatStackInterpolated[gMatStackIndex]);
++    gMatStackInterpolatedFixed[gMatStackIndex] = mtxInterpolated;
+@@ -627,0 +1015,11 @@ void geo_set_animation_globals(struct AnimInfo *node, s32 hasAnimation) {
++    if (node->prevAnimPtr == anim && node->prevAnimID == node->animID &&
++        gGlobalTimer == node->prevAnimFrameTimestamp + 1) {
++        gPrevAnimFrame = node->prevAnimFrame;
++    } else {
++        gPrevAnimFrame = node->animFrame;
++    }
++    node->prevAnimPtr = anim;
++    node->prevAnimID = node->animID;
++    node->prevAnimFrame = node->animFrame;
++    node->prevAnimFrameTimestamp = gGlobalTimer;
++
+@@ -638,0 +1037,53 @@ void geo_set_animation_globals(struct AnimInfo *node, s32 hasAnimation) {
++#ifndef TARGET_N64
++static s32 has_billboard(struct GraphNode *first, s32 depth) {
++    struct GraphNode *node = first;
++    if (node == NULL || depth > 12) {
++        return FALSE;
++    }
++    do {
++        if (node->type == GRAPH_NODE_TYPE_BILLBOARD || (node->flags & GRAPH_RENDER_BILLBOARD) || has_billboard(node->children, depth + 1)) {
++            return TRUE;
++        }
++        node = node->next;
++    } while (node != NULL && node != first);
++    return FALSE;
++}
++
++/**
++ * Whether the shadow has the shape of the object: 1 near the camera, 0 far away or when it is a flat image.
++ */
++static f32 start_caster(struct GraphNodeShadow *node, Vec3f pos, Vec3f posInterpolated) {
++    struct SceneCaster *caster;
++    struct Surface *floor;
++    f32 floorHeight, water, x, z, amount, height;
++
++    if (!configShadows || !gCanCastShadows || !gSceneEffects.valid || gSceneEffects.num_casters >= MAX_SCENE_CASTERS
++        || (!sHasVolume && ((gCurGraphNodeObject->node.flags & GRAPH_RENDER_BILLBOARD) || has_billboard(node->node.children, 0)))) {
++        return 0.0f;
++    }
++    x = ABS(pos[0] - gSceneEffects.shadow_center[0]);
++    z = ABS(pos[2] - gSceneEffects.shadow_center[2]);
++    amount = (SHADOW_AREA - 150.0f - MAX(x, z)) / 250.0f;
++    amount = MAX(MIN(amount, 1.0f), 0.0f);
++    if (amount == 0.0f) {
++        return 0.0f;
++    }
++    floorHeight = find_floor(pos[0], pos[1], pos[2], &floor);
++    if (floor == NULL) {
++        return 0.0f;
++    }
++    water = find_water_level(pos[0], pos[2]);
++    if (water > floorHeight && pos[1] >= water - 20.0f) {
++        floorHeight = water;
++    }
++    height = MAX(pos[1] - floorHeight, 0.0f);
++    sCaster = gSceneEffects.num_casters++;
++    caster = &gSceneEffects.casters[sCaster];
++    caster->floor = floorHeight;
++    caster->base = posInterpolated[1];
++    caster->final_base = pos[1];
++    caster->opacity = MIN(node->shadowSolidity / 170.0f, 1.0f) * amount * (1.0f - 0.5f * MIN(height / 900.0f, 1.0f)) * sFadeOpacity / 255.0f;
++    return amount;
++}
++#endif
++
+@@ -645,0 +1097 @@ static void geo_process_shadow(struct GraphNodeShadow *node) {
++    Gfx *shadowListInterpolated;
+@@ -647,0 +1100 @@ static void geo_process_shadow(struct GraphNodeShadow *node) {
++    Vec3f shadowPosInterpolated;
+@@ -654,0 +1108,4 @@ static void geo_process_shadow(struct GraphNodeShadow *node) {
++    Mtx *mtxInterpolated;
++#ifndef TARGET_N64
++    u8 casterBefore = sCaster, casterInside = sCaster;
++#endif
+@@ -692,0 +1150,39 @@ static void geo_process_shadow(struct GraphNodeShadow *node) {
++        if (gCurGraphNodeHeldObject != NULL) {
++            if (gGlobalTimer == gCurGraphNodeHeldObject->prevShadowPosTimestamp + 1) {
++                interpolate_vectors(shadowPosInterpolated, gCurGraphNodeHeldObject->prevShadowPos, shadowPos);
++            } else {
++                vec3f_copy(shadowPosInterpolated, shadowPos);
++            }
++            vec3f_copy(gCurGraphNodeHeldObject->prevShadowPos, shadowPos);
++            gCurGraphNodeHeldObject->prevShadowPosTimestamp = gGlobalTimer;
++        } else {
++            if (gGlobalTimer == gCurGraphNodeObject->prevShadowPosTimestamp + 1 &&
++                gGlobalTimer != gCurGraphNodeObject->skipInterpolationTimestamp) {
++                interpolate_vectors(shadowPosInterpolated, gCurGraphNodeObject->prevShadowPos, shadowPos);
++            } else {
++                vec3f_copy(shadowPosInterpolated, shadowPos);
++            }
++            vec3f_copy(gCurGraphNodeObject->prevShadowPos, shadowPos);
++            gCurGraphNodeObject->prevShadowPosTimestamp = gGlobalTimer;
++        }
++
++        extern u8 gInterpolatingSurfaces;
++        u8 solidity = node->shadowSolidity;
++#ifndef TARGET_N64
++        // What a character holds belongs to its shadow
++        if (casterBefore == 0) {
++            f32 amount = start_caster(node, shadowPos, shadowPosInterpolated);
++            casterInside = sCaster;
++            sCaster = 0;
++            // Some of the round spot stays, so that nothing seems to float when its shadow is behind it
++            solidity *= 1.0f - 0.72f * amount;
++        }
++        if (casterBefore != 0 || (casterInside != 0 && solidity == 0)) {
++            shadowList = shadowListInterpolated = NULL;
++        } else {
++#endif
++        gInterpolatingSurfaces = TRUE;
++        shadowListInterpolated = create_shadow_below_xyz(shadowPosInterpolated[0], shadowPosInterpolated[1],
++                                                         shadowPosInterpolated[2], shadowScale,
++                                                         solidity, node->shadowType);
++        gInterpolatingSurfaces = FALSE;
+@@ -694,2 +1190,5 @@ static void geo_process_shadow(struct GraphNodeShadow *node) {
+-                                             node->shadowSolidity, node->shadowType);
+-        if (shadowList != NULL) {
++                                             solidity, node->shadowType);
++#ifndef TARGET_N64
++        }
++#endif
++        if (shadowListInterpolated != NULL && shadowList != NULL) {
+@@ -696,0 +1196 @@ static void geo_process_shadow(struct GraphNodeShadow *node) {
++            mtxInterpolated = alloc_display_list(sizeof(*mtxInterpolated));
+@@ -697,0 +1198 @@ static void geo_process_shadow(struct GraphNodeShadow *node) {
++
+@@ -701,0 +1203,6 @@ static void geo_process_shadow(struct GraphNodeShadow *node) {
++
++            mtxf_translate(mtxf, shadowPosInterpolated);
++            mtxf_mul(gMatStackInterpolated[gMatStackIndex], mtxf, *gCurGraphNodeCamera->matrixPtrInterpolated);
++            mtxf_to_mtx(mtxInterpolated, gMatStackInterpolated[gMatStackIndex]);
++            gMatStackInterpolatedFixed[gMatStackIndex] = mtxInterpolated;
++
+@@ -703 +1210,2 @@ static void geo_process_shadow(struct GraphNodeShadow *node) {
+-                geo_append_display_list((void *) VIRTUAL_TO_PHYSICAL(shadowList), 4);
++                geo_append_display_list2((void *) VIRTUAL_TO_PHYSICAL(shadowList),
++                                         (void *) VIRTUAL_TO_PHYSICAL(shadowListInterpolated), 4);
+@@ -705 +1213,2 @@ static void geo_process_shadow(struct GraphNodeShadow *node) {
+-                geo_append_display_list((void *) VIRTUAL_TO_PHYSICAL(shadowList), 5);
++                geo_append_display_list2((void *) VIRTUAL_TO_PHYSICAL(shadowList),
++                                         (void *) VIRTUAL_TO_PHYSICAL(shadowListInterpolated), 5);
+@@ -707 +1216,2 @@ static void geo_process_shadow(struct GraphNodeShadow *node) {
+-                geo_append_display_list((void *) VIRTUAL_TO_PHYSICAL(shadowList), 6);
++                geo_append_display_list2((void *) VIRTUAL_TO_PHYSICAL(shadowList),
++                                         (void *) VIRTUAL_TO_PHYSICAL(shadowListInterpolated), 6);
+@@ -711,0 +1222,3 @@ static void geo_process_shadow(struct GraphNodeShadow *node) {
++#ifndef TARGET_N64
++    sCaster = casterInside;
++#endif
+@@ -714,0 +1228,3 @@ static void geo_process_shadow(struct GraphNodeShadow *node) {
++#ifndef TARGET_N64
++    sCaster = casterBefore;
++#endif
+@@ -791,0 +1308,3 @@ static s32 obj_is_in_view(struct GraphNodeObject *node, Mat4 matrix) {
++#ifndef TARGET_N64
++    if (matrix[3][2] < -(configFarView ? FAR_VIEW : 20000.0f) - cullingRadius) {
++#else
+@@ -792,0 +1312 @@ static s32 obj_is_in_view(struct GraphNodeObject *node, Mat4 matrix) {
++#endif
+@@ -805,0 +1326,79 @@ static s32 obj_is_in_view(struct GraphNodeObject *node, Mat4 matrix) {
++#ifndef TARGET_N64
++#define MAX_FADING_OBJECTS 4 // Per frame. Each takes some time.
++
++/**
++ * Called when the opacity of the current object is about to be used. Returns 255 when the object is going to be
++ * drawn solid and then mixed with what is behind it, so that its layers and its inside don't show.
++ */
++s32 geo_fade_whole_object(s32 opacity) {
++    if (opacity == 255 || !gCanFadeObjects || gCurGraphNodeObject == NULL || gCurGraphNodeHeldObject != NULL
++        || gCurGraphNodeMasterList == NULL || (gCurGraphNodeObject->node.flags & GRAPH_RENDER_BILLBOARD)
++        || (sFadeOpacity == 255 && sNumFading >= MAX_FADING_OBJECTS)) {
++        return opacity;
++    }
++    sFadeOpacity = opacity;
++    return 255;
++}
++
++/**
++ * Move what was added to the layers since the given ends of the lists to the transparent layer, between the tags for fading.
++ */
++static void geo_move_fading_object(struct DisplayListNode *const *ends) {
++    struct GraphNodeMasterList *list = gCurGraphNodeMasterList;
++    struct DisplayListNode *parts[GFX_NUM_MASTER_LISTS];
++    s32 zBuffer = (list->node.flags & GRAPH_RENDER_Z_BUFFER) != 0;
++    Gfx *dl;
++    s32 i;
++
++    for (i = 0; i < GFX_NUM_MASTER_LISTS; i++) {
++        if (ends[i] != NULL) {
++            parts[i] = ends[i]->next;
++            ends[i]->next = NULL;
++            list->listTails[i] = ends[i];
++        } else {
++            parts[i] = list->listHeads[i];
++            list->listHeads[i] = NULL;
++        }
++    }
++    if (sFadeOpacity == 0) {
++        return;
++    }
++    sNumFading++;
++    gSceneEffects.fading = TRUE;
++
++    dl = alloc_display_list(2 * sizeof(*dl));
++    geo_append_display_list(dl, LAYER_TRANSPARENT);
++    gDPNoOpTag(dl++, GFX_TAG_FADE_BEGIN);
++    gSPEndDisplayList(dl);
++    for (i = 0; i < GFX_NUM_MASTER_LISTS; i++) {
++        struct DisplayListNode *part;
++
++        if (parts[i] == NULL) {
++            continue;
++        }
++        dl = alloc_display_list(2 * sizeof(*dl));
++        geo_append_display_list(dl, LAYER_TRANSPARENT);
++        gDPSetRenderMode(dl++, renderModeTable_1Cycle[zBuffer].modes[i], renderModeTable_2Cycle[zBuffer].modes[i]);
++        gSPEndDisplayList(dl);
++        list->listTails[LAYER_TRANSPARENT]->next = parts[i];
++        for (part = parts[i]; part->next != NULL; part = part->next) {
++        }
++        list->listTails[LAYER_TRANSPARENT] = part;
++    }
++    dl = alloc_display_list(3 * sizeof(*dl));
++    geo_append_display_list(dl, LAYER_TRANSPARENT);
++    gDPNoOpTag(dl++, GFX_TAG_FADE_END | sFadeOpacity);
++    gDPSetRenderMode(dl++, renderModeTable_1Cycle[zBuffer].modes[LAYER_TRANSPARENT], renderModeTable_2Cycle[zBuffer].modes[LAYER_TRANSPARENT]);
++    gSPEndDisplayList(dl);
++}
++#endif
++
++static void interpolate_matrix(Mat4 result, Mat4 a, Mat4 b) {
++    s32 i, j;
++    for (i = 0; i < 4; i++) {
++        for (j = 0; j < 4; j++) {
++            result[i][j] = (a[i][j] + b[i][j]) / 2.0f;
++        }
++    }
++}
++
+@@ -808,0 +1408,67 @@ static s32 obj_is_in_view(struct GraphNodeObject *node, Mat4 matrix) {
++#ifndef TARGET_N64
++static void geo_process_object_as_is(struct Object *node);
++
++#ifndef TARGET_N64
++/**
++ * Stars that aren't collected yet and coins shine. Returns what they are drawn as.
++ */
++static u8 add_treasure(struct GraphNodeObject *gfx) {
++    static const struct { s16 model; u8 kind; f32 middle, radius; } models[] = {
++        { MODEL_STAR, 0, 0.0f, 58.0f },
++        { MODEL_YELLOW_COIN, 1, 32.0f, 34.0f }, { MODEL_YELLOW_COIN_NO_SHADOW, 1, 32.0f, 34.0f },
++        { MODEL_BLUE_COIN, 2, 45.0f, 46.0f }, { MODEL_BLUE_COIN_NO_SHADOW, 2, 45.0f, 46.0f },
++        { MODEL_RED_COIN, 3, 45.0f, 46.0f }, { MODEL_RED_COIN_NO_SHADOW, 3, 45.0f, 46.0f },
++    };
++    struct SceneTreasure *treasure;
++    s32 i, a;
++
++    if (!configTreasures || !gSceneEffects.valid) {
++        return BODY_PART_NONE;
++    }
++    for (i = 0; i < (s32) ARRAY_COUNT(models); i++) {
++        if (gfx->sharedChild == gLoadedGraphNodes[models[i].model]) {
++            break;
++        }
++    }
++    if (i == (s32) ARRAY_COUNT(models)) {
++        return BODY_PART_NONE;
++    }
++    if (gSceneEffects.num_treasures < MAX_SCENE_TREASURES) {
++        // The matrices are relative to the camera, but this is in the world
++        treasure = &gSceneEffects.treasures[gSceneEffects.num_treasures++];
++        treasure->kind = models[i].kind;
++        treasure->radius = models[i].radius * gfx->scale[1];
++        for (a = 0; a < 3; a++) {
++            treasure->position[a] = gfx->pos[a] + (a == 1 ? models[i].middle * gfx->scale[1] : 0.0f);
++            treasure->last[a] = treasure->position[a] - sTreasureStep[a];
++        }
++    }
++    return BODY_PART_STAR + models[i].kind;
++}
++#endif
++
++/**
++ * The original Mr. I is a flat picture of a ball that turns to the camera, with the iris as an object of its own in
++ * front of it. The HD model is a whole eye around its center, so it looks where the iris would be.
++ */
++static void geo_process_object(struct Object *node) {
++    s32 isBall = node->behavior == segmented_to_virtual(bhvMrI), isIris = node->behavior == segmented_to_virtual(bhvMrIBody);
++    struct GraphNode *ball = isBall || isIris ? gLoadedGraphNodes[MODEL_MR_I] : NULL;
++
++    if (ball == NULL || hd_models_resolve(ball) == ball) {
++        geo_process_object_as_is(node);
++    } else if (isBall) {
++        f32 y = node->header.gfx.pos[1];
++        s16 pitch = node->header.gfx.angle[0], flags = node->header.gfx.node.flags;
++        node->header.gfx.pos[1] += 100.0f * node->header.gfx.scale[1];
++        node->header.gfx.angle[0] = node->oMoveAnglePitch;
++        node->header.gfx.node.flags &= ~GRAPH_RENDER_BILLBOARD;
++        geo_process_object_as_is(node);
++        node->header.gfx.pos[1] = y;
++        node->header.gfx.angle[0] = pitch;
++        node->header.gfx.node.flags = flags;
++    }
++}
++
++static void geo_process_object_as_is(struct Object *node) {
++#else
+@@ -809,0 +1476,12 @@ static void geo_process_object(struct Object *node) {
++#endif
++#ifndef TARGET_N64
++    struct DisplayListNode *ends[GFX_NUM_MASTER_LISTS];
++    s32 layer, i;
++    if (gCurGraphNodeMasterList != NULL) {
++        for (layer = 0; layer < GFX_NUM_MASTER_LISTS; layer++) {
++            ends[layer] = gCurGraphNodeMasterList->listHeads[layer] != NULL ? gCurGraphNodeMasterList->listTails[layer] : NULL;
++        }
++    }
++    sFadeOpacity = 255;
++    sJoint = 0;
++#endif
+@@ -811,0 +1490 @@ static void geo_process_object(struct Object *node) {
++    Vec3f scaleInterpolated;
+@@ -816,0 +1496,11 @@ static void geo_process_object(struct Object *node) {
++            if (gGlobalTimer == node->header.gfx.prevThrowMatrixTimestamp + 1 &&
++                gGlobalTimer != node->header.gfx.skipInterpolationTimestamp) {
++                interpolate_matrix(mtxf, *node->header.gfx.throwMatrix, node->header.gfx.prevThrowMatrix);
++                mtxf_mul(gMatStackInterpolated[gMatStackIndex + 1], mtxf,
++                     gMatStackInterpolated[gMatStackIndex]);
++            } else {
++                mtxf_mul(gMatStackInterpolated[gMatStackIndex + 1], (void *) node->header.gfx.throwMatrix,
++                         gMatStackInterpolated[gMatStackIndex]);
++            }
++            mtxf_copy(node->header.gfx.prevThrowMatrix, *node->header.gfx.throwMatrix);
++            node->header.gfx.prevThrowMatrixTimestamp = gGlobalTimer;
+@@ -817,0 +1508,14 @@ static void geo_process_object(struct Object *node) {
++            Vec3f posInterpolated;
++            if (gGlobalTimer == node->header.gfx.prevTimestamp + 1 &&
++                gGlobalTimer != node->header.gfx.skipInterpolationTimestamp) {
++                interpolate_vectors(posInterpolated, node->header.gfx.prevPos, node->header.gfx.pos);
++            } else {
++                vec3f_copy(posInterpolated, node->header.gfx.pos);
++            }
++#ifndef TARGET_N64
++            for (i = 0; i < 3; i++) {
++                sTreasureStep[i] = 2.0f * (node->header.gfx.pos[i] - posInterpolated[i]);
++            }
++#endif
++            vec3f_copy(node->header.gfx.prevPos, node->header.gfx.pos);
++            node->header.gfx.prevTimestamp = gGlobalTimer;
+@@ -819,0 +1524,2 @@ static void geo_process_object(struct Object *node) {
++            mtxf_billboard(gMatStackInterpolated[gMatStackIndex + 1], gMatStackInterpolated[gMatStackIndex],
++                           posInterpolated, gCurGraphNodeCamera->roll);
+@@ -820,0 +1527,18 @@ static void geo_process_object(struct Object *node) {
++            Vec3f posInterpolated;
++            Vec3s angleInterpolated;
++            if (gGlobalTimer == node->header.gfx.prevTimestamp + 1 &&
++                gGlobalTimer != node->header.gfx.skipInterpolationTimestamp) {
++                interpolate_vectors(posInterpolated, node->header.gfx.prevPos, node->header.gfx.pos);
++                interpolate_angles(angleInterpolated, node->header.gfx.prevAngle, node->header.gfx.angle);
++            } else {
++                vec3f_copy(posInterpolated, node->header.gfx.pos);
++                vec3s_copy(angleInterpolated, node->header.gfx.angle);
++            }
++#ifndef TARGET_N64
++            for (i = 0; i < 3; i++) {
++                sTreasureStep[i] = 2.0f * (node->header.gfx.pos[i] - posInterpolated[i]);
++            }
++#endif
++            vec3f_copy(node->header.gfx.prevPos, node->header.gfx.pos);
++            vec3s_copy(node->header.gfx.prevAngle, node->header.gfx.angle);
++            node->header.gfx.prevTimestamp = gGlobalTimer;
+@@ -822,0 +1547,9 @@ static void geo_process_object(struct Object *node) {
++            mtxf_rotate_zxy_and_translate(mtxf, posInterpolated, angleInterpolated);
++            mtxf_mul(gMatStackInterpolated[gMatStackIndex + 1], mtxf, gMatStackInterpolated[gMatStackIndex]);
++        }
++
++        if (gGlobalTimer == node->header.gfx.prevScaleTimestamp + 1 &&
++            gGlobalTimer != node->header.gfx.skipInterpolationTimestamp) {
++            interpolate_vectors(scaleInterpolated, node->header.gfx.prevScale, node->header.gfx.scale);
++        } else {
++            vec3f_copy(scaleInterpolated, node->header.gfx.scale);
+@@ -823,0 +1557,2 @@ static void geo_process_object(struct Object *node) {
++        vec3f_copy(node->header.gfx.prevScale, node->header.gfx.scale);
++        node->header.gfx.prevScaleTimestamp = gGlobalTimer;
+@@ -826,0 +1562,2 @@ static void geo_process_object(struct Object *node) {
++        mtxf_scale_vec3f(gMatStackInterpolated[gMatStackIndex + 1], gMatStackInterpolated[gMatStackIndex + 1],
++                         scaleInterpolated);
+@@ -827,0 +1565 @@ static void geo_process_object(struct Object *node) {
++        node->header.gfx.throwMatrixInterpolated = &gMatStackInterpolated[gMatStackIndex];
+@@ -837,0 +1576 @@ static void geo_process_object(struct Object *node) {
++            Mtx *mtxInterpolated = alloc_display_list(sizeof(*mtxInterpolated));
+@@ -840,0 +1580,2 @@ static void geo_process_object(struct Object *node) {
++            mtxf_to_mtx(mtxInterpolated, gMatStackInterpolated[gMatStackIndex]);
++            gMatStackInterpolatedFixed[gMatStackIndex] = mtxInterpolated;
+@@ -841,0 +1583,30 @@ static void geo_process_object(struct Object *node) {
++                struct GraphNode *model = node->header.gfx.sharedChild;
++
++#ifndef TARGET_N64
++                s32 treeKind = configTrees && gCanDrawTrees && gSceneEffects.valid ? hd_models_tree(model) : TREE_KIND_NONE;
++                if (treeKind != TREE_KIND_NONE && gSceneEffects.num_trees < MAX_SCENE_TREES) {
++                    struct SceneTree *tree = &gSceneEffects.trees[gSceneEffects.num_trees];
++                    Gfx *dl = alloc_display_list(2 * sizeof(*dl));
++                    vec3f_copy(tree->position, node->header.gfx.pos);
++                    tree->scale = node->header.gfx.scale[1];
++                    tree->kind = treeKind;
++                    geo_append_display_list(dl, LAYER_ALPHA);
++                    gDPNoOpTag(dl++, GFX_TAG_TREE | gSceneEffects.num_trees++);
++                    gSPEndDisplayList(dl);
++                    goto drawn;
++                }
++                {
++                    // Detail that can't be seen from far away would take most of the time
++                    f32 radius = model->type == GRAPH_NODE_TYPE_CULLING_RADIUS ? ((struct GraphNodeCullingRadius *) model)->cullingRadius : 300.0f;
++                    if (gCurGraphNodeCamFrustum == NULL || node->behavior == segmented_to_virtual(bhvMrI)
++                        || -gMatStack[gMatStackIndex][3][2] * tanf(gCurGraphNodeCamFrustum->fov * 0.5f * 3.14159265f / 180.0f) < radius * HD_MODEL_DISTANCE) {
++                        model = hd_models_resolve(model);
++                    }
++                }
++                sHasVolume = model != node->header.gfx.sharedChild;
++                sTreasure = add_treasure(&node->header.gfx);
++                if (gSceneEffects.valid && (node->header.gfx.sharedChild == gLoadedGraphNodes[MODEL_CANNON_BARREL]
++                                            || node->header.gfx.sharedChild == gLoadedGraphNodes[MODEL_CANNON_BASE])) {
++                    sTreasure = BODY_PART_PAINTED_METAL;
++                }
++#endif
+@@ -843,3 +1614,3 @@ static void geo_process_object(struct Object *node) {
+-                node->header.gfx.sharedChild->parent = &node->header.gfx.node;
+-                geo_process_node_and_siblings(node->header.gfx.sharedChild);
+-                node->header.gfx.sharedChild->parent = NULL;
++                model->parent = &node->header.gfx.node;
++                geo_process_node_and_siblings(model);
++                model->parent = NULL;
+@@ -846,0 +1618,4 @@ static void geo_process_object(struct Object *node) {
++#ifndef TARGET_N64
++                sTreasure = BODY_PART_NONE;
++            drawn:;
++#endif
+@@ -850,0 +1626,9 @@ static void geo_process_object(struct Object *node) {
++#ifndef TARGET_N64
++            if (sFadeOpacity != 255) {
++                geo_move_fading_object(ends);
++            }
++#endif
++        } else {
++            node->header.gfx.prevThrowMatrixTimestamp = 0;
++            node->header.gfx.prevTimestamp = 0;
++            node->header.gfx.prevScaleTimestamp = 0;
+@@ -855,0 +1640 @@ static void geo_process_object(struct Object *node) {
++        node->header.gfx.throwMatrixInterpolated = NULL;
+@@ -881,0 +1667,2 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
++    Mtx *mtxInterpolated = alloc_display_list(sizeof(*mtxInterpolated));
++    Vec3f scaleInterpolated;
+@@ -896,0 +1684,8 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
++        if (gGlobalTimer == node->objNode->header.gfx.prevScaleTimestamp + 1) {
++            interpolate_vectors(scaleInterpolated, node->objNode->header.gfx.prevScale, node->objNode->header.gfx.scale);
++        } else {
++            vec3f_copy(scaleInterpolated, node->objNode->header.gfx.scale);
++        }
++        vec3f_copy(node->objNode->header.gfx.prevScale, node->objNode->header.gfx.scale);
++        node->objNode->header.gfx.prevScaleTimestamp = gGlobalTimer;
++
+@@ -904,0 +1700,7 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
++        mtxf_copy(gMatStackInterpolated[gMatStackIndex + 1], (void *) gCurGraphNodeObject->throwMatrixInterpolated);
++        gMatStackInterpolated[gMatStackIndex + 1][3][0] = gMatStackInterpolated[gMatStackIndex][3][0];
++        gMatStackInterpolated[gMatStackIndex + 1][3][1] = gMatStackInterpolated[gMatStackIndex][3][1];
++        gMatStackInterpolated[gMatStackIndex + 1][3][2] = gMatStackInterpolated[gMatStackIndex][3][2];
++        mtxf_mul(gMatStackInterpolated[gMatStackIndex + 1], mat, gMatStackInterpolated[gMatStackIndex + 1]);
++        mtxf_scale_vec3f(gMatStackInterpolated[gMatStackIndex + 1], gMatStackInterpolated[gMatStackIndex + 1],
++                         scaleInterpolated);
+@@ -911,0 +1714,2 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
++        mtxf_to_mtx(mtxInterpolated, gMatStackInterpolated[gMatStackIndex]);
++        gMatStackInterpolatedFixed[gMatStackIndex] = mtxInterpolated;
+@@ -917,0 +1722 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
++        gGeoTempState.prevFrame = gPrevAnimFrame;
+@@ -923,0 +1729,3 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
++#ifndef TARGET_N64
++        geo_process_node_and_siblings(hd_models_resolve(node->objNode->header.gfx.sharedChild));
++#else
+@@ -924,0 +1733 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
++#endif
+@@ -931,0 +1741 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
++        gPrevAnimFrame = gGeoTempState.prevFrame;
+@@ -965,0 +1776,3 @@ void geo_process_node_and_siblings(struct GraphNode *firstNode) {
++#ifndef TARGET_N64
++        if ((curGraphNode->flags & GRAPH_RENDER_ACTIVE) || ((curGraphNode->flags & GRAPH_RENDER_FAR) && configFarView)) {
++#else
+@@ -966,0 +1780 @@ void geo_process_node_and_siblings(struct GraphNode *firstNode) {
++#endif
+@@ -1052,0 +1867 @@ void geo_process_root(struct GraphNodeRoot *node, Vp *b, Vp *c, s32 clearColor)
++        Vp *viewportInterpolated = viewport;
+@@ -1067 +1882,6 @@ void geo_process_root(struct GraphNodeRoot *node, Vp *b, Vp *c, s32 clearColor)
+-            make_viewport_clip_rect(b);
++            viewportInterpolated = alloc_display_list(sizeof(*viewportInterpolated));
++            interpolate_vectors_s16(viewportInterpolated->vp.vtrans, sPrevViewport.vp.vtrans, b->vp.vtrans);
++            interpolate_vectors_s16(viewportInterpolated->vp.vscale, sPrevViewport.vp.vscale, b->vp.vscale);
++
++            sViewportPos = reserve_display_list(2);
++            make_viewport_clip_rect(viewportInterpolated);
+@@ -1074,0 +1895 @@ void geo_process_root(struct GraphNodeRoot *node, Vp *b, Vp *c, s32 clearColor)
++        sPrevViewport = *viewport;
+@@ -1079 +1900,5 @@ void geo_process_root(struct GraphNodeRoot *node, Vp *b, Vp *c, s32 clearColor)
+-        gSPViewport(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(viewport));
++
++        mtxf_identity(gMatStackInterpolated[gMatStackIndex]);
++        gMatStackInterpolatedFixed[gMatStackIndex] = initialMatrix;
++
++        gSPViewport(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(viewportInterpolated));
+diff --git a/src/game/rendering_graph_node.h b/src/game/rendering_graph_node.h
+index 097c787..54dc7d8 100644
+--- a/src/game/rendering_graph_node.h
++++ b/src/game/rendering_graph_node.h
+@@ -32,0 +33,7 @@ void geo_process_root(struct GraphNodeRoot *node, Vp *b, Vp *c, s32 clearColor);
++#ifndef TARGET_N64
++s32 geo_fade_whole_object(s32 opacity);
++#endif
++
++void interpolate_vectors(Vec3f res, Vec3f a, Vec3f b);
++void interpolate_vectors_s16(Vec3s res, Vec3s a, Vec3s b);
++
+diff --git a/src/game/screen_transition.c b/src/game/screen_transition.c
+index b9fa99b..e85bac4 100644
+--- a/src/game/screen_transition.c
++++ b/src/game/screen_transition.c
+@@ -18,0 +19,13 @@ u16 sTransitionTextureFadeCount[2] = { 0 };
++static Gfx *sScreenTransitionVerticesPos[2];
++static Vtx *sScreenTransitionVertices;
++
++void patch_screen_transition_interpolated(void) {
++    if (sScreenTransitionVerticesPos[0] != NULL) {
++        gSPVertex(sScreenTransitionVerticesPos[0], VIRTUAL_TO_PHYSICAL(sScreenTransitionVertices), 8, 0);
++        gSPVertex(sScreenTransitionVerticesPos[1], VIRTUAL_TO_PHYSICAL(sScreenTransitionVertices), 4, 0);
++        sScreenTransitionVerticesPos[0] = NULL;
++        sScreenTransitionVerticesPos[1] = NULL;
++        sScreenTransitionVertices = NULL;
++    }
++}
++
+@@ -87,0 +101,2 @@ s32 render_fade_transition_into_color(s8 fadeTimer, u8 transTime, struct WarpTra
++#if 0
++
+@@ -95,0 +111,13 @@ s16 calc_tex_transition_radius(s8 fadeTimer, s8 transTime, struct WarpTransition
++#else
++
++s16 calc_tex_transition_radius(s8 fadeTimer, f32 interpolationFraction, s8 transTime, struct WarpTransitionData *transData) {
++    f32 texRadius = transData->endTexRadius - transData->startTexRadius;
++    f32 radiusTime = (sTransitionColorFadeCount[fadeTimer] == 0 ? 0 :
++                      sTransitionColorFadeCount[fadeTimer] - 1 + interpolationFraction) * texRadius / (f32)(transTime - 1);
++    f32 result = transData->startTexRadius + radiusTime;
++
++    return (s16)(result + 0.5);
++}
++
++#endif
++
+@@ -168,0 +197,2 @@ void *sTextureTransitionID[] = {
++#if 0
++
+@@ -208,0 +239,50 @@ s32 render_textured_transition(s8 fadeTimer, s8 transTime, struct WarpTransition
++#else
++
++s32 render_textured_transition(s8 fadeTimer, s8 transTime, struct WarpTransitionData *transData, s8 texID, s8 transTexType) {
++    f32 texTransTime = calc_tex_transition_time(fadeTimer, transTime, transData);
++    u16 texTransPos = convert_tex_transition_angle_to_pos(transData);
++    s16 centerTransX = center_tex_transition_x(transData, texTransTime, texTransPos);
++    s16 centerTransY = center_tex_transition_y(transData, texTransTime, texTransPos);
++    s16 texTransRadius = calc_tex_transition_radius(fadeTimer, 1.0f, transTime, transData);
++    s16 texTransRadiusInterpolated = calc_tex_transition_radius(fadeTimer, 0.5f, transTime, transData);
++    Vtx *verts = alloc_display_list(8 * sizeof(*verts));
++    Vtx *vertsInterpolated = alloc_display_list(8 * sizeof(*vertsInterpolated));
++
++    if (verts != NULL && vertsInterpolated != NULL) {
++        load_tex_transition_vertex(verts, fadeTimer, transData, centerTransX, centerTransY, texTransRadius, transTexType);
++        load_tex_transition_vertex(vertsInterpolated, fadeTimer, transData, centerTransX, centerTransY, texTransRadiusInterpolated, transTexType);
++        sScreenTransitionVertices = verts;
++        gSPDisplayList(gDisplayListHead++, dl_proj_mtx_fullscreen)
++        gDPSetCombineMode(gDisplayListHead++, G_CC_SHADE, G_CC_SHADE);
++        gDPSetRenderMode(gDisplayListHead++, G_RM_AA_OPA_SURF, G_RM_AA_OPA_SURF2);
++        sScreenTransitionVerticesPos[0] = gDisplayListHead;
++        gSPVertex(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(vertsInterpolated), 8, 0);
++        gSPDisplayList(gDisplayListHead++, dl_transition_draw_filled_region);
++        gDPPipeSync(gDisplayListHead++);
++        gDPSetCombineMode(gDisplayListHead++, G_CC_MODULATEIDECALA, G_CC_MODULATEIDECALA);
++        gDPSetRenderMode(gDisplayListHead++, G_RM_AA_XLU_SURF, G_RM_AA_XLU_SURF2);
++        gDPSetTextureFilter(gDisplayListHead++, G_TF_BILERP);
++        switch (transTexType) {
++        case TRANS_TYPE_MIRROR:
++            gDPLoadTextureBlock(gDisplayListHead++, sTextureTransitionID[texID], G_IM_FMT_IA, G_IM_SIZ_8b, 32, 64, 0,
++                G_TX_WRAP | G_TX_MIRROR, G_TX_WRAP | G_TX_MIRROR, 5, 6, G_TX_NOLOD, G_TX_NOLOD);
++            break;
++        case TRANS_TYPE_CLAMP:
++            gDPLoadTextureBlock(gDisplayListHead++, sTextureTransitionID[texID], G_IM_FMT_IA, G_IM_SIZ_8b, 64, 64, 0,
++                G_TX_CLAMP, G_TX_CLAMP, 6, 6, G_TX_NOLOD, G_TX_NOLOD);
++            break;
++        }
++        gSPTexture(gDisplayListHead++, 0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_ON);
++        sScreenTransitionVerticesPos[1] = gDisplayListHead;
++        gSPVertex(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(vertsInterpolated), 4, 0);
++        gSPDisplayList(gDisplayListHead++, dl_draw_quad_verts_0123);
++        gSPTexture(gDisplayListHead++, 0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_OFF);
++        gSPDisplayList(gDisplayListHead++, dl_screen_transition_end);
++        sTransitionTextureFadeCount[fadeTimer] += transData->texTimer;
++    } else {
++    }
++    return set_and_reset_transition_fade_timer(fadeTimer, transTime);
++}
++
++#endif
++
+diff --git a/src/game/shadow.c b/src/game/shadow.c
+index 4a7e7bf..0e6d477 100644
+--- a/src/game/shadow.c
++++ b/src/game/shadow.c
+@@ -14,0 +15,4 @@
++#ifndef TARGET_N64
++#include "pc/graphics_options.h"
++extern u8 gInterpolatingSurfaces;
++#endif
+@@ -852,0 +857,22 @@ Gfx *create_shadow_hardcoded_rectangle(f32 xPos, f32 yPos, f32 zPos, UNUSED s16
++#ifndef TARGET_N64
++/**
++ * Tell the renderer about a shadow, for the grass that stands in it.
++ */
++static void note_shadow(f32 xPos, f32 yPos, f32 zPos, f32 floorHeight, s16 shadowScale, u8 solidity) {
++    f32 height = yPos - floorHeight;
++    struct SceneShadow *shadow;
++
++    if (gSceneEffects.num_shadows == MAX_SCENE_SHADOWS || height > 600.0f
++        || ABS(xPos - gSceneEffects.shadow_center[0]) > 4500.0f || ABS(zPos - gSceneEffects.shadow_center[2]) > 4500.0f) {
++        return;
++    }
++    shadow = &gSceneEffects.shadows[gSceneEffects.num_shadows++];
++    shadow->position[0] = xPos;
++    shadow->position[1] = floorHeight;
++    shadow->position[2] = zPos;
++    shadow->radius = scale_shadow_with_distance(shadowScale, height) / 2.0f;
++    shadow->opacity = solidity / 255.0f * (1.0f - 0.7f * MAX(height, 0.0f) / 600.0f);
++    shadow->height = MAX(height, 0.0f);
++}
++#endif
++
+@@ -860,0 +887 @@ Gfx *create_shadow_below_xyz(f32 xPos, f32 yPos, f32 zPos, s16 shadowScale, u8 s
++#ifdef TARGET_N64
+@@ -861,0 +889,6 @@ Gfx *create_shadow_below_xyz(f32 xPos, f32 yPos, f32 zPos, s16 shadowScale, u8 s
++#else
++    f32 floorHeight = find_floor(xPos, yPos, zPos, &pfloor);
++    if (pfloor != NULL && !gInterpolatingSurfaces) {
++        note_shadow(xPos, yPos, zPos, floorHeight, shadowScale, shadowSolidity);
++    }
++#endif
+diff --git a/src/game/skybox.c b/src/game/skybox.c
+index 1e281e6..2338046 100644
+--- a/src/game/skybox.c
++++ b/src/game/skybox.c
+@@ -11,0 +12,3 @@
++#ifndef TARGET_N64
++#include "pc/graphics_options.h"
++#endif
+@@ -137,0 +141,4 @@ u8 sSkyboxColors[][3] = {
++#ifndef TARGET_N64
++static f32 sPictureTurn; // Where there is nothing but clouds in the picture, they pass with the wind
++#endif
++
+@@ -157,0 +165,3 @@ calculate_skybox_scaled_x(s8 player, f32 fov) {
++#ifndef TARGET_N64
++    yawScaled += sPictureTurn / 65536.0f * SKYBOX_WIDTH;
++#endif
+@@ -344,0 +355,5 @@ Gfx *create_skybox_facing_camera(s8 player, s8 background, f32 fov,
++#ifndef TARGET_N64
++    // Above and below the clouds, and the purple sky. The others have mountains, trees or islands.
++    sPictureTurn = configClouds && (background == 3 || background == 8 || background == 9) ? gSceneEffects.sky_turn : 0.0f;
++#endif
++
+diff --git a/src/game/spawn_object.c b/src/game/spawn_object.c
+index 1eb1feb..ee9c4d4 100644
+--- a/src/game/spawn_object.c
++++ b/src/game/spawn_object.c
+@@ -233 +233 @@ void unload_object(struct Object *obj) {
+-    obj->header.gfx.node.flags &= ~GRAPH_RENDER_ACTIVE;
++    obj->header.gfx.node.flags &= ~(GRAPH_RENDER_ACTIVE | GRAPH_RENDER_FAR);
+diff --git a/src/menu/intro_geo.c b/src/menu/intro_geo.c
+index 48d53f8..b5b6d8f 100644
+--- a/src/menu/intro_geo.c
++++ b/src/menu/intro_geo.c
+@@ -2,0 +3 @@
++#include "engine/math_util.h"
+@@ -12,0 +14 @@
++#include "game/rendering_graph_node.h"
+@@ -38,0 +41,12 @@ static s32 sTmCopyrightAlpha;
++static Gfx *sIntroScalePos;
++static Vec3f sIntroScale;
++
++void patch_title_screen_scales(void) {
++    if (sIntroScalePos != NULL) {
++        Mtx *scaleMat = alloc_display_list(sizeof(*scaleMat));
++        guScale(scaleMat, sIntroScale[0], sIntroScale[1], sIntroScale[2]);
++        gSPMatrix(sIntroScalePos, scaleMat, G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
++        sIntroScalePos = NULL;
++    }
++}
++
+@@ -51,0 +66,2 @@ Gfx *geo_intro_super_mario_64_logo(s32 state, struct GraphNode *node, UNUSED voi
++    Vec3f scale;
++    Vec3f scaleInterpolated;
+@@ -83 +99,6 @@ Gfx *geo_intro_super_mario_64_logo(s32 state, struct GraphNode *node, UNUSED voi
+-        guScale(scaleMat, scaleX, scaleY, scaleZ);
++
++        vec3f_set(scale, scaleX, scaleY, scaleZ);
++        interpolate_vectors(scaleInterpolated, sIntroScale, scale);
++        vec3f_set(sIntroScale, scaleX, scaleY, scaleZ);
++        guScale(scaleMat, scaleInterpolated[0], scaleInterpolated[1], scaleInterpolated[2]);
++        sIntroScalePos = dlIter;
+diff --git a/src/pc/configfile.c b/src/pc/configfile.c
+index 10ff1e6..0019bd9 100644
+--- a/src/pc/configfile.c
++++ b/src/pc/configfile.c
+@@ -9,0 +10 @@
++#include "controls.h"
+@@ -16,0 +18 @@ enum ConfigOptionType {
++    CONFIG_TYPE_STRING, // TEXTURE_PACK_NAME_SIZE characters, without spaces
+@@ -25,0 +28 @@ struct ConfigOption {
++        char *stringValue;
+@@ -32,15 +35,42 @@ struct ConfigOption {
+-bool configFullscreen            = false;
+-// Keyboard mappings (scancode values)
+-unsigned int configKeyA          = 0x26;
+-unsigned int configKeyB          = 0x33;
+-unsigned int configKeyStart      = 0x39;
+-unsigned int configKeyR          = 0x36;
+-unsigned int configKeyZ          = 0x25;
+-unsigned int configKeyCUp        = 0x148;
+-unsigned int configKeyCDown      = 0x150;
+-unsigned int configKeyCLeft      = 0x14B;
+-unsigned int configKeyCRight     = 0x14D;
+-unsigned int configKeyStickUp    = 0x11;
+-unsigned int configKeyStickDown  = 0x1F;
+-unsigned int configKeyStickLeft  = 0x1E;
+-unsigned int configKeyStickRight = 0x20;
++bool configFullscreen            = true;
++// Graphics
++char configTexturePack[TEXTURE_PACK_NAME_SIZE] = "original";
++char configModelPack[TEXTURE_PACK_NAME_SIZE] = "original";
++unsigned int configWeather       = 0;
++bool configRain                  = true;
++unsigned int configRelief        = 1;
++bool configWind                  = true;
++bool configWindPush              = true;
++bool configClouds                = true;
++unsigned int configDaytime        = 1;
++bool configHaze                  = true;
++bool configAmbientOcclusion      = true;
++bool configBloom                 = true;
++bool configRealisticColor        = true;
++bool configWater                 = true;
++unsigned int configGrass         = 1;
++bool configStartMenu             = true;
++unsigned int configAntialiasing  = 4;
++unsigned int configFrameRate     = 1;
++unsigned int configResolution    = 1;
++unsigned int configFilter        = 3;
++unsigned int configShowFps       = 2;
++
++unsigned int gFramesPerUpdate = 1;
++bool configShadows               = true;
++bool configFootprints            = true;
++bool configPlayerWeather          = true;
++bool configPuddles               = true;
++bool configTreasures             = true;
++bool configHudModels             = true;
++bool configTrees                 = true;
++bool configFarView               = true;
++unsigned int configParticles     = 1;
++
++struct SceneEffects gSceneEffects;
++bool gCanFadeObjects;
++bool gCanCastShadows;
++bool gCanDrawTrees;
++bool gCanDrawPuddles;
++bool gCanDrawClouds;
++bool gCanDrawParticles;
+@@ -50,14 +80,78 @@ static const struct ConfigOption options[] = {
+-    {.name = "fullscreen",     .type = CONFIG_TYPE_BOOL, .boolValue = &configFullscreen},
+-    {.name = "key_a",          .type = CONFIG_TYPE_UINT, .uintValue = &configKeyA},
+-    {.name = "key_b",          .type = CONFIG_TYPE_UINT, .uintValue = &configKeyB},
+-    {.name = "key_start",      .type = CONFIG_TYPE_UINT, .uintValue = &configKeyStart},
+-    {.name = "key_r",          .type = CONFIG_TYPE_UINT, .uintValue = &configKeyR},
+-    {.name = "key_z",          .type = CONFIG_TYPE_UINT, .uintValue = &configKeyZ},
+-    {.name = "key_cup",        .type = CONFIG_TYPE_UINT, .uintValue = &configKeyCUp},
+-    {.name = "key_cdown",      .type = CONFIG_TYPE_UINT, .uintValue = &configKeyCDown},
+-    {.name = "key_cleft",      .type = CONFIG_TYPE_UINT, .uintValue = &configKeyCLeft},
+-    {.name = "key_cright",     .type = CONFIG_TYPE_UINT, .uintValue = &configKeyCRight},
+-    {.name = "key_stickup",    .type = CONFIG_TYPE_UINT, .uintValue = &configKeyStickUp},
+-    {.name = "key_stickdown",  .type = CONFIG_TYPE_UINT, .uintValue = &configKeyStickDown},
+-    {.name = "key_stickleft",  .type = CONFIG_TYPE_UINT, .uintValue = &configKeyStickLeft},
+-    {.name = "key_stickright", .type = CONFIG_TYPE_UINT, .uintValue = &configKeyStickRight},
++    {.name = "gfx_fullscreen", .type = CONFIG_TYPE_BOOL, .boolValue = &configFullscreen},
++    {.name = "key_stickup", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_UP][0]},
++    {.name = "key_stickdown", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_DOWN][0]},
++    {.name = "key_stickleft", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_LEFT][0]},
++    {.name = "key_stickright", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_RIGHT][0]},
++    {.name = "key_a", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_JUMP][0]},
++    {.name = "key_b", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_ATTACK][0]},
++    {.name = "key_z", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_CROUCH][0]},
++    {.name = "key_start", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_PAUSE][0]},
++    {.name = "key_cup", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_CAMERA_UP][0]},
++    {.name = "key_cdown", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_CAMERA_DOWN][0]},
++    {.name = "key_cleft", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_CAMERA_LEFT][0]},
++    {.name = "key_cright", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_CAMERA_RIGHT][0]},
++    {.name = "key_r", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_CAMERA_MODE][0]},
++    {.name = "key_stickup2", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_UP][1]},
++    {.name = "key_stickdown2", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_DOWN][1]},
++    {.name = "key_stickleft2", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_LEFT][1]},
++    {.name = "key_stickright2", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_RIGHT][1]},
++    {.name = "key_a2", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_JUMP][1]},
++    {.name = "key_b2", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_ATTACK][1]},
++    {.name = "key_z2", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_CROUCH][1]},
++    {.name = "key_start2", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_PAUSE][1]},
++    {.name = "key_cup2", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_CAMERA_UP][1]},
++    {.name = "key_cdown2", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_CAMERA_DOWN][1]},
++    {.name = "key_cleft2", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_CAMERA_LEFT][1]},
++    {.name = "key_cright2", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_CAMERA_RIGHT][1]},
++    {.name = "key_r2", .type = CONFIG_TYPE_UINT, .uintValue = &configKeys[ACTION_CAMERA_MODE][1]},
++    {.name = "pad_a", .type = CONFIG_TYPE_UINT, .uintValue = &configPad[ACTION_JUMP][0]},
++    {.name = "pad_b", .type = CONFIG_TYPE_UINT, .uintValue = &configPad[ACTION_ATTACK][0]},
++    {.name = "pad_z", .type = CONFIG_TYPE_UINT, .uintValue = &configPad[ACTION_CROUCH][0]},
++    {.name = "pad_start", .type = CONFIG_TYPE_UINT, .uintValue = &configPad[ACTION_PAUSE][0]},
++    {.name = "pad_cup", .type = CONFIG_TYPE_UINT, .uintValue = &configPad[ACTION_CAMERA_UP][0]},
++    {.name = "pad_cdown", .type = CONFIG_TYPE_UINT, .uintValue = &configPad[ACTION_CAMERA_DOWN][0]},
++    {.name = "pad_cleft", .type = CONFIG_TYPE_UINT, .uintValue = &configPad[ACTION_CAMERA_LEFT][0]},
++    {.name = "pad_cright", .type = CONFIG_TYPE_UINT, .uintValue = &configPad[ACTION_CAMERA_RIGHT][0]},
++    {.name = "pad_r", .type = CONFIG_TYPE_UINT, .uintValue = &configPad[ACTION_CAMERA_MODE][0]},
++    {.name = "pad_a2", .type = CONFIG_TYPE_UINT, .uintValue = &configPad[ACTION_JUMP][1]},
++    {.name = "pad_b2", .type = CONFIG_TYPE_UINT, .uintValue = &configPad[ACTION_ATTACK][1]},
++    {.name = "pad_z2", .type = CONFIG_TYPE_UINT, .uintValue = &configPad[ACTION_CROUCH][1]},
++    {.name = "pad_start2", .type = CONFIG_TYPE_UINT, .uintValue = &configPad[ACTION_PAUSE][1]},
++    {.name = "pad_cup2", .type = CONFIG_TYPE_UINT, .uintValue = &configPad[ACTION_CAMERA_UP][1]},
++    {.name = "pad_cdown2", .type = CONFIG_TYPE_UINT, .uintValue = &configPad[ACTION_CAMERA_DOWN][1]},
++    {.name = "pad_cleft2", .type = CONFIG_TYPE_UINT, .uintValue = &configPad[ACTION_CAMERA_LEFT][1]},
++    {.name = "pad_cright2", .type = CONFIG_TYPE_UINT, .uintValue = &configPad[ACTION_CAMERA_RIGHT][1]},
++    {.name = "pad_r2", .type = CONFIG_TYPE_UINT, .uintValue = &configPad[ACTION_CAMERA_MODE][1]},
++    {.name = "camera_free", .type = CONFIG_TYPE_BOOL, .boolValue = &configFreeCamera},
++    {.name = "camera_invert", .type = CONFIG_TYPE_BOOL, .boolValue = &configInvertCamera},
++    {.name = "mouse_speed", .type = CONFIG_TYPE_UINT, .uintValue = &configMouseSpeed},
++    {.name = "gfx_textures",      .type = CONFIG_TYPE_STRING, .stringValue = configTexturePack},
++    {.name = "gfx_models",        .type = CONFIG_TYPE_STRING, .stringValue = configModelPack},
++    {.name = "gfx_weather_mode",  .type = CONFIG_TYPE_UINT, .uintValue = &configWeather},
++    {.name = "gfx_rain_on",       .type = CONFIG_TYPE_BOOL, .boolValue = &configRain},
++    {.name = "gfx_relief",        .type = CONFIG_TYPE_UINT, .uintValue = &configRelief},
++    {.name = "gfx_water",         .type = CONFIG_TYPE_BOOL, .boolValue = &configWater},
++    {.name = "gfx_grass",         .type = CONFIG_TYPE_UINT, .uintValue = &configGrass},
++    {.name = "gfx_wind",          .type = CONFIG_TYPE_BOOL, .boolValue = &configWind},
++    {.name = "gfx_wind_push",     .type = CONFIG_TYPE_BOOL, .boolValue = &configWindPush},
++    {.name = "gfx_clouds",        .type = CONFIG_TYPE_BOOL, .boolValue = &configClouds},
++    {.name = "gfx_daytime",       .type = CONFIG_TYPE_UINT, .uintValue = &configDaytime},
++    {.name = "gfx_haze",          .type = CONFIG_TYPE_BOOL, .boolValue = &configHaze},
++    {.name = "gfx_occlusion",     .type = CONFIG_TYPE_BOOL, .boolValue = &configAmbientOcclusion},
++    {.name = "gfx_bloom",         .type = CONFIG_TYPE_BOOL, .boolValue = &configBloom},
++    {.name = "gfx_color",         .type = CONFIG_TYPE_BOOL, .boolValue = &configRealisticColor},
++    {.name = "gfx_shadows",       .type = CONFIG_TYPE_BOOL, .boolValue = &configShadows},
++    {.name = "gfx_footprints",    .type = CONFIG_TYPE_BOOL, .boolValue = &configFootprints},
++    {.name = "gfx_player_weather", .type = CONFIG_TYPE_BOOL, .boolValue = &configPlayerWeather},
++    {.name = "gfx_treasures",     .type = CONFIG_TYPE_BOOL, .boolValue = &configTreasures},
++    {.name = "gfx_hud_models",    .type = CONFIG_TYPE_BOOL, .boolValue = &configHudModels},
++    {.name = "gfx_puddles",       .type = CONFIG_TYPE_BOOL, .boolValue = &configPuddles},
++    {.name = "gfx_trees",         .type = CONFIG_TYPE_BOOL, .boolValue = &configTrees},
++    {.name = "gfx_far_view",      .type = CONFIG_TYPE_BOOL, .boolValue = &configFarView},
++    {.name = "gfx_particles",     .type = CONFIG_TYPE_UINT, .uintValue = &configParticles},
++    {.name = "gfx_start_menu",    .type = CONFIG_TYPE_BOOL, .boolValue = &configStartMenu},
++    {.name = "gfx_antialiasing",  .type = CONFIG_TYPE_UINT, .uintValue = &configAntialiasing},
++    {.name = "gfx_fps",           .type = CONFIG_TYPE_UINT, .uintValue = &configFrameRate},
++    {.name = "gfx_resolution",    .type = CONFIG_TYPE_UINT, .uintValue = &configResolution},
++    {.name = "gfx_filter",        .type = CONFIG_TYPE_UINT, .uintValue = &configFilter},
++    {.name = "gfx_show_fps",      .type = CONFIG_TYPE_UINT, .uintValue = &configShowFps},
+@@ -148,0 +243,2 @@ void configfile_load(const char *filename) {
++    // Those who already play keep the keys that they know
++    controls_set_scheme(file == NULL ? SCHEME_PC : SCHEME_ORIGINAL);
+@@ -168,0 +265,4 @@ void configfile_load(const char *filename) {
++                if (strcmp(tokens[0], "gfx_mario_weather") == 0) {
++                    tokens[0] = "gfx_player_weather"; // The name it had before
++                }
++
+@@ -190,0 +291,3 @@ void configfile_load(const char *filename) {
++                        case CONFIG_TYPE_STRING:
++                            snprintf(option->stringValue, TEXTURE_PACK_NAME_SIZE, "%s", tokens[1]);
++                            break;
+@@ -229,0 +333,3 @@ void configfile_save(const char *filename) {
++            case CONFIG_TYPE_STRING:
++                fprintf(file, "%s %s\n", option->name, option->stringValue);
++                break;
+diff --git a/src/pc/configfile.h b/src/pc/configfile.h
+index ae9070b..77d18e5 100644
+--- a/src/pc/configfile.h
++++ b/src/pc/configfile.h
+@@ -5,13 +5,2 @@ extern bool         configFullscreen;
+-extern unsigned int configKeyA;
+-extern unsigned int configKeyB;
+-extern unsigned int configKeyStart;
+-extern unsigned int configKeyR;
+-extern unsigned int configKeyZ;
+-extern unsigned int configKeyCUp;
+-extern unsigned int configKeyCDown;
+-extern unsigned int configKeyCLeft;
+-extern unsigned int configKeyCRight;
+-extern unsigned int configKeyStickUp;
+-extern unsigned int configKeyStickDown;
+-extern unsigned int configKeyStickLeft;
+-extern unsigned int configKeyStickRight;
++
++#include "graphics_options.h"
+diff --git a/src/pc/controller/controller_keyboard.c b/src/pc/controller/controller_keyboard.c
+index a49b86a..f144727 100644
+--- a/src/pc/controller/controller_keyboard.c
++++ b/src/pc/controller/controller_keyboard.c
+@@ -10,15 +10 @@
+-#include "../configfile.h"
+-
+-static int keyboard_buttons_down;
+-
+-static int keyboard_mapping[13][2];
+-
+-static int keyboard_map_scancode(int scancode) {
+-    int ret = 0;
+-    for (size_t i = 0; i < sizeof(keyboard_mapping) / sizeof(keyboard_mapping[0]); i++) {
+-        if (keyboard_mapping[i][0] == scancode) {
+-            ret |= keyboard_mapping[i][1];
+-        }
+-    }
+-    return ret;
+-}
++#include "../controls.h"
+@@ -27,3 +13 @@ bool keyboard_on_key_down(int scancode) {
+-    int mapped = keyboard_map_scancode(scancode);
+-    keyboard_buttons_down |= mapped;
+-    return mapped != 0;
++    return controls_key(scancode, true);
+@@ -33,3 +17 @@ bool keyboard_on_key_up(int scancode) {
+-    int mapped = keyboard_map_scancode(scancode);
+-    keyboard_buttons_down &= ~mapped;
+-    return mapped != 0;
++    return controls_key(scancode, false);
+@@ -39,6 +21 @@ void keyboard_on_all_keys_up(void) {
+-    keyboard_buttons_down = 0;
+-}
+-
+-static void set_keyboard_mapping(int index, int mask, int scancode) {
+-    keyboard_mapping[index][0] = scancode;
+-    keyboard_mapping[index][1] = mask;
++    controls_all_keys_up();
+@@ -48,16 +24,0 @@ static void keyboard_init(void) {
+-    int i = 0;
+-
+-    set_keyboard_mapping(i++, 0x80000,      configKeyStickUp);
+-    set_keyboard_mapping(i++, 0x10000,      configKeyStickLeft);
+-    set_keyboard_mapping(i++, 0x40000,      configKeyStickDown);
+-    set_keyboard_mapping(i++, 0x20000,      configKeyStickRight);
+-    set_keyboard_mapping(i++, A_BUTTON,     configKeyA);
+-    set_keyboard_mapping(i++, B_BUTTON,     configKeyB);
+-    set_keyboard_mapping(i++, Z_TRIG,       configKeyZ);
+-    set_keyboard_mapping(i++, U_CBUTTONS,   configKeyCUp);
+-    set_keyboard_mapping(i++, L_CBUTTONS,   configKeyCLeft);
+-    set_keyboard_mapping(i++, D_CBUTTONS,   configKeyCDown);
+-    set_keyboard_mapping(i++, R_CBUTTONS,   configKeyCRight);
+-    set_keyboard_mapping(i++, R_TRIG,       configKeyR);
+-    set_keyboard_mapping(i++, START_BUTTON, configKeyStart);
+-
+@@ -70,13 +31 @@ static void keyboard_read(OSContPad *pad) {
+-    pad->button |= keyboard_buttons_down;
+-    if ((keyboard_buttons_down & 0x30000) == 0x10000) {
+-        pad->stick_x = -128;
+-    }
+-    if ((keyboard_buttons_down & 0x30000) == 0x20000) {
+-        pad->stick_x = 127;
+-    }
+-    if ((keyboard_buttons_down & 0xc0000) == 0x40000) {
+-        pad->stick_y = -128;
+-    }
+-    if ((keyboard_buttons_down & 0xc0000) == 0x80000) {
+-        pad->stick_y = 127;
+-    }
++    controls_read_keyboard(pad);
+diff --git a/src/pc/controller/controller_sdl.c b/src/pc/controller/controller_sdl.c
+index f6880e7..5c667ec 100644
+--- a/src/pc/controller/controller_sdl.c
++++ b/src/pc/controller/controller_sdl.c
+@@ -13,2 +13 @@
+-
+-#define DEADZONE 4960
++#include "../controls.h"
+@@ -53,25 +52,13 @@ static void controller_sdl_read(OSContPad *pad) {
+-    if (SDL_GameControllerGetButton(sdl_cntrl, SDL_CONTROLLER_BUTTON_START)) pad->button |= START_BUTTON;
+-    if (SDL_GameControllerGetButton(sdl_cntrl, SDL_CONTROLLER_BUTTON_LEFTSHOULDER)) pad->button |= Z_TRIG;
+-    if (SDL_GameControllerGetButton(sdl_cntrl, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)) pad->button |= R_TRIG;
+-    if (SDL_GameControllerGetButton(sdl_cntrl, SDL_CONTROLLER_BUTTON_A)) pad->button |= A_BUTTON;
+-    if (SDL_GameControllerGetButton(sdl_cntrl, SDL_CONTROLLER_BUTTON_X)) pad->button |= B_BUTTON;
+-
+-    int16_t leftx = SDL_GameControllerGetAxis(sdl_cntrl, SDL_CONTROLLER_AXIS_LEFTX);
+-    int16_t lefty = SDL_GameControllerGetAxis(sdl_cntrl, SDL_CONTROLLER_AXIS_LEFTY);
+-    int16_t rightx = SDL_GameControllerGetAxis(sdl_cntrl, SDL_CONTROLLER_AXIS_RIGHTX);
+-    int16_t righty = SDL_GameControllerGetAxis(sdl_cntrl, SDL_CONTROLLER_AXIS_RIGHTY);
+-
+-    int16_t ltrig = SDL_GameControllerGetAxis(sdl_cntrl, SDL_CONTROLLER_AXIS_TRIGGERLEFT);
+-    int16_t rtrig = SDL_GameControllerGetAxis(sdl_cntrl, SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
+-
+-#ifdef TARGET_WEB
+-    // Firefox has a bug: https://bugzilla.mozilla.org/show_bug.cgi?id=1606562
+-    // It sets down y to 32768.0f / 32767.0f, which is greater than the allowed 1.0f,
+-    // which SDL then converts to a int16_t by multiplying by 32767.0f, which overflows into -32768.
+-    // Maximum up will hence never become -32768 with the current version of SDL2,
+-    // so this workaround should be safe in compliant browsers.
+-    if (lefty == -32768) {
+-        lefty = 32767;
+-    }
+-    if (righty == -32768) {
+-        righty = 32767;
++    static const struct { SDL_GameControllerButton button; enum PadButton pad; } map[] = {
++        { SDL_CONTROLLER_BUTTON_A, PAD_A }, { SDL_CONTROLLER_BUTTON_B, PAD_B }, { SDL_CONTROLLER_BUTTON_X, PAD_X }, { SDL_CONTROLLER_BUTTON_Y, PAD_Y },
++        { SDL_CONTROLLER_BUTTON_LEFTSHOULDER, PAD_LB }, { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, PAD_RB },
++        { SDL_CONTROLLER_BUTTON_START, PAD_START }, { SDL_CONTROLLER_BUTTON_BACK, PAD_BACK },
++        { SDL_CONTROLLER_BUTTON_LEFTSTICK, PAD_L3 }, { SDL_CONTROLLER_BUTTON_RIGHTSTICK, PAD_R3 },
++        { SDL_CONTROLLER_BUTTON_DPAD_UP, PAD_UP }, { SDL_CONTROLLER_BUTTON_DPAD_DOWN, PAD_DOWN },
++        { SDL_CONTROLLER_BUTTON_DPAD_LEFT, PAD_LEFT }, { SDL_CONTROLLER_BUTTON_DPAD_RIGHT, PAD_RIGHT },
++    };
++    uint32_t buttons = 0;
++    for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++) {
++        if (SDL_GameControllerGetButton(sdl_cntrl, map[i].button)) {
++            buttons |= 1u << map[i].pad;
++        }
+@@ -79,6 +66,2 @@ static void controller_sdl_read(OSContPad *pad) {
+-#endif
+-
+-    if (rightx < -0x4000) pad->button |= L_CBUTTONS;
+-    if (rightx > 0x4000) pad->button |= R_CBUTTONS;
+-    if (righty < -0x4000) pad->button |= U_CBUTTONS;
+-    if (righty > 0x4000) pad->button |= D_CBUTTONS;
++    if (SDL_GameControllerGetAxis(sdl_cntrl, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 30 * 256) buttons |= 1u << PAD_LT;
++    if (SDL_GameControllerGetAxis(sdl_cntrl, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 30 * 256) buttons |= 1u << PAD_RT;
+@@ -86,10 +69,4 @@ static void controller_sdl_read(OSContPad *pad) {
+-    if (ltrig > 30 * 256) pad->button |= Z_TRIG;
+-    if (rtrig > 30 * 256) pad->button |= R_TRIG;
+-
+-    uint32_t magnitude_sq = (uint32_t)(leftx * leftx) + (uint32_t)(lefty * lefty);
+-    if (magnitude_sq > (uint32_t)(DEADZONE * DEADZONE)) {
+-        // Game expects stick coordinates within -80..80
+-        // 32768 / 409 = ~80
+-        pad->stick_x = leftx / 409;
+-        pad->stick_y = -lefty / 409;
+-    }
++    controls_read_pad(pad, buttons, SDL_GameControllerGetAxis(sdl_cntrl, SDL_CONTROLLER_AXIS_LEFTX) / 32768.0f,
++                      -SDL_GameControllerGetAxis(sdl_cntrl, SDL_CONTROLLER_AXIS_LEFTY) / 32768.0f,
++                      SDL_GameControllerGetAxis(sdl_cntrl, SDL_CONTROLLER_AXIS_RIGHTX) / 32768.0f,
++                      -SDL_GameControllerGetAxis(sdl_cntrl, SDL_CONTROLLER_AXIS_RIGHTY) / 32768.0f);
+diff --git a/src/pc/controller/controller_xinput.c b/src/pc/controller/controller_xinput.c
+index e8634d7..52ab484 100644
+--- a/src/pc/controller/controller_xinput.c
++++ b/src/pc/controller/controller_xinput.c
+@@ -9,2 +9 @@
+-
+-#define DEADZONE 4960
++#include "../controls.h"
+@@ -21,19 +20,13 @@ static void xinput_read(OSContPad *pad) {
+-            if (gp->wButtons & XINPUT_GAMEPAD_START) pad->button |= START_BUTTON;
+-            if (gp->wButtons & XINPUT_GAMEPAD_LEFT_SHOULDER) pad->button |= Z_TRIG;
+-            if (gp->bLeftTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD) pad->button |= Z_TRIG;
+-            if (gp->wButtons & XINPUT_GAMEPAD_RIGHT_SHOULDER) pad->button |= R_TRIG;
+-            if (gp->bRightTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD) pad->button |= R_TRIG;
+-            if (gp->wButtons & XINPUT_GAMEPAD_A) pad->button |= A_BUTTON;
+-            if (gp->wButtons & XINPUT_GAMEPAD_X) pad->button |= B_BUTTON;
+-            if (gp->wButtons & XINPUT_GAMEPAD_DPAD_LEFT) pad->button |= L_TRIG;
+-            if (gp->sThumbRX < -0x4000) pad->button |= L_CBUTTONS;
+-            if (gp->sThumbRX > 0x4000) pad->button |= R_CBUTTONS;
+-            if (gp->sThumbRY < -0x4000) pad->button |= D_CBUTTONS;
+-            if (gp->sThumbRY > 0x4000) pad->button |= U_CBUTTONS;
+-
+-            uint32_t magnitude_sq = (uint32_t)(gp->sThumbLX * gp->sThumbLX) + (uint32_t)(gp->sThumbLY * gp->sThumbLY);
+-            if (magnitude_sq > (uint32_t)(DEADZONE * DEADZONE)) {
+-                // Game expects stick coordinates within -80..80
+-                // 32768 / 409 = ~80
+-                pad->stick_x = gp->sThumbLX / 409;
+-                pad->stick_y = gp->sThumbLY / 409;
++            static const struct { WORD button; enum PadButton pad; } map[] = {
++                { XINPUT_GAMEPAD_A, PAD_A }, { XINPUT_GAMEPAD_B, PAD_B }, { XINPUT_GAMEPAD_X, PAD_X }, { XINPUT_GAMEPAD_Y, PAD_Y },
++                { XINPUT_GAMEPAD_LEFT_SHOULDER, PAD_LB }, { XINPUT_GAMEPAD_RIGHT_SHOULDER, PAD_RB },
++                { XINPUT_GAMEPAD_START, PAD_START }, { XINPUT_GAMEPAD_BACK, PAD_BACK },
++                { XINPUT_GAMEPAD_LEFT_THUMB, PAD_L3 }, { XINPUT_GAMEPAD_RIGHT_THUMB, PAD_R3 },
++                { XINPUT_GAMEPAD_DPAD_UP, PAD_UP }, { XINPUT_GAMEPAD_DPAD_DOWN, PAD_DOWN },
++                { XINPUT_GAMEPAD_DPAD_LEFT, PAD_LEFT }, { XINPUT_GAMEPAD_DPAD_RIGHT, PAD_RIGHT },
++            };
++            uint32_t buttons = 0;
++            for (size_t k = 0; k < sizeof(map) / sizeof(map[0]); k++) {
++                if (gp->wButtons & map[k].button) {
++                    buttons |= 1u << map[k].pad;
++                }
+@@ -40,0 +34,3 @@ static void xinput_read(OSContPad *pad) {
++            if (gp->bLeftTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD) buttons |= 1u << PAD_LT;
++            if (gp->bRightTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD) buttons |= 1u << PAD_RT;
++            controls_read_pad(pad, buttons, gp->sThumbLX / 32768.0f, gp->sThumbLY / 32768.0f, gp->sThumbRX / 32768.0f, gp->sThumbRY / 32768.0f);
+diff --git a/src/pc/controller/wup.c b/src/pc/controller/wup.c
+index 9de54c1..466fae8 100644
+--- a/src/pc/controller/wup.c
++++ b/src/pc/controller/wup.c
+@@ -1 +1 @@
+-#if !defined(__MINGW32__) && !defined(__BSD__) && !defined(TARGET_WEB)
++#if !defined(__MINGW32__) && !defined(__BSD__) && !defined(__APPLE__) && !defined(TARGET_WEB)
+diff --git a/src/pc/gfx/gfx_dxgi.cpp b/src/pc/gfx/gfx_dxgi.cpp
+index 02cdd81..c036e0b 100644
+--- a/src/pc/gfx/gfx_dxgi.cpp
++++ b/src/pc/gfx/gfx_dxgi.cpp
+@@ -37 +37 @@
+-#define FRAME_INTERVAL_US_DENOMINATOR 1
++#define FRAME_INTERVAL_US_DENOMINATOR 2
+@@ -40 +40 @@
+-#define FRAME_INTERVAL_US_DENOMINATOR 3
++#define FRAME_INTERVAL_US_DENOMINATOR 6
+diff --git a/src/pc/gfx/gfx_glx.c b/src/pc/gfx/gfx_glx.c
+index 9d2743e..a0cb218 100644
+--- a/src/pc/gfx/gfx_glx.c
++++ b/src/pc/gfx/gfx_glx.c
+@@ -24 +24 @@
+-#define FRAME_INTERVAL_US_DENOMINATOR 1
++#define FRAME_INTERVAL_US_DENOMINATOR 2
+@@ -27 +27 @@
+-#define FRAME_INTERVAL_US_DENOMINATOR 3
++#define FRAME_INTERVAL_US_DENOMINATOR 6
+diff --git a/src/pc/gfx/gfx_opengl.c b/src/pc/gfx/gfx_opengl.c
+index 7bc9745..1c08b06 100644
+--- a/src/pc/gfx/gfx_opengl.c
++++ b/src/pc/gfx/gfx_opengl.c
+@@ -24,0 +25,3 @@
++#ifdef __APPLE__
++#include <SDL2/SDL_opengl.h>
++#else
+@@ -26,0 +30 @@
++#endif
+diff --git a/src/pc/gfx/gfx_pc.c b/src/pc/gfx/gfx_pc.c
+index 15d7b94..6ad2d9c 100644
+--- a/src/pc/gfx/gfx_pc.c
++++ b/src/pc/gfx/gfx_pc.c
+@@ -17,0 +18,4 @@
++#include "smooth_edges.h"
++#include "../graphics_options.h"
++#include "../hd_models.h"
++#include "../quicksand.h"
+@@ -53,0 +58,6 @@ struct LoadedVertex {
++    float ob[3]; // Before the matrix
++    int16_t position[3]; // The same, but not scaled
++    bool level; // Part of the original game
++    bool lit;
++    int8_t n[3];
++    float world[3], world_normal[3]; // Only of the player
+@@ -154 +164 @@ static bool dropped_frame;
+-static float buf_vbo[MAX_BUFFERED * (26 * 3)]; // 3 vertices in a triangle and 26 floats per vtx
++static float buf_vbo[MAX_BUFFERED * ((26 + SURFACE_FLOATS) * 3)]; // 3 vertices in a triangle
+@@ -290,0 +301,38 @@ static bool gfx_texture_cache_lookup(int tile, struct TextureHashmapNode **n, co
++// Where the camera and the sun are, seen from the object being drawn. In world units if the object is scaled.
++static struct {
++    bool valid;
++    float scale;
++    float camera[3], sun[3];
++    float sway[3]; // Of the top of the cap, in the units of the vertices
++} surface;
++
++// What the triangles next to this one have to know about it. Its texture might not have been drawn yet.
++static void seam_look(struct LoadedVertex *v[3], struct SeamLook *look) {
++    const uint8_t *texture = rdp.loaded_texture[0].addr;
++    float average[3];
++
++    look->texture = NULL;
++    look->fixed = false;
++    // The second cycle, because the first one can be for the fog
++    if ((rdp.other_mode_l & (G_BL_A_MEM << 16)) == 0 || (rdp.other_mode_l & ZMODE_DEC) == ZMODE_DEC || texture == NULL || gfx_rapi->seam_color == NULL) {
++        return;
++    }
++    const struct TextureHashmapNode *node = gfx_texture_cache.hashmap[((uintptr_t) texture >> 5) & 0x3ff];
++    while (node != NULL && node - gfx_texture_cache.pool < (int) gfx_texture_cache.pool_pos && node->texture_addr != texture) {
++        node = node->next;
++    }
++    if (node == NULL || node - gfx_texture_cache.pool >= (int) gfx_texture_cache.pool_pos || !gfx_rapi->seam_color(node->texture_id, average)) {
++        return;
++    }
++    look->texture = texture;
++    look->fixed = true;
++    for (int i = 0; i < 3; i++) {
++        look->fixed = look->fixed && fabsf(surface.camera[i] - gSceneEffects.camera[i]) < 40.0f;
++    }
++    for (int i = 0; i < 3; i++) {
++        look->colors[i][0] = average[0] * v[i]->color.r / 255.0f;
++        look->colors[i][1] = average[1] * v[i]->color.g / 255.0f;
++        look->colors[i][2] = average[2] * v[i]->color.b / 255.0f;
++    }
++}
++
+@@ -478,0 +527,10 @@ static void import_texture(int tile) {
++    if (hd_models_texture(rdp.loaded_texture[tile].addr) != NULL) {
++        // Not in one of the formats below. Plain grey until the renderer has read it.
++        static const uint8_t grey[4] = { 128, 128, 128, 255 };
++        gfx_rapi->upload_texture(grey, 1, 1);
++        if (gfx_rapi->set_texture_source != NULL) {
++            gfx_rapi->set_texture_source(tile, rdp.loaded_texture[tile].addr, 0);
++        }
++        return;
++    }
++
+@@ -516,0 +575,3 @@ static void import_texture(int tile) {
++    if (gfx_rapi->set_texture_source != NULL) {
++        gfx_rapi->set_texture_source(tile, rdp.loaded_texture[tile].addr, rdp.loaded_texture[tile].size_bytes);
++    }
+@@ -556,0 +618,50 @@ static void gfx_matrix_mul(float res[4][4], const float a[4][4], const float b[4
++extern uint32_t gGlobalTimer;
++static enum BodyPart player_part; // That is being drawn
++
++static void update_surface(void) {
++    float (*m)[4] = rsp.modelview_matrix_stack[rsp.modelview_matrix_stack_size - 1];
++    float inv[3][3];
++    float det = 0, length = 0;
++
++    for (int i = 0; i < 3; i++) {
++        for (int j = 0; j < 3; j++) {
++            int a = (j + 1) % 3, b = (j + 2) % 3, c = (i + 1) % 3, d = (i + 2) % 3;
++            inv[i][j] = m[a][c] * m[b][d] - m[a][d] * m[b][c];
++        }
++        det += m[i][0] * inv[0][i];
++    }
++    surface.valid = true;
++    surface.scale = cbrtf(fabsf(det));
++    if (surface.scale < 1e-6f) {
++        surface.scale = 0;
++        return;
++    }
++    float sway[3] = { 0, 0, 0 };
++    if (player_part == BODY_PART_HEAD_WITH_CAP) {
++        for (int k = 0; k < 3; k++) {
++            float along = gSceneEffects.particles.halfway ? (gSceneEffects.player_sway[0][k] + gSceneEffects.player_sway[1][k]) / 2 : gSceneEffects.player_sway[1][k];
++            for (int i = 0; i < 3; i++) {
++                sway[i] += along * gSceneEffects.axes[k][i];
++            }
++        }
++    }
++    for (int j = 0; j < 3; j++) {
++        float camera = 0, sun = 0;
++        surface.sway[j] = 0;
++        for (int i = 0; i < 3; i++) {
++            surface.sway[j] += sway[i] * inv[i][j] / det;
++        }
++        for (int i = 0; i < 3; i++) {
++            camera -= m[3][i] * inv[i][j] / det;
++            sun += gSceneEffects.sun[i] * inv[i][j] / det;
++        }
++        surface.camera[j] = camera * surface.scale;
++        surface.sun[j] = sun;
++        length += sun * sun;
++    }
++    length = sqrtf(length) + 1e-9f;
++    for (int j = 0; j < 3; j++) {
++        surface.sun[j] /= length;
++    }
++}
++
+@@ -590,0 +702 @@ static void gfx_sp_matrix(uint8_t parameters, const int32_t *addr) {
++        surface.valid = false;
+@@ -598,0 +711 @@ static void gfx_sp_pop_matrix(uint32_t count) {
++            surface.valid = false;
+@@ -609,0 +723,52 @@ static float gfx_adjust_x_for_aspect_ratio(float x) {
++static void light_color(const float normal[3], struct RGBA *color) {
++    int r = rsp.current_lights[rsp.current_num_lights - 1].col[0];
++    int g = rsp.current_lights[rsp.current_num_lights - 1].col[1];
++    int b = rsp.current_lights[rsp.current_num_lights - 1].col[2];
++
++    for (int i = 0; i < rsp.current_num_lights - 1; i++) {
++        float intensity = 0;
++        for (int j = 0; j < 3; j++) {
++            intensity += normal[j] * rsp.current_lights_coeffs[i][j];
++        }
++        if (intensity > 0.0f) {
++            r += intensity * rsp.current_lights[i].col[0];
++            g += intensity * rsp.current_lights[i].col[1];
++            b += intensity * rsp.current_lights[i].col[2];
++        }
++    }
++    color->r = r > 255 ? 255 : r;
++    color->g = g > 255 ? 255 : g;
++    color->b = b > 255 ? 255 : b;
++}
++
++// Bends the cap, which is everything above the forehead in the models of the head. Up is x and the front is y there.
++static void bend_cap(float ob[3]) {
++    const float forehead = 158, top = 272;
++    float t = (ob[0] - forehead) / (top - forehead);
++    if (t <= 0) {
++        return;
++    }
++    float w = fminf(t, 1.1f), time = gGlobalTimer + (gSceneEffects.particles.halfway ? 0.0f : 0.5f);
++    w *= w;
++    float side = surface.sway[1] * surface.sway[1] + surface.sway[2] * surface.sway[2];
++    float shake = 5.0f * gSceneEffects.player_flutter * w;
++    ob[0] += w * (fmaxf(fminf(surface.sway[0], 30.0f), -22.0f) - fminf(side / 330.0f, 26.0f));
++    ob[1] += w * surface.sway[1] + shake * sinf(time * 1.15f + ob[2] * 0.035f);
++    ob[2] += w * surface.sway[2] + shake * sinf(time * 1.45f + ob[1] * 0.030f);
++}
++
++// The vertices of the player tell the shader where they are in the world
++static void to_world(const float ob[3], const signed char n[3], float position[3], float normal[3]) {
++    float (*m)[4] = rsp.modelview_matrix_stack[rsp.modelview_matrix_stack_size - 1];
++    float at[3], up[3];
++    for (int j = 0; j < 3; j++) {
++        at[j] = ob[0] * m[0][j] + ob[1] * m[1][j] + ob[2] * m[2][j] + m[3][j];
++        up[j] = n[0] * m[0][j] + n[1] * m[1][j] + n[2] * m[2][j];
++    }
++    for (int i = 0; i < 3; i++) {
++        const float *axis = gSceneEffects.axes[i];
++        position[i] = gSceneEffects.camera[i] + at[0] * axis[0] + at[1] * axis[1] + at[2] * axis[2];
++        normal[i] = up[0] * axis[0] + up[1] * axis[1] + up[2] * axis[2];
++    }
++}
++
+@@ -610,0 +776,5 @@ static void gfx_sp_vertex(size_t n_vertices, size_t dest_index, const Vtx *verti
++    if (gfx_rapi->wants_surface && !surface.valid) {
++        // Triangles with vertices from before the change are still right, except for the camera
++        update_surface();
++    }
++    bool level = gfx_rapi->wants_surface && smooth_edges_wanted(vertices);
+@@ -614,0 +785,8 @@ static void gfx_sp_vertex(size_t n_vertices, size_t dest_index, const Vtx *verti
++        float ob[3] = { v->ob[0], v->ob[1], v->ob[2] };
++
++        if (player_part == BODY_PART_HEAD_WITH_CAP) {
++            bend_cap(ob);
++        }
++        if (player_part != BODY_PART_NONE) {
++            to_world(ob, vn->n, d->world, d->world_normal);
++        }
+@@ -616,4 +794,4 @@ static void gfx_sp_vertex(size_t n_vertices, size_t dest_index, const Vtx *verti
+-        float x = v->ob[0] * rsp.MP_matrix[0][0] + v->ob[1] * rsp.MP_matrix[1][0] + v->ob[2] * rsp.MP_matrix[2][0] + rsp.MP_matrix[3][0];
+-        float y = v->ob[0] * rsp.MP_matrix[0][1] + v->ob[1] * rsp.MP_matrix[1][1] + v->ob[2] * rsp.MP_matrix[2][1] + rsp.MP_matrix[3][1];
+-        float z = v->ob[0] * rsp.MP_matrix[0][2] + v->ob[1] * rsp.MP_matrix[1][2] + v->ob[2] * rsp.MP_matrix[2][2] + rsp.MP_matrix[3][2];
+-        float w = v->ob[0] * rsp.MP_matrix[0][3] + v->ob[1] * rsp.MP_matrix[1][3] + v->ob[2] * rsp.MP_matrix[2][3] + rsp.MP_matrix[3][3];
++        float x = ob[0] * rsp.MP_matrix[0][0] + ob[1] * rsp.MP_matrix[1][0] + ob[2] * rsp.MP_matrix[2][0] + rsp.MP_matrix[3][0];
++        float y = ob[0] * rsp.MP_matrix[0][1] + ob[1] * rsp.MP_matrix[1][1] + ob[2] * rsp.MP_matrix[2][1] + rsp.MP_matrix[3][1];
++        float z = ob[0] * rsp.MP_matrix[0][2] + ob[1] * rsp.MP_matrix[1][2] + ob[2] * rsp.MP_matrix[2][2] + rsp.MP_matrix[3][2];
++        float w = ob[0] * rsp.MP_matrix[0][3] + ob[1] * rsp.MP_matrix[1][3] + ob[2] * rsp.MP_matrix[2][3] + rsp.MP_matrix[3][3];
+@@ -638,20 +816,2 @@ static void gfx_sp_vertex(size_t n_vertices, size_t dest_index, const Vtx *verti
+-            int r = rsp.current_lights[rsp.current_num_lights - 1].col[0];
+-            int g = rsp.current_lights[rsp.current_num_lights - 1].col[1];
+-            int b = rsp.current_lights[rsp.current_num_lights - 1].col[2];
+-            
+-            for (int i = 0; i < rsp.current_num_lights - 1; i++) {
+-                float intensity = 0;
+-                intensity += vn->n[0] * rsp.current_lights_coeffs[i][0];
+-                intensity += vn->n[1] * rsp.current_lights_coeffs[i][1];
+-                intensity += vn->n[2] * rsp.current_lights_coeffs[i][2];
+-                intensity /= 127.0f;
+-                if (intensity > 0.0f) {
+-                    r += intensity * rsp.current_lights[i].col[0];
+-                    g += intensity * rsp.current_lights[i].col[1];
+-                    b += intensity * rsp.current_lights[i].col[2];
+-                }
+-            }
+-            
+-            d->color.r = r > 255 ? 255 : r;
+-            d->color.g = g > 255 ? 255 : g;
+-            d->color.b = b > 255 ? 255 : b;
++            const float normal[3] = { vn->n[0] / 127.0f, vn->n[1] / 127.0f, vn->n[2] / 127.0f };
++            light_color(normal, &d->color);
+@@ -676,0 +837,7 @@ static void gfx_sp_vertex(size_t n_vertices, size_t dest_index, const Vtx *verti
++        for (int j = 0; j < 3; j++) {
++            d->ob[j] = v->ob[j] * surface.scale;
++            d->position[j] = v->ob[j];
++        }
++        d->level = level;
++        d->lit = (rsp.geometry_mode & G_LIGHTING) != 0;
++        memcpy(d->n, vn->n, sizeof(d->n));
+@@ -714,0 +882,17 @@ static void gfx_sp_vertex(size_t n_vertices, size_t dest_index, const Vtx *verti
++static void triangle_normal(struct LoadedVertex *v[3], float normal[3]) {
++    float a[3], b[3], length = 0;
++    for (int i = 0; i < 3; i++) {
++        a[i] = v[1]->ob[i] - v[0]->ob[i];
++        b[i] = v[2]->ob[i] - v[0]->ob[i];
++    }
++    for (int i = 0; i < 3; i++) {
++        normal[i] = a[(i + 1) % 3] * b[(i + 2) % 3] - a[(i + 2) % 3] * b[(i + 1) % 3];
++        length += normal[i] * normal[i];
++    }
++    length = sqrtf(length) + 1e-9f;
++    for (int i = 0; i < 3; i++) {
++        normal[i] /= length;
++    }
++}
++
++// How far a corner is from the opposite edge
+@@ -722 +906,57 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
+-    
++
++    // Also for triangles that can't be seen, because they change the edges of those that can
++    float normal[3] = { 0, 1, 0 };
++    struct SmoothTriangle smooth;
++    if (gfx_rapi->wants_surface) {
++        triangle_normal(v_arr, normal);
++        if (v1->level && v2->level && v3->level) {
++            const int16_t *positions[3] = { v1->position, v2->position, v3->position };
++            struct SeamLook look;
++            seam_look(v_arr, &look);
++            smooth_edges_triangle(positions, normal, &look, &smooth);
++        } else {
++            memset(&smooth, 0, sizeof(smooth));
++        }
++        // Not by comparing the colors: they can happen to be the same, and then not in the next frame
++        bool shaded = v1->lit && (memcmp(&v1->n, &v2->n, 3) != 0 || memcmp(&v1->n, &v3->n, 3) != 0);
++        if (shaded || !v1->level) {
++            // The light is smooth already
++            for (int i = 0; i < 3; i++) {
++                float own[3], length = 0, same = 0;
++                for (int j = 0; j < 3; j++) {
++                    own[j] = v_arr[i]->n[j] / 127.0f;
++                    length += own[j] * own[j];
++                    same += own[j] * normal[j];
++                }
++                length = sqrtf(length);
++                memcpy(smooth.corners[i], normal, sizeof(normal));
++                if (v1->level && length > 0.5f && same > 0.3f * length) {
++                    // So the relief has no borders between triangles either. Twice as long as in the code below.
++                    for (int j = 0; j < 3; j++) {
++                        smooth.corners[i][j] = own[j] / length * 2;
++                    }
++                } else if (v1->level) {
++                    for (int j = 0; j < 3; j++) {
++                        smooth.corners[i][j] *= 2;
++                    }
++                }
++            }
++        }
++    }
++
++    struct LoadedVertex smooth_vertices[3];
++    if (gfx_rapi->wants_surface && v1->level && v1->lit && v2->lit && v3->lit && !rsp.lights_changed
++        && !(rsp.geometry_mode & G_TEXTURE_GEN) && memcmp(&v1->n, &v2->n, 3) == 0 && memcmp(&v1->n, &v3->n, 3) == 0
++        && v1->n[0] * normal[0] + v1->n[1] * normal[1] + v1->n[2] * normal[2] > 110) {
++        // The game lights each face as a whole. Do it with the averaged normals instead.
++        for (int i = 0; i < 3; i++) {
++            smooth_vertices[i] = *v_arr[i];
++            light_color(smooth.corners[i], &smooth_vertices[i].color);
++            for (int j = 0; j < 3; j++) {
++                smooth.corners[i][j] *= 2; // Tells the shader that the light is smooth already
++            }
++            v_arr[i] = &smooth_vertices[i];
++        }
++        v1 = v_arr[0], v2 = v_arr[1], v3 = v_arr[2];
++    }
++
+@@ -843,0 +1084,8 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
++    if (gfx_rapi->wants_surface && used_textures[0]) {
++        const int16_t *positions[3] = { v1->position, v2->position, v3->position };
++        float length = 1 + quicksand_kind(positions, rdp.loaded_texture[0].addr);
++        for (int i = 0; i < 3; i++) {
++            normal[i] *= length; // Tells the shader what kind it is
++        }
++    }
++
+@@ -849 +1097 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
+-    
++
+@@ -873,3 +1121,5 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
+-            buf_vbo[buf_vbo_len++] = rdp.fog_color.r / 255.0f;
+-            buf_vbo[buf_vbo_len++] = rdp.fog_color.g / 255.0f;
+-            buf_vbo[buf_vbo_len++] = rdp.fog_color.b / 255.0f;
++            const float fog[3] = { rdp.fog_color.r / 255.0f, rdp.fog_color.g / 255.0f, rdp.fog_color.b / 255.0f };
++            const float dim = gSceneEffects.valid ? storm_dims(fog) : 1.0f;
++            for (int k = 0; k < 3; k++) {
++                buf_vbo[buf_vbo_len++] = fog[k] * dim;
++            }
+@@ -920,0 +1171,19 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
++        if (gfx_rapi->wants_surface) {
++            static const float no_normal[3] = { 0, 0, 0 };
++            const float *values[9] = { v_arr[i]->ob, smooth.corners[i], normal, surface.camera, surface.sun,
++                                       smooth.neighbors[0], smooth.neighbors[1], smooth.neighbors[2], smooth.neighbors[3] };
++            if (player_part != BODY_PART_NONE) {
++                values[0] = v_arr[i]->world;
++                values[1] = v_arr[i]->lit ? v_arr[i]->world_normal : no_normal;
++                values[5] = v_arr[i]->ob;
++            }
++            for (int j = 0; j < 27; j++) {
++                buf_vbo[buf_vbo_len++] = values[j / 3][j % 3];
++            }
++            for (int j = 0; j < 4; j++) {
++                buf_vbo[buf_vbo_len++] = smooth.distances[i][j];
++            }
++            for (int j = 0; j < 4; j++) {
++                buf_vbo[buf_vbo_len++] = smooth.seams[j];
++            }
++        }
+@@ -1090 +1359 @@ static void gfx_dp_load_block(uint8_t tile, uint32_t uls, uint32_t ult, uint32_t
+-    assert(size_bytes <= 4096 && "bug: too big texture");
++    assert((size_bytes <= 4096 || hd_models_texture(rdp.texture_to_load.addr) != NULL) && "bug: too big texture");
+@@ -1121 +1390 @@ static void gfx_dp_load_tile(uint8_t tile, uint32_t uls, uint32_t ult, uint32_t
+-    assert(size_bytes <= 4096 && "bug: too big texture");
++    assert((size_bytes <= 4096 || hd_models_texture(rdp.texture_to_load.addr) != NULL) && "bug: too big texture");
+@@ -1369,0 +1639,26 @@ static void gfx_run_dl(Gfx* cmd) {
++            case (uint8_t)G_NOOP:
++                if (cmd->words.w1 == GFX_TAG_SCENE_END && gfx_rapi->scene_end != NULL) {
++                    gfx_flush();
++                    gfx_rapi->scene_end();
++                } else if (cmd->words.w1 == GFX_TAG_FADE_BEGIN && gfx_rapi->fade_begin != NULL) {
++                    gfx_flush();
++                    gfx_rapi->fade_begin();
++                } else if ((cmd->words.w1 & ~(uintptr_t) 0xFF) == GFX_TAG_FADE_END && gfx_rapi->fade_end != NULL) {
++                    gfx_flush();
++                    gfx_rapi->fade_end((cmd->words.w1 & 0xFF) / 255.0f);
++                } else if ((cmd->words.w1 & ~(uintptr_t) 0xFF) == GFX_TAG_CASTER && gfx_rapi->set_caster != NULL) {
++                    gfx_flush();
++                    gfx_rapi->set_caster(cmd->words.w1 & 0xFF);
++                } else if ((cmd->words.w1 & ~(uintptr_t) 0xFF) == GFX_TAG_PLAYER && gfx_rapi->set_player != NULL) {
++                    gfx_flush();
++                    player_part = gSceneEffects.valid ? cmd->words.w1 & 0xFF : BODY_PART_NONE;
++                    surface.valid = false;
++                    gfx_rapi->set_player(player_part);
++                } else if ((cmd->words.w1 & ~(uintptr_t) 0xFF) == GFX_TAG_TREE && gfx_rapi->draw_tree != NULL) {
++                    gfx_flush();
++                    gfx_rapi->draw_tree(cmd->words.w1 & 0xFF);
++                } else if ((cmd->words.w1 & ~(uintptr_t) 0xFF) == GFX_TAG_SKY && gfx_rapi->draw_sky != NULL) {
++                    gfx_flush();
++                    gfx_rapi->draw_sky(cmd->words.w1 & 0xFF);
++                }
++                break;
+@@ -1604,0 +1900 @@ static void gfx_sp_reset() {
++    surface.valid = false;
+@@ -1676,0 +1973,5 @@ void gfx_run(Gfx *commands) {
++    if (gfx_rapi->texture_reload_needed != NULL && gfx_rapi->texture_reload_needed()) {
++        gfx_texture_cache.pool_pos = 0;
++        memset(gfx_texture_cache.hashmap, 0, sizeof(gfx_texture_cache.hashmap));
++        rdp.textures_changed[0] = rdp.textures_changed[1] = true;
++    }
+diff --git a/src/pc/gfx/gfx_rendering_api.h b/src/pc/gfx/gfx_rendering_api.h
+index ed6f1c4..ae1a82c 100644
+--- a/src/pc/gfx/gfx_rendering_api.h
++++ b/src/pc/gfx/gfx_rendering_api.h
+@@ -9,0 +10,2 @@ struct ShaderProgram;
++#define SURFACE_FLOATS 35
++
+@@ -32,0 +35,19 @@ struct GfxRenderingAPI {
++
++    // Optional, may be NULL
++    void (*set_texture_source)(int tile, const uint8_t *data, size_t size); // Original data of the texture just uploaded
++    bool (*texture_reload_needed)(void); // Whether all textures must be uploaded again
++    void (*scene_end)(void); // Only the HUD is left to draw
++    // What is drawn between these is mixed with the picture before it, as a whole
++    void (*fade_begin)(void);
++    void (*fade_end)(float opacity);
++    void (*set_caster)(int index); // What is drawn from now on has a shadow, unless it is 0
++    void (*set_player)(int part); // What is drawn from now on is this enum BodyPart. Then its vertices end with something else: see below
++    void (*draw_tree)(int index); // Of the trees in gSceneEffects
++    void (*draw_sky)(int background); // Clouds over it
++    // The average color of a texture, if it looks like something natural that can blend into what is next to it
++    bool (*seam_color)(uint32_t texture_id, float color[3]);
++    // Whether each vertex ends with SURFACE_FLOATS more floats, all relative to the object: position, smooth normal,
++    // normal of the triangle, position of the camera, direction to the sun, and what is in struct SmoothTriangle
++    // Those of the player have the position and normal in the world in the first two places, and the position in the part of his
++    // body in place of the first neighbor.
++    bool wants_surface;
+diff --git a/src/pc/gfx/gfx_sdl.h b/src/pc/gfx/gfx_sdl.h
+index 458eccb..7589198 100644
+--- a/src/pc/gfx/gfx_sdl.h
++++ b/src/pc/gfx/gfx_sdl.h
+@@ -5,0 +6,5 @@
++// The systems where gfx_sdl2.c is the window
++#if !defined(__linux__) && !defined(__BSD__) && (defined(ENABLE_OPENGL) || defined(ENABLE_METAL))
++#define HAVE_GFX_SDL
++#endif
++
+@@ -7,0 +13,11 @@ extern struct GfxWindowManagerAPI gfx_sdl;
++bool gfx_sdl_is_late(void); // To draw all the frames in time
++void gfx_sdl_enter_user_dir(void); // Where the settings and the saved games are
++const char *gfx_sdl_key_name(int scancode); // As on the keyboard of the user, or empty
++int gfx_sdl_get_fps(void); // Frames drawn in the last second
++int gfx_sdl_get_refresh_rate(void); // Of the screen where the window is, in Hz. 0 if unknown
++
++#ifdef ENABLE_METAL
++void *gfx_sdl_get_metal_layer(void); // CAMetalLayer *
++bool gfx_sdl_is_minimized(void);
++#endif
++
+diff --git a/src/pc/gfx/gfx_sdl2.c b/src/pc/gfx/gfx_sdl2.c
+index 4fd5c43..20fa779 100644
+--- a/src/pc/gfx/gfx_sdl2.c
++++ b/src/pc/gfx/gfx_sdl2.c
+@@ -3 +3 @@
+-#if !defined(__linux__) && !defined(__BSD__) && defined(ENABLE_OPENGL)
++#if !defined(__linux__) && !defined(__BSD__) && (defined(ENABLE_OPENGL) || defined(ENABLE_METAL))
+@@ -15,0 +16,3 @@
++#elif defined(ENABLE_METAL)
++#include <SDL2/SDL.h>
++#include <SDL2/SDL_metal.h>
+@@ -18,0 +22,3 @@
++#ifdef __APPLE__
++#include <SDL2/SDL_opengl.h>
++#else
+@@ -20,0 +27,3 @@
++#endif
++
++#include <unistd.h>
+@@ -23,0 +33,10 @@
++#include "gfx_sdl.h"
++#include "../controls.h"
++#include "../graphics_options.h"
++
++// Paces the frames itself and has a borderless fullscreen
++#if defined(__APPLE__) || FOR_WINDOWS
++#define ON_DESKTOP 1
++#else
++#define ON_DESKTOP 0
++#endif
+@@ -24,0 +44,4 @@
++#ifdef ENABLE_METAL
++#define GFX_API_NAME "Metal"
++#define WINDOW_FLAGS_API SDL_WINDOW_METAL
++#else
+@@ -25,0 +49,8 @@
++#define WINDOW_FLAGS_API SDL_WINDOW_OPENGL
++#endif
++
++#ifdef __APPLE__
++#define WINDOW_FLAGS_PLATFORM SDL_WINDOW_ALLOW_HIGHDPI
++#else
++#define WINDOW_FLAGS_PLATFORM 0
++#endif
+@@ -27,0 +59,3 @@ static SDL_Window *wnd;
++#ifdef ENABLE_METAL
++static SDL_MetalView metal_view;
++#endif
+@@ -94,0 +129,4 @@ static void set_fullscreen(bool on, bool call_callback) {
++#if ON_DESKTOP
++    // Borderless fullscreen: SDL restores the previous window size by itself
++    SDL_SetWindowFullscreen(wnd, on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
++#else
+@@ -105,0 +144 @@ static void set_fullscreen(bool on, bool call_callback) {
++#endif
+@@ -112 +151,2 @@ static void set_fullscreen(bool on, bool call_callback) {
+-int test_vsync(void) {
++#if !ON_DESKTOP
++static void test_vsync(void) {
+@@ -142 +182 @@ int test_vsync(void) {
+-    if (average > 27 && average < 33) {
++    /*if (average > 27 && average < 33) {
+@@ -151,0 +192,7 @@ int test_vsync(void) {
++    }*/
++    if (average > 57 && average < 63) {
++        SDL_GL_SetSwapInterval(1);
++    } else if (average > 115 && average < 125) {
++        SDL_GL_SetSwapInterval(2);
++    } else {
++        vsync_enabled = 0;
+@@ -153,0 +201,13 @@ int test_vsync(void) {
++#endif
++
++static void update_window_dimensions(void) {
++    // Rendering uses pixels, which on high-DPI displays differ from the window's size in points
++    int w, h;
++#ifdef ENABLE_METAL
++    SDL_Metal_GetDrawableSize(wnd, &w, &h);
++#else
++    SDL_GL_GetDrawableSize(wnd, &w, &h);
++#endif
++    window_width = w;
++    window_height = h;
++}
+@@ -168 +228,5 @@ static void gfx_sdl_init(const char *game_name, bool start_in_fullscreen) {
+-            window_width, window_height, SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
++            window_width, window_height, WINDOW_FLAGS_API | SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | WINDOW_FLAGS_PLATFORM);
++    if (wnd == NULL) {
++        fprintf(stderr, "Could not create window: %s\n", SDL_GetError());
++        exit(1);
++    }
+@@ -174 +238,13 @@ static void gfx_sdl_init(const char *game_name, bool start_in_fullscreen) {
+-    SDL_GL_CreateContext(wnd);
++#ifdef ENABLE_METAL
++    metal_view = SDL_Metal_CreateView(wnd);
++    if (metal_view == NULL) {
++        fprintf(stderr, "Could not create Metal view: %s\n", SDL_GetError());
++        exit(1);
++    }
++#else
++    if (SDL_GL_CreateContext(wnd) == NULL) {
++        fprintf(stderr, "Could not create OpenGL context: %s\n", SDL_GetError());
++        exit(1);
++    }
++#endif
++    update_window_dimensions();
+@@ -175,0 +252 @@ static void gfx_sdl_init(const char *game_name, bool start_in_fullscreen) {
++#ifndef ENABLE_METAL
+@@ -176,0 +254,6 @@ static void gfx_sdl_init(const char *game_name, bool start_in_fullscreen) {
++#endif
++#if ON_DESKTOP
++    // Refresh rates vary (ProMotion) and occluded windows are throttled, so measuring the
++    // vsync length is unreliable. Always pace frames with the timer.
++    vsync_enabled = 0;
++#else
+@@ -179,0 +263 @@ static void gfx_sdl_init(const char *game_name, bool start_in_fullscreen) {
++#endif
+@@ -190,2 +274,2 @@ static void gfx_sdl_init(const char *game_name, bool start_in_fullscreen) {
+-        inverted_scancode_table[scancode_rmapping_extended[i][0]] = inverted_scancode_table[scancode_rmapping_extended[i][1]];
+-        inverted_scancode_table[scancode_rmapping_extended[i][1]] += 0x100;
++        inverted_scancode_table[scancode_rmapping_nonextended[i][0]] = inverted_scancode_table[scancode_rmapping_nonextended[i][1]];
++        inverted_scancode_table[scancode_rmapping_nonextended[i][1]] += 0x100;
+@@ -241,0 +326,36 @@ static void gfx_sdl_onkeyup(int scancode) {
++const char *gfx_sdl_key_name(int scancode) {
++    for (int i = 1; i < SDL_NUM_SCANCODES; i++) {
++        if (scancode != 0 && inverted_scancode_table[i] == scancode) {
++            return SDL_GetKeyName(SDL_GetKeyFromScancode(i));
++        }
++    }
++    return "";
++}
++
++// Hidden and kept in the window while it turns the camera. Seen in the menu, and outside of fullscreen.
++static void update_mouse(void) {
++    static bool captured;
++    bool focused = (SDL_GetWindowFlags(wnd) & SDL_WINDOW_INPUT_FOCUS) != 0;
++    bool wanted = focused && controls_wants_mouse();
++
++    if (wanted != captured) {
++        captured = wanted;
++        SDL_SetRelativeMouseMode(wanted ? SDL_TRUE : SDL_FALSE);
++        SDL_GetRelativeMouseState(NULL, NULL);
++    }
++    if (!captured) {
++        int show = !fullscreen_state || controls_shows_pointer() ? SDL_ENABLE : SDL_DISABLE;
++        if (SDL_ShowCursor(SDL_QUERY) != show) {
++            SDL_ShowCursor(show);
++        }
++    }
++}
++
++static void pointer_event(int x, int y, int wheel) {
++    int w, h;
++    SDL_GetWindowSize(wnd, &w, &h);
++    if (w > 0 && h > 0) {
++        controls_pointer((float) x / w, (float) y / h, wheel);
++    }
++}
++
+@@ -243,0 +364,2 @@ static void gfx_sdl_handle_events(void) {
++    int x, y;
++    update_mouse();
+@@ -249 +371,5 @@ static void gfx_sdl_handle_events(void) {
+-                if (event.key.keysym.sym == SDLK_F10) {
++                if (event.key.keysym.sym == SDLK_F10
++#ifdef __APPLE__
++                    || (event.key.keysym.sym == SDLK_f && (event.key.keysym.mod & KMOD_GUI))
++#endif
++                ) {
+@@ -258,0 +385,20 @@ static void gfx_sdl_handle_events(void) {
++            case SDL_MOUSEMOTION:
++                if (SDL_GetRelativeMouseMode()) {
++                    controls_mouse_moved(event.motion.xrel, event.motion.yrel);
++                } else {
++                    pointer_event(event.motion.x, event.motion.y, 0);
++                }
++                break;
++            case SDL_MOUSEBUTTONDOWN:
++            case SDL_MOUSEBUTTONUP:
++                if (event.button.button <= 5) {
++                    if (!SDL_GetRelativeMouseMode()) {
++                        pointer_event(event.button.x, event.button.y, 0);
++                    }
++                    controls_key(KEY_MOUSE + event.button.button, event.type == SDL_MOUSEBUTTONDOWN);
++                }
++                break;
++            case SDL_MOUSEWHEEL:
++                SDL_GetMouseState(&x, &y);
++                pointer_event(x, y, event.wheel.y);
++                break;
+@@ -259,0 +406,3 @@ static void gfx_sdl_handle_events(void) {
++                if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST && on_all_keys_up_callback != NULL) {
++                    on_all_keys_up_callback(); // They are let go somewhere else
++                }
+@@ -261,2 +410 @@ static void gfx_sdl_handle_events(void) {
+-                    window_width = event.window.data1;
+-                    window_height = event.window.data2;
++                    update_window_dimensions();
+@@ -274,0 +423,19 @@ static bool gfx_sdl_start_frame(void) {
++void gfx_sdl_enter_user_dir(void) {
++#ifdef __APPLE__
++    // Apps opened from Finder start in "/". This name is from before the game had one.
++    char *path = SDL_GetPrefPath(NULL, "sm64-port");
++#else
++    char *path = SDL_GetPrefPath(NULL, "Eight Reds");
++#endif
++    if (path == NULL || chdir(path) != 0) {
++        fputs("Warning: could not open the user data folder, saving to the current folder\n", stderr);
++    }
++    SDL_free(path);
++}
++
++static Uint64 next_time; // When the next frame should be shown
++
++bool gfx_sdl_is_late(void) {
++    return SDL_GetPerformanceCounter() > next_time + SDL_GetPerformanceFrequency() / 100;
++}
++
+@@ -276,8 +443,45 @@ static void sync_framerate_with_timer(void) {
+-    // Number of milliseconds a frame should take (30 fps)
+-    const Uint32 FRAME_TIME = 1000 / 30;
+-    static Uint32 last_time;
+-    Uint32 elapsed = SDL_GetTicks() - last_time;
+-
+-    if (elapsed < FRAME_TIME)
+-        SDL_Delay(FRAME_TIME - elapsed);
+-    last_time += FRAME_TIME;
++    // Counted in performance counter ticks since 1000 / 30 ms is not a whole number
++    const Uint64 freq = SDL_GetPerformanceFrequency();
++    const Uint64 frame_time = freq / (30 * gFramesPerUpdate);
++    Uint64 now = SDL_GetPerformanceCounter();
++
++    if (now < next_time) {
++        SDL_Delay((Uint32) ((next_time - now) * 1000 / freq));
++        while (SDL_GetPerformanceCounter() < next_time) {
++        }
++    } else if (now - next_time > 4 * frame_time) {
++        // Too far behind (startup, sleep, window drag): don't fast-forward to catch up
++        next_time = now;
++    }
++    next_time += frame_time;
++}
++
++static int measured_fps, refresh_rate;
++
++static void measure_fps(void) {
++    static Uint64 since;
++    static int frames;
++    const Uint64 freq = SDL_GetPerformanceFrequency();
++    Uint64 now = SDL_GetPerformanceCounter();
++
++    frames++;
++    if (since == 0 || now < since) {
++        since = now;
++        frames = 0;
++    } else if (now - since >= freq / 2) {
++        measured_fps = (int) ((double) frames * freq / (now - since) + 0.5);
++        since = now;
++        frames = 0;
++
++        SDL_DisplayMode mode;
++        int display = SDL_GetWindowDisplayIndex(wnd);
++        refresh_rate = display >= 0 && SDL_GetCurrentDisplayMode(display, &mode) == 0 ? mode.refresh_rate : 0;
++    }
++}
++
++int gfx_sdl_get_fps(void) {
++    return measured_fps;
++}
++
++int gfx_sdl_get_refresh_rate(void) {
++    return refresh_rate;
+@@ -289,0 +494 @@ static void gfx_sdl_swap_buffers_begin(void) {
++    measure_fps();
+@@ -290,0 +496 @@ static void gfx_sdl_swap_buffers_begin(void) {
++#ifndef ENABLE_METAL
+@@ -291,0 +498 @@ static void gfx_sdl_swap_buffers_begin(void) {
++#endif
+@@ -300,0 +508,10 @@ static double gfx_sdl_get_time(void) {
++#ifdef ENABLE_METAL
++void *gfx_sdl_get_metal_layer(void) {
++    return SDL_Metal_GetLayer(metal_view);
++}
++
++bool gfx_sdl_is_minimized(void) {
++    return (SDL_GetWindowFlags(wnd) & SDL_WINDOW_MINIMIZED) != 0;
++}
++#endif
++
+diff --git a/src/pc/pc_main.c b/src/pc/pc_main.c
+index 89aa1fa..cd28639 100644
+--- a/src/pc/pc_main.c
++++ b/src/pc/pc_main.c
+@@ -14,0 +15 @@
++#include "gfx/gfx_metal.h"
+@@ -31,0 +33,3 @@
++#include "graphics_options.h"
++#include "weather.h"
++#include "hd_models.h"
+@@ -63,0 +68,33 @@ static uint8_t inited = 0;
++
++static bool want_two_frames(void) {
++#ifdef HAVE_GFX_SDL
++    // Rather skip a frame than slow down the game
++    return configFrameRate != 0 && !gfx_sdl_is_late();
++#else
++    return true; // The other window backends always wait for 1/60 of a second
++#endif
++}
++
++void set_window_fullscreen(bool on) {
++    wm_api->set_fullscreen(on);
++}
++
++static void patch_interpolations(void) {
++    extern void mtx_patch_interpolated(void);
++    extern void patch_screen_transition_interpolated(void);
++    extern void patch_title_screen_scales(void);
++    extern void patch_interpolated_dialog(void);
++    extern void patch_interpolated_hud(void);
++    extern void patch_interpolated_paintings(void);
++    extern void patch_interpolated_bubble_particles(void);
++    extern void patch_interpolated_snow_particles(void);
++    mtx_patch_interpolated();
++    patch_screen_transition_interpolated();
++    patch_title_screen_scales();
++    patch_interpolated_dialog();
++    patch_interpolated_hud();
++    patch_interpolated_paintings();
++    patch_interpolated_bubble_particles();
++    patch_interpolated_snow_particles();
++}
++
+@@ -67,0 +105,5 @@ void exec_display_list(struct SPTask *spTask) {
++    // The list has the state halfway since the last update, until patch_interpolations
++    gFramesPerUpdate = want_two_frames() ? 2 : 1;
++    if (gFramesPerUpdate == 1) {
++        patch_interpolations();
++    }
+@@ -80,0 +123 @@ void exec_display_list(struct SPTask *spTask) {
++
+@@ -95,0 +139 @@ void produce_one_frame(void) {
++    weather_mix_audio(audio_buffer, 2 * num_audio_samples);
+@@ -99,0 +144,7 @@ void produce_one_frame(void) {
++
++    if (gFramesPerUpdate == 2) {
++        gfx_start_frame();
++        patch_interpolations();
++        gfx_run((Gfx *) gGfxSPTask->task.t.data_ptr);
++        gfx_end_frame();
++    }
+@@ -143,0 +195,6 @@ void main_func(void) {
++#ifdef HAVE_GFX_SDL
++    gfx_sdl_enter_user_dir();
++#endif
++#ifdef __APPLE__
++    hd_models_init();
++#endif
+@@ -166,0 +224,3 @@ void main_func(void) {
++#elif defined(ENABLE_METAL)
++    rendering_api = &gfx_metal_api;
++    wm_api = &gfx_sdl;
+@@ -179 +239 @@ void main_func(void) {
+-    gfx_init(wm_api, rendering_api, "Super Mario 64 PC-Port", configFullscreen);
++    gfx_init(wm_api, rendering_api, "Eight Reds", configFullscreen);
+@@ -199 +259 @@ void main_func(void) {
+-#ifdef TARGET_WEB
++#if defined(TARGET_WEB) || defined(__APPLE__)
+diff --git a/tools/Makefile b/tools/Makefile
+index 92a3916..ef3d1b2 100644
+--- a/tools/Makefile
++++ b/tools/Makefile
+@@ -4,0 +5,3 @@ HOST_ENV := $(patsubst MINGW%,MinGW,$(HOST_ENV))
++ifeq ($(OS),Windows_NT)
++  HOST_ENV := MinGW
++endif
+@@ -6 +9 @@ HOST_ENV := $(patsubst MINGW%,MinGW,$(HOST_ENV))
+-CC           := gcc
++CC           := gcc -std=gnu11 -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion

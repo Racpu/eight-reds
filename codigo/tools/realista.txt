@@ -1,0 +1,438 @@
+# Realistic pack made with photographs from Poly Haven (CC0), and images that keep the original look. See make_texture_pack.m
+photo aerial_grass_rock natural 900 0.016 .3 .6 .1
+photo aerial_sand natural 900 0.016 .3 .6 .1
+photo brown_planks_03 uv 0 .012 .3 .6 .1
+photo castle_brick_02_red masonry 540 .045 1 -.75 -.35
+photo castle_blocks uv 0 .035 .3 .6 .1 rock_face blocks
+photo parapet_blocks masonry 460 .03 .3 .6 .1 rock_face blocks
+photo box_stone masonry 400 .035 .3 .6 .1 rock_face blocks
+photo castle_wall_slates masonry 850 .045 -.9 -.5 .9
+photo clay_roof_tiles_02 uv 0 .05 .3 .6 .1
+photo cliff_side natural 1100 0.040 .3 .6 .1
+photo coast_sand_01 natural 520 0.016 .3 .6 .1
+photo cobblestone_floor_04 masonry 420 .04 .5 .1 .6
+photo leafy_grass natural 420 0.014 .3 .6 .1
+photo rock_face natural 900 0.040 .3 .6 .1
+photo sandstone_cracks natural 700 0.024 .3 .6 .1
+photo marble uv 0 .004 0 0 0 =marble - 0 .30
+photo fluted_marble uv 0 .034 0 0 0 =fluted - 62 .22
+photo wood uv 0 .004 0 0 0 =wood - 0 .25
+photo door_wood masonry 260 .006 0 0 0 =door - 0 .22
+photo snow_02 natural 600 0.012 .3 .6 .1
+photo snow_field_aerial natural 1400 0.016 .3 .6 .1
+photo bark_brown_02 uv 0 .04 .3 .6 .1
+photo metal natural 260 .012 0 0 0 =metal
+textures/outside/castle_grounds_textures.00000.rgba16 replace cobblestone_floor_04 .95
+textures/outside/castle_grounds_textures.01000.rgba16 replace castle_blocks .9
+textures/outside/castle_grounds_textures.02000.rgba16 detail coast_sand_01 .9
+textures/outside/castle_grounds_textures.03800.rgba16 replace leafy_grass .95
+textures/outside/castle_grounds_textures.04000.rgba16 replace aerial_grass_rock .95
+textures/outside/castle_grounds_textures.06800.rgba16 replace castle_brick_02_red .95
+textures/outside/castle_grounds_textures.07800.rgba16 replace clay_roof_tiles_02 .9
+textures/outside/castle_grounds_textures.08000.rgba16 replace coast_sand_01 .95
+textures/outside/castle_grounds_textures.09000.rgba16 replace rock_face 1
+textures/outside/castle_grounds_textures.09800.rgba16 replace aerial_sand .95
+textures/outside/castle_grounds_textures.0A000.rgba16 replace cobblestone_floor_04 .95
+textures/outside/castle_grounds_textures.0B000.rgba16 replace brown_planks_03 .95
+textures/outside/castle_grounds_textures.0B400.rgba16 replace brown_planks_03 .95
+textures/outside/castle_grounds_textures.04800.rgba16 replace parapet_blocks .9
+textures/outside/castle_grounds_textures.04800.rgba16#relva detail leafy_grass .9
+actors/breakable_box/cork_box_surface.rgba16 replace box_stone .62
+textures/grass/wf_textures.02000.rgba16#relva replace leafy_grass .8
+textures/grass/wf_textures.02800.rgba16#relva replace leafy_grass .8
+levels/bob/2.rgba16#relva replace leafy_grass .8
+levels/bob/3.rgba16#relva replace leafy_grass .8
+levels/castle_grounds/5.ia8 strokes 1.2 3.2,21.2 1.7,17 2.7,13.3 5,10.3 9.8,8.6 13.6,10.2 15.9,13.5 16,16.7 14.8,19.6 12.6,21.8 9.6,23.2 / 5.6,17.2 6.7,19.9 8,22.7 9.7,26 11.2,29 12.6,31.5 / 18.9,21 20.8,20 21.6,17.6 21.1,15.4 20.2,14.8 19.1,16.3 18.4,18.6 18.6,20.9 19.9,22.7 21.6,23.2 23.2,21.8 24.4,19.6 / 28.4,12.8 27,11.6 25.4,13.2 24.5,16 25,18.5 26.5,19.4 28,17.9 28.6,14.8 28.5,12.4 28.5,16 29.2,18.6 30.3,19.3 31.4,17.4 32,16 / 35.4,9.6 34.2,7.8 32.7,8.7 31.6,11.2 31.7,13.7 33,15.7 34.6,16 36.2,14.4 37.4,12 38.3,9.4 / 35.4,.4 36.5,3.2 37.6,6.3 38.8,9.4 39.8,12 40.5,14.7 / 39.5,11 39.2,7.7 39.8,5.5 41.1,4.5 42.3,5.6 42.8,8.2 43.6,10.2 44.9,11.2 46.1,9.8 46.6,6.7 46,3.6 44.8,1.6 43.5,.4
+textures/grass/wf_textures.00800.rgba16 replace castle_brick_02_red .95
+textures/grass/wf_textures.01000.rgba16 replace castle_brick_02_red .95
+textures/grass/wf_textures.01800.rgba16 detail rock_face .9
+textures/grass/wf_textures.03000.rgba16 replace cobblestone_floor_04 1
+textures/grass/wf_textures.03800.rgba16 replace castle_wall_slates .95
+textures/grass/wf_textures.04800.rgba16 replace cliff_side .95
+textures/grass/wf_textures.05000.rgba16 grass leafy_grass .85 cliff_side
+textures/grass/wf_textures.05800.rgba16 replace leafy_grass .95
+textures/grass/wf_textures.06800.rgba16 replace brown_planks_03 .95
+textures/grass/wf_textures.07000.rgba16 replace castle_wall_slates .95
+textures/grass/wf_textures.08000.rgba16 replace cobblestone_floor_04 .95
+textures/grass/wf_textures.08800.rgba16 replace castle_wall_slates .95
+textures/grass/wf_textures.09000.rgba16 replace castle_brick_02_red .95
+textures/grass/wf_textures.09800.rgba16 detail rock_face .9
+textures/generic/bob_textures.00800.rgba16 replace castle_wall_slates .95
+textures/generic/bob_textures.02000.rgba16 replace rock_face 1
+textures/generic/bob_textures.02800.rgba16 replace sandstone_cracks .95
+textures/generic/bob_textures.03000.rgba16 replace cobblestone_floor_04 1
+textures/generic/bob_textures.03800.rgba16 replace cobblestone_floor_04 .95
+textures/generic/bob_textures.04800.rgba16 detail rock_face .9
+textures/generic/bob_textures.05000.rgba16 replace sandstone_cracks .95
+textures/generic/bob_textures.05800.rgba16 replace leafy_grass .95
+textures/generic/bob_textures.06000.rgba16 replace brown_planks_03 .95
+textures/generic/bob_textures.08000.rgba16 replace aerial_sand .95
+textures/generic/bob_textures.09000.rgba16 replace cliff_side .95
+textures/generic/bob_textures.09800.rgba16 grass leafy_grass .85 cliff_side
+textures/generic/bob_textures.0A000.rgba16 replace cliff_side .95
+textures/mountain/ttm_textures.00000.rgba16 replace castle_wall_slates .95
+textures/mountain/ttm_textures.03800.rgba16 replace sandstone_cracks .95
+textures/mountain/ttm_textures.04000.rgba16 replace rock_face 1
+textures/mountain/ttm_textures.05000.rgba16 replace brown_planks_03 .95
+textures/mountain/ttm_textures.06800.rgba16 replace castle_brick_02_red .95
+textures/mountain/ttm_textures.07000.rgba16 replace castle_brick_02_red .95
+textures/mountain/ttm_textures.08800.rgba16 replace castle_brick_02_red .95
+textures/mountain/ttm_textures.0B800.rgba16 replace aerial_sand .95
+textures/mountain/ttm_textures.0C000.rgba16 replace rock_face .9
+textures/snow/ccm_textures.01000.rgba16 detail snow_field_aerial .9
+textures/snow/ccm_textures.02000.rgba16 detail snow_field_aerial .9
+textures/snow/ccm_textures.03000.rgba16 detail snow_field_aerial .9
+textures/snow/ccm_textures.05000.rgba16 replace castle_brick_02_red .95
+textures/snow/ccm_textures.06000.rgba16 replace snow_02 .8
+textures/snow/ccm_textures.08000.rgba16 replace brown_planks_03 .95
+textures/snow/ccm_textures.08800.rgba16 replace snow_02 .8
+textures/cave/hmc_textures.00000.rgba16 detail cliff_side .9
+textures/cave/hmc_textures.01800.rgba16 detail cliff_side .9
+textures/cave/hmc_textures.03800.rgba16 detail rock_face .9
+textures/cave/hmc_textures.04800.rgba16 detail aerial_grass_rock .9
+textures/cave/hmc_textures.05800.rgba16 detail rock_face .9
+textures/cave/hmc_textures.06800.rgba16 detail aerial_grass_rock .9
+textures/cave/hmc_textures.07800.rgba16 replace castle_brick_02_red 1
+textures/cave/hmc_textures.08800.rgba16 detail cliff_side .9
+textures/cave/hmc_textures.09800.rgba16 detail sandstone_cracks .9
+textures/fire/lll_textures.01000.rgba16 detail rock_face .9
+textures/fire/lll_textures.01800.rgba16 replace rock_face 1
+textures/fire/lll_textures.04800.rgba16 replace castle_brick_02_red .95
+textures/fire/lll_textures.05000.rgba16 replace cobblestone_floor_04 .95
+textures/fire/lll_textures.06000.rgba16 replace castle_brick_02_red .9
+textures/fire/lll_textures.08000.rgba16 replace castle_wall_slates 1
+textures/inside/inside_castle_textures.03000.rgba16 replace castle_brick_02_red .95
+textures/inside/inside_castle_textures.03800.rgba16 replace brown_planks_03 .95
+textures/inside/inside_castle_textures.07000.rgba16 replace fluted_marble .75
+textures/inside/inside_castle_textures.08800.rgba16#relva railing wood .8 marble
+textures/inside/inside_castle_textures.09000.rgba16 replace castle_wall_slates 1
+modelos/door_door_polish_rgba32 replace door_wood .9
+modelos/door_door_wood_rgba32 own .012
+modelos/door_door_metal_rgba32 own .010 metal .55 .10
+modelos/door_door_sand_rgba32 own .014
+modelos/door_door_scary_rgba32 own .012
+textures/inside/inside_castle_textures.0B000.rgba16 replace cobblestone_floor_04 .95
+textures/sky/rr_textures.01000.rgba16 replace castle_wall_slates 1
+textures/sky/rr_textures.01800.rgba16 replace cobblestone_floor_04 1
+textures/water/jrb_textures.01800.rgba16 detail rock_face .9
+textures/water/jrb_textures.02800.rgba16 replace coast_sand_01 1
+textures/water/jrb_textures.0A800.rgba16 detail castle_wall_slates .9
+textures/spooky/bbh_textures.05000.rgba16 detail castle_brick_02_red .9
+textures/spooky/bbh_textures.09000.rgba16 detail castle_brick_02_red .9
+levels/ssl/2.rgba16 replace aerial_sand .95
+levels/ssl/7.rgba16 replace sandstone_cracks .95
+levels/ssl/3.rgba16 detail sandstone_cracks .9
+levels/lll/1.rgba16 replace castle_brick_02_red .95
+levels/lll/2.rgba16 replace brown_planks_03 .95
+levels/lll/3.rgba16 detail brown_planks_03 .9
+levels/lll/5.rgba16 replace castle_wall_slates .95
+levels/lll/6.rgba16 replace castle_wall_slates 1
+levels/lll/7.rgba16 replace rock_face 1
+levels/lll/9.rgba16 replace castle_wall_slates 1
+levels/lll/10.rgba16 detail rock_face .9
+levels/lll/4.rgba16 detail rock_face .9
+levels/thi/0.rgba16 replace sandstone_cracks 1
+levels/thi/1.rgba16 detail cliff_side .9
+levels/ttm/3.rgba16 detail brown_planks_03 .9
+levels/ttm/6.rgba16 replace rock_face 1
+levels/ttm/7.rgba16 replace rock_face 1
+levels/sl/4.rgba16 detail snow_field_aerial .9
+levels/ccm/12.rgba16 replace snow_02 .8
+levels/wdw/1.rgba16 replace brown_planks_03 .95
+levels/hmc/6.rgba16 detail cliff_side .9
+levels/bbh/0.rgba16 replace brown_planks_03 1
+levels/bbh/4.rgba16 replace brown_planks_03 1
+# Drawings with a relief of their own
+levels/bbh/2.rgba16 own .04 metal .85 .40
+levels/bbh/5.rgba16 own .02
+levels/bbh/6.rgba16 own .02
+levels/bitdw/1.rgba16 own .02
+levels/bitdw/2.rgba16 own .02
+levels/bitdw/3.rgba16 own .02
+levels/bitfs/0.rgba16 own .04 metal .85 .40
+levels/bitfs/2.rgba16 own .02
+levels/bits/0.rgba16 own .02
+levels/bits/1.rgba16 own .02
+levels/bits/2.rgba16 own .02
+levels/bob/0.rgba16 own .02 metal .80 .35 cool
+levels/bob/1.rgba16 own .02
+levels/bob/2.rgba16 own .02
+levels/bob/3.rgba16 own .02
+levels/bob/4.rgba16 own .02 metal .80 .35 cool
+levels/castle_grounds/0.rgba16 own .02
+levels/castle_grounds/3.rgba16 own .02
+levels/castle_grounds/4.rgba16 own .02
+levels/castle_inside/1.rgba16 own .02
+levels/castle_inside/23_us.rgba16 own .02
+levels/castle_inside/24_us.rgba16 own .02
+levels/castle_inside/27.rgba16 own .02
+levels/castle_inside/28.rgba16 own .03 metal .70 .40
+levels/castle_inside/3.rgba16 own .02
+levels/castle_inside/37.rgba16 own .02
+levels/castle_inside/38.rgba16 own .02
+levels/castle_inside/39.rgba16 own .02
+levels/castle_inside/4.rgba16 own .02
+levels/castle_inside/40.rgba16 own .02
+levels/castle_inside/5.rgba16 own .02
+levels/castle_inside/6.rgba16 own .02
+levels/castle_inside/7.rgba16 replace wood .95
+levels/castle_inside/5.rgba16 grain 1.3
+levels/castle_inside/6.rgba16 grain 1.3
+levels/castle_inside/29.rgba16 smooth 3
+levels/ccm/0.rgba16 own .02
+levels/ccm/1.rgba16 own .02
+levels/ccm/11.rgba16 own .02
+levels/ccm/2.rgba16 own .02
+levels/ccm/3.rgba16 own .02
+levels/ccm/4.rgba16 own .02
+levels/ccm/7.rgba16 own .02
+levels/cotmc/0.rgba16 own .02
+levels/cotmc/3.rgba16 own .02
+levels/cotmc/4.rgba16 own .02
+levels/ddd/0.rgba16 own .02
+levels/ddd/1.rgba16 own .04 metal .60 .40
+levels/ddd/2.rgba16 own .03 metal .75 .25
+levels/ddd/3.rgba16 own .02
+levels/ddd/4.rgba16 own .02
+levels/hmc/0.rgba16 own .02
+levels/hmc/1.rgba16 own .02
+levels/hmc/2.rgba16 own .02
+levels/hmc/3.rgba16 own .03 metal .70 .40
+levels/hmc/4.rgba16 own .02
+levels/hmc/5.rgba16 own .02 metal .45 .25
+levels/jrb/0.rgba16 own .04 metal .60 .40
+levels/jrb/1.rgba16 own .02
+levels/jrb/2.rgba16 own .02
+levels/jrb/3.rgba16 own .02
+levels/lll/0.rgba16 own .02
+levels/lll/11.rgba16 own .02
+levels/lll/28.rgba16 own .03 metal .75 .25
+levels/lll/29.rgba16 own .02
+levels/lll/31.rgba16 own .02
+levels/lll/32.rgba16 own .02
+levels/lll/8.rgba16 own .02
+levels/pss/0.rgba16 own .02
+levels/pss/2.rgba16 own .02
+levels/rr/1.rgba16 own .02
+levels/rr/2.rgba16 own .02
+levels/sl/0.rgba16 own .02
+levels/sl/2.rgba16 own .02
+levels/sl/3.rgba16 own .02
+levels/ssl/0.rgba16 own .02
+levels/ssl/10.rgba16 own .02 metal .45 .25
+levels/ssl/11.rgba16 own .02 metal .45 .25
+levels/ssl/4.rgba16 own .04 metal .90 .25
+levels/ssl/5.rgba16 own .02
+levels/ssl/8.rgba16 own .02 metal .45 .25
+levels/ssl/9.rgba16 own .02 metal .45 .25
+levels/totwc/0.rgba16 own .02
+levels/totwc/1.rgba16 own .02
+levels/totwc/2.rgba16 own .02
+levels/ttc/0.rgba16 own .02 metal .90 .05
+levels/ttc/1.rgba16 own .02
+levels/ttc/2.rgba16 own .02
+levels/ttm/1.rgba16 own .02
+levels/ttm/2.rgba16 own .02
+levels/ttm/4.rgba16 own .02
+levels/ttm/5.rgba16 own .02
+levels/ttm/8.rgba16 own .02
+levels/vcutm/0.rgba16 own .02 metal .90 .05
+levels/vcutm/1.rgba16 own .02
+levels/vcutm/2.rgba16 own .02
+levels/vcutm/3.rgba16 own .02 metal .70 .15 cool
+levels/wdw/0.rgba16 own .02 metal .80 .35 cool
+levels/wdw/2.rgba16 own .03 metal .75 .25
+levels/wdw/3.rgba16 own .03 on rock_face .75
+levels/wdw/4.rgba16 own .02
+levels/wf/0.rgba16 own .02
+levels/wf/1.rgba16 own .02
+levels/wf/2.rgba16 own .02
+levels/wf/3.rgba16 own .02
+levels/wf/4.rgba16 own .02
+levels/wmotr/0.rgba16 own .02
+levels/wmotr/1.rgba16 own .02
+levels/totwc/3.ia16 cloud 9
+levels/wmotr/4.rgba16 own .02
+textures/cave/hmc_textures.01000.rgba16 own .04 metal .60 .40
+textures/cave/hmc_textures.02800.rgba16 own .02
+textures/cave/hmc_textures.03000.rgba16 own .02
+textures/cave/hmc_textures.0A000.rgba16 own .02
+textures/cave/hmc_textures.0A800.rgba16 own .02
+textures/fire/lll_textures.00000.rgba16 own .04 metal .60 .40
+textures/fire/lll_textures.00800.rgba16 own .04 metal .60 .40
+textures/fire/lll_textures.02000.rgba16 own .02
+textures/fire/lll_textures.02800.rgba16 own .02
+textures/fire/lll_textures.03000.rgba16 own .02
+textures/fire/lll_textures.03800.rgba16 own .02
+textures/fire/lll_textures.04000.rgba16 own .02
+textures/fire/lll_textures.05800.rgba16 own .02
+textures/fire/lll_textures.06800.rgba16 own .02
+textures/fire/lll_textures.07000.rgba16 own .02
+textures/fire/lll_textures.07800.rgba16 own .02
+textures/fire/lll_textures.08800.rgba16 own .02
+textures/fire/lll_textures.0A000.rgba16 own .02 metal .70 .15 cool
+textures/fire/lll_textures.0A800.rgba16 own .02
+textures/fire/lll_textures.0B000.rgba16 own .02
+textures/fire/lll_textures.0B800.rgba16 own .02
+textures/generic/bob_textures.00000.rgba16 own .04 metal .85 .20
+textures/generic/bob_textures.01000.rgba16 own .02
+textures/generic/bob_textures.01800.rgba16 own .02
+textures/generic/bob_textures.04000.rgba16 own .02
+textures/generic/bob_textures.07000.rgba16 own .02
+textures/generic/bob_textures.07800.rgba16 own .02
+textures/generic/bob_textures.08800.rgba16 own .04 metal .85 .20
+textures/generic/bob_textures.0A800.rgba16 own .02
+textures/grass/wf_textures.00000.rgba16 own .04 metal .85 .40
+textures/grass/wf_textures.02000.rgba16 own .02
+textures/grass/wf_textures.02800.rgba16 own .02
+textures/grass/wf_textures.04000.rgba16 replace castle_blocks .95
+textures/grass/wf_textures.06000.rgba16 own .02
+textures/grass/wf_textures.07800.rgba16 own .03 on rock_face .7
+textures/grass/wf_textures.0A000.rgba16 own .02
+textures/grass/wf_textures.0A800.rgba16 own .03 on rock_face .7
+textures/inside/inside_castle_textures.00000.rgba16 own .02
+textures/inside/inside_castle_textures.01000.rgba16 own .02
+textures/inside/inside_castle_textures.02000.rgba16 own .02
+textures/inside/inside_castle_textures.04000.rgba16 own .02
+textures/inside/inside_castle_textures.04800.rgba16 own .02
+textures/inside/inside_castle_textures.05000.rgba16 own .008
+textures/inside/inside_castle_textures.05800.rgba16 own .02
+textures/inside/inside_castle_textures.06000.rgba16 own .02
+textures/inside/inside_castle_textures.08800.rgba16 own .02
+textures/inside/inside_castle_textures.0A000.rgba16 own .02
+textures/inside/inside_castle_textures.0B800.rgba16 own .02
+textures/machine/ttc_textures.00000.rgba16 own .02 metal .90 .05
+textures/machine/ttc_textures.00800.rgba16 own .02
+textures/machine/ttc_textures.01000.rgba16 own .02 metal .90 .05
+textures/machine/ttc_textures.02000.rgba16 own .02 metal .90 .05
+textures/machine/ttc_textures.02800.rgba16 own .02
+textures/machine/ttc_textures.03000.rgba16 own .02
+textures/machine/ttc_textures.03800.rgba16 own .02 metal .70 .15 cool
+textures/machine/ttc_textures.04000.rgba16 own .02 metal .90 .05
+textures/machine/ttc_textures.05000.rgba16 own .02 metal .90 .05
+textures/machine/ttc_textures.05800.rgba16 own .02
+textures/machine/ttc_textures.06000.rgba16 own .02 metal .90 .05
+textures/machine/ttc_textures.06800.rgba16 own .02 metal .90 .05
+textures/machine/ttc_textures.07000.rgba16 own .02 metal .90 .05
+textures/machine/ttc_textures.07800.rgba16 own .02 metal .90 .05
+textures/machine/ttc_textures.08000.rgba16 own .02
+textures/machine/ttc_textures.08400.rgba16 own .02
+textures/mountain/ttm_textures.00800.rgba16 own .02
+textures/mountain/ttm_textures.01800.rgba16 own .02
+textures/mountain/ttm_textures.02800.rgba16 own .02
+textures/mountain/ttm_textures.03000.rgba16 own .02
+textures/mountain/ttm_textures.04800.rgba16 own .02
+textures/mountain/ttm_textures.05800.rgba16 own .02
+textures/mountain/ttm_textures.07800.rgba16 own .02 metal .80 .35 cool
+textures/mountain/ttm_textures.08000.rgba16 own .02
+textures/mountain/ttm_textures.09800.rgba16 own .02
+textures/mountain/ttm_textures.0A000.rgba16 own .02
+textures/mountain/ttm_textures.0A800.rgba16 own .02
+textures/mountain/ttm_textures.0B000.rgba16 own .02
+textures/outside/castle_grounds_textures.00800.rgba16 own .02
+textures/outside/castle_grounds_textures.03000.rgba16 own .03 metal .75 .25
+textures/outside/castle_grounds_textures.05800.rgba16 own .04 metal .85 .40
+textures/outside/castle_grounds_textures.06000.rgba16 own .02
+textures/outside/castle_grounds_textures.08800.rgba16 own .03 metal .75 .25
+textures/outside/castle_grounds_textures.0A800.rgba16 own .02
+textures/sky/metal_hole.rgba16 own .03 metal .75 .25
+textures/sky/rr_textures.00000.rgba16 own .02
+textures/sky/rr_textures.00800.rgba16 own .02
+textures/sky/rr_textures.02000.rgba16 own .02
+textures/sky/rr_textures.03000.rgba16 own .02
+textures/sky/rr_textures.03800.rgba16 own .04 metal .85 .20
+textures/sky/rr_textures.04800.rgba16 own .02
+textures/sky/rr_textures.05000.rgba16 own .02
+textures/sky/rr_textures.06000.rgba16 own .02
+textures/sky/rr_textures.07000.rgba16 own .02
+textures/sky/rr_textures.07800.rgba16 own .02
+textures/sky/rr_textures.08000.rgba16 own .02
+textures/snow/ccm_textures.00000.rgba16 own .02
+textures/snow/ccm_textures.00800.rgba16 own .02
+textures/snow/ccm_textures.02800.rgba16 own .02
+textures/snow/ccm_textures.03800.rgba16 own .02
+textures/snow/ccm_textures.04000.rgba16 own .02
+textures/snow/ccm_textures.04800.rgba16 own .02
+textures/snow/ccm_textures.05800.rgba16 own .02
+textures/snow/ccm_textures.06800.rgba16 own .02
+textures/snow/ccm_textures.07000.rgba16 own .02
+textures/spooky/bbh_textures.00000.rgba16 own .04 metal .60 .40
+textures/spooky/bbh_textures.00800.rgba16 own .02
+textures/spooky/bbh_textures.01800.rgba16 own .02
+textures/spooky/bbh_textures.02800.rgba16 own .02
+textures/spooky/bbh_textures.03800.rgba16 own .02
+textures/spooky/bbh_textures.04800.rgba16 own .02
+textures/spooky/bbh_textures.06000.rgba16 own .02
+textures/spooky/bbh_textures.06800.rgba16 own .02
+textures/spooky/bbh_textures.07000.rgba16 own .02
+textures/spooky/bbh_textures.08000.rgba16 own .02 metal .70 .15 cool
+textures/spooky/bbh_textures.08800.rgba16 own .02
+textures/spooky/bbh_textures.0A000.rgba16 own .03 metal .70 .40
+textures/water/jrb_textures.00000.rgba16 own .02
+textures/water/jrb_textures.00800.rgba16 own .02
+textures/water/jrb_textures.03800.rgba16 own .02
+textures/water/jrb_textures.04800.rgba16 own .02
+textures/water/jrb_textures.05800.rgba16 own .02
+textures/water/jrb_textures.06000.rgba16 own .02
+textures/water/jrb_textures.06800.rgba16 own .02
+textures/water/jrb_textures.07800.rgba16 own .03 metal .70 .40
+textures/water/jrb_textures.08800.rgba16 own .02
+textures/water/jrb_textures.09000.rgba16 own .03 metal .70 .40
+textures/water/jrb_textures.0A000.rgba16 own .02
+textures/water/jrb_textures.0B800.rgba16 own .02
+
+# The small letters of the choice of stars and files
+levels/menu/main_menu_seg7_us.0AC40.ia8 glyph line
+levels/menu/main_menu_seg7_us.0AC80.ia8 glyph line
+levels/menu/main_menu_seg7_us.0ACC0.ia8 glyph line
+levels/menu/main_menu_seg7_us.0AD00.ia8 glyph line
+levels/menu/main_menu_seg7_us.0AD40.ia8 glyph line
+levels/menu/main_menu_seg7_us.0AD80.ia8 glyph line
+levels/menu/main_menu_seg7_us.0ADC0.ia8 glyph line
+levels/menu/main_menu_seg7_us.0AE00.ia8 glyph line
+levels/menu/main_menu_seg7_us.0AE40.ia8 glyph line
+levels/menu/main_menu_seg7_us.0AE80.ia8 glyph line
+levels/menu/main_menu_seg7_us.0AEC0.ia8 glyph line
+levels/menu/main_menu_seg7_us.0AF00.ia8 glyph line
+levels/menu/main_menu_seg7_us.0AF40.ia8 glyph line
+levels/menu/main_menu_seg7_us.0AF80.ia8 glyph line
+levels/menu/main_menu_seg7_us.0AFC0.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B000.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B040.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B080.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B0C0.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B100.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B140.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B180.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B1C0.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B200.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B240.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B280.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B2C0.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B300.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B340.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B380.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B3C0.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B400.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B440.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B480.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B4C0.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B500.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B540.ia8 glyph coin
+levels/menu/main_menu_seg7_us.0B580.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B5C0.ia8 glyph star
+levels/menu/main_menu_seg7_us.0B600.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B640.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B680.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B6C0.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B700.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B740.ia8 glyph =
+levels/menu/main_menu_seg7_us.0B780.ia8 glyph =
+levels/menu/main_menu_seg7_us.0B7C0.ia8 glyph line
+levels/menu/main_menu_seg7_us.0B800.ia8 glyph line
+actors/metal_box/metal_box_side.rgba16 own .024 draw box metal .75 .15
+actors/cannon_lid/cannon_lid.rgba16 own .03 metal .45 .25
+actors/haunted_cage/bbh_cage_bars.rgba16 own .04 metal .70 .30
+actors/haunted_cage/bbh_cage_ornament.rgba16 own .03 metal .70 .25
+actors/haunted_cage/bbh_cage_double_ornament.rgba16 own .03 metal .70 .25
+actors/haunted_cage/bbh_cage_floor.rgba16 own .04 metal .70 .35

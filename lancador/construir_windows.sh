@@ -1,0 +1,93 @@
+#!/bin/bash
+# Compila o jogo no Windows, dentro do MSYS2, a partir da ROM de quem o usa. E chamado por compilar_windows.bat:
+#   construir_windows.sh ROM [--guardar]
+#
+#   --guardar  nao apaga o codigo no fim
+#   --pasta P  compila o codigo que esta em P, sem ROM (usado por codigo.sh)
+#
+# Usa OpenGL e SDL, como a versao de Mac sem Metal. O jogo fica na pasta "jogo", ao lado do compilar_windows.bat.
+set -uo pipefail
+
+CODIGO=https://github.com/sm64-port/sm64-port.git
+AQUI=$(cd "$(dirname "$(cygpath -u "$0")")" && pwd)
+NOSSO=$(dirname "$AQUI")
+VERSAO_DO_CODIGO=$(sed -n 's/^VERSAO_DO_CODIGO=//p' "$AQUI/construir.sh" | tr -d '\r')
+JOGO=$NOSSO/jogo
+
+etapa() { echo; echo "== $1"; }
+falha() {
+    echo
+    echo "[ERRO] $1" >&2
+    exit 1
+}
+
+ROM= GUARDAR=0 PASTA=
+while [ $# -gt 0 ]; do
+    a=$1
+    shift
+    case "$a" in
+        --pasta) PASTA=${1:-}; shift; [ -d "$PASTA" ] || falha "Não encontro a pasta: $PASTA" ;;
+        --guardar) GUARDAR=1 ;;
+        -*) falha "Opção desconhecida: $a" ;;
+        *) ROM=$a ;;
+    esac
+done
+if [ -n "$PASTA" ]; then
+    ROM=$PASTA/baserom.us.z64
+fi
+[ -n "$ROM" ] || falha "Falta a ROM. Arrasta-a para cima de compilar_windows.bat."
+case "$ROM" in *\\* | ?:*) ROM=$(cygpath -u "$ROM") ;; esac
+[ -f "$ROM" ] || falha "Não encontro a ROM: $ROM"
+[ -n "$VERSAO_DO_CODIGO" ] || falha "O ficheiro construir.sh não está completo. Descarrega o projeto outra vez."
+
+etapa "1/4 Ferramentas de compilação"
+. "$AQUI/ferramentas_windows.sh"
+
+if [ -n "$PASTA" ]; then
+    TRABALHO=$PASTA GUARDAR=1
+    cd "$PASTA" || exit 1
+else
+# O make nao aceita espacos nos caminhos
+TRABALHO=$HOME/eight-reds-compilar
+case "$TRABALHO" in *[[:space:]]*) TRABALHO=/var/tmp/eight-reds-compilar ;; esac
+FONTE=$TRABALHO/codigo
+mkdir -p "$TRABALHO" || falha "Não foi possível criar $TRABALHO"
+
+etapa "2/4 Código do jogo"
+if [ ! -d "$TRABALHO/codigo.git" ]; then
+    git init -q --bare "$TRABALHO/codigo.git" || falha "Não foi possível preparar o git."
+fi
+if ! git -C "$TRABALHO/codigo.git" cat-file -e "$VERSAO_DO_CODIGO^{tree}" 2>/dev/null; then
+    git -C "$TRABALHO/codigo.git" fetch -q --depth 1 "$CODIGO" "$VERSAO_DO_CODIGO" || falha "Não foi possível descarregar o código de github.com/sm64-port. Verifica a Internet."
+fi
+rm -rf "$FONTE" && mkdir -p "$FONTE" || falha "Não foi possível preparar a pasta do código."
+git -C "$TRABALHO/codigo.git" -c core.autocrlf=false archive "$VERSAO_DO_CODIGO" | tar -x -C "$FONTE" || falha "Não foi possível copiar o código."
+cd "$FONTE" || falha "Falta a pasta do código."
+cp -R "$NOSSO/codigo/." . || falha "Não foi possível copiar o código do Eight Reds."
+GIT_CEILING_DIRECTORIES=$TRABALHO git -c core.autocrlf=false apply --unidiff-zero --whitespace=nowarn "$NOSSO/alteracoes.patch" || falha "Não foi possível aplicar as alterações ao código."
+python3 -I "$AQUI/preparar_rom.py" "$ROM" baserom.us.z64 || falha "Sem a ROM certa não é possível compilar."
+fi
+
+etapa "3/4 Compilar com a tua ROM (demora alguns minutos)"
+registo=$NOSSO/compilar_windows.log
+if ! make -j"$(nproc)" COLOR=0 VERSION=us ENABLE_OPENGL=1 >"$registo" 2>&1; then
+    grep -nE 'error:|\*\*\*|undefined reference|No rule' "$registo" | head -20
+    falha "A compilação falhou. O registo está em compilar_windows.log"
+fi
+exe=build/us_pc/sm64.us
+[ -f "$exe.exe" ] && exe=$exe.exe
+[ -f "$exe" ] || falha "A compilação acabou, mas falta o programa. O registo está em compilar_windows.log"
+
+etapa "4/4 Preparar a pasta do jogo"
+mkdir -p "$JOGO" && cp "$exe" "$JOGO/Eight Reds.exe" || falha "Não foi possível escrever em $JOGO. O jogo está aberto?"
+# As bibliotecas do MSYS2 de que o programa precisa
+ldd "$exe" | awk -v p="$MINGW_PREFIX/" 'index($3, p) == 1 { print $3 }' | sort -u | while read -r dll; do
+    cp "$dll" "$JOGO/" || exit 1
+done || falha "Não foi possível copiar as bibliotecas."
+
+cd "$TRABALHO" || exit 1
+# O codigo tem uma copia da ROM e o que saiu dela, por isso nunca fica guardado sem ser pedido
+[ "$GUARDAR" = 1 ] || rm -rf "$FONTE"
+echo
+echo "Pronto: jogo\\Eight Reds.exe"
+echo "Tem dados da tua ROM: é só para ti, não o partilhes."

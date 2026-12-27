@@ -1,0 +1,27 @@
+EIGHT REDS LAUNCHER
+
+Compila o Eight Reds no teu Mac, a partir da tua própria cópia (ROM).
+
+PRECISAS DE
+- Um Mac com Apple silicon (M1 ou mais recente)
+- A tua ROM, versão US (.z64, .v64 ou .n64), tirada de uma cópia legal do jogo
+- Internet e cerca de 3 GB livres enquanto compila
+
+COMO USAR
+1. Abre "Eight Reds Launcher". Como não vem da App Store, da primeira vez o Mac bloqueia-o:
+   fecha o aviso, abre Definições do Sistema > Privacidade e segurança, desce até ao fim
+   e carrega em "Abrir mesmo assim".
+2. Escolhe a tua ROM. O launcher confirma se é a versão certa.
+3. Escolhe se queres as texturas realistas e as personagens em HD.
+4. Carrega em "Compilar". Se faltarem as ferramentas de programação da Apple, aparece uma
+   janela para as instalar: carrega em "Instalar" e espera. O resto é automático.
+5. No fim, carrega em "Jogar". O jogo fica na pasta Aplicações da tua conta.
+
+SE ALGO FALHAR
+Carrega em "Ver registo". Se foi a Internet, tenta de novo: o que já veio não se perde.
+
+AVISO LEGAL
+Projeto de fãs, gratuito. Não é afiliado, patrocinado nem aprovado pela Nintendo. Requer uma cópia legal
+do jogo original, fornecida por ti. Este pacote não contém a ROM nem nada tirado dela.
+Não partilhes o jogo compilado: tem dados da tua ROM. Partilha só este pacote.
+Créditos em CREDITOS.txt e licença em LICENCA.txt.

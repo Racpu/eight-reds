@@ -1,0 +1,34 @@
+CRÉDITOS E LICENÇAS
+
+AVISO
+O Eight Reds é um projeto de fãs, gratuito e sem fins lucrativos. Não é afiliado, patrocinado nem aprovado pela Nintendo. Super Mario 64 e as suas personagens são marcas e propriedade da Nintendo.
+O launcher não contém a ROM, nem imagens, sons, músicas ou modelos do jogo, nem o jogo compilado. Precisas de uma cópia legal do jogo original, fornecida por ti. Não peças nem partilhes ROMs através deste projeto.
+O jogo que o launcher compila contém dados da tua ROM e é só para ti: não o partilhes, nem a pasta das texturas.
+
+CÓDIGO DO JOGO (descarregado do repositório oficial)
+- Descompilação: n64decomp, https://github.com/n64decomp/sm64
+- Versão para computador: sm64-port, https://github.com/sm64-port/sm64-port
+- Desenho dos gráficos (Fast3D): Emill e MaikelChan
+
+TEXTURAS DO CENÁRIO (descarregadas de https://polyhaven.com, licença CC0)
+- Rob Tuytel: areia, neve, tijolo, tábuas, muralhas, calçada, arenito, relva alta e casca das árvores
+- Charlotte Baglioni: relva
+- Amal Kumar: telhas
+- Greg Zaal e Dario Barresi: rocha
+- James Ray Cock, Dario Barresi e Jenelle van Heerden: falésias
+
+ÍCONES, CÉUS E OUTRAS IMAGENS (descarregados do repositório do autor)
+- SM64 Reloaded, de GhostlyDark, https://github.com/GhostlyDark/SM64-Reloaded-PC
+  Sem licença indicada: só para uso pessoal.
+
+PERSONAGENS E OBJETOS (descarregados do repositório dos autores)
+- Render96 ModelPack 3.2, de DorfDork e equipa Render96, https://github.com/Render96/ModelPack
+  Sem licença indicada: só para uso pessoal.
+
+PROGRAMAS USADOS PARA COMPILAR (descarregados dos sítios oficiais)
+- SDL 2.32.10, licença zlib, https://www.libsdl.org
+- GNU Make 4.4.1, licença GPL 3 ou posterior, https://www.gnu.org/software/make
+- No Windows: MSYS2, GCC e GLEW, https://www.msys2.org
+
+FEITO PARA ESTE PROJETO (licença MIT, ver LICENCA.txt)
+- O launcher, a pasta codigo e as alterações em alteracoes.patch: versão para Mac com Metal, comandos configuráveis, câmara livre, relevo, água, relva, flores, árvores, tempo, dia e noite, sombras, pegadas, poças, menu de opções e a receita das texturas.
