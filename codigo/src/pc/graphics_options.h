@@ -40,6 +40,13 @@ extern bool configNoGameOver;               // Lives never drop below 1
 extern bool configWallSlide;                // Gentle wall-slide for easier wall kicks
 extern bool configSpeedrunTimer;            // Live MM:SS.cc timer on screen
 extern bool configRedCoinsHud;              // Show collected red coins (x/8) on HUD during play
+extern bool configCheatMoonJump;            // Hold Jump in midair to rise smoothly
+extern bool configCheatGodMode;             // Infinite health and underwater air
+extern bool configCheatSuperSpeed;          // Faster running and swimming
+extern bool configCheatSuperJump;           // Higher jump velocity on every leap
+extern unsigned int configCheatCap;         // 0 = Off, 1 = Wing, 2 = Metal, 3 = Vanish
+extern bool configCheatInfiniteCap;         // Active cap timer never expires
+extern bool configCheatAllDoors;            // Open any star door without altering save data
 extern bool configStartMenu;                // Show the settings before the game starts
 extern unsigned int configAntialiasing;     // Samples per pixel: 1, 2 or 4
 extern unsigned int configRenderer;         // enum Renderer in gfx_bgfx.h. Used when the game starts

@@ -1189,7 +1189,7 @@ index 6bf1673..d4f9df6 100644
 +            }
 +#endif
 diff --git a/src/game/interaction.c b/src/game/interaction.c
-index 0d00061..d99e770 100644
+index 0d00061..71f01f9 100644
 --- a/src/game/interaction.c
 +++ b/src/game/interaction.c
 @@ -25,0 +26,4 @@
@@ -1208,6 +1208,69 @@ index 0d00061..d99e770 100644
 +#ifndef TARGET_N64
 +        controls_rumble(0.30f, 0.55f, 180);
 +#endif
+@@ -911,3 +924,11 @@ u32 interact_warp_door(struct MarioState *m, UNUSED u32 interactType, struct Obj
+-                if (!sDisplayingDoorText) {
+-                    set_mario_action(m, ACT_READING_AUTOMATIC_DIALOG,
+-                                     (saveFlags & SAVE_FLAG_HAVE_KEY_1) ? DIALOG_023 : DIALOG_022);
++#ifndef TARGET_N64
++                if (!configCheatAllDoors)
++#endif
++                {
++                    if (!sDisplayingDoorText) {
++                        set_mario_action(m, ACT_READING_AUTOMATIC_DIALOG,
++                                         (saveFlags & SAVE_FLAG_HAVE_KEY_1) ? DIALOG_023 : DIALOG_022);
++                    }
++                    sDisplayingDoorText = TRUE;
++
++                    return FALSE;
+@@ -915,3 +936,2 @@ u32 interact_warp_door(struct MarioState *m, UNUSED u32 interactType, struct Obj
+-                sDisplayingDoorText = TRUE;
+-
+-                return FALSE;
++            } else {
++                doorAction = ACT_UNLOCKING_KEY_DOOR;
+@@ -919,2 +938,0 @@ u32 interact_warp_door(struct MarioState *m, UNUSED u32 interactType, struct Obj
+-
+-            doorAction = ACT_UNLOCKING_KEY_DOOR;
+@@ -925,4 +943,12 @@ u32 interact_warp_door(struct MarioState *m, UNUSED u32 interactType, struct Obj
+-                if (!sDisplayingDoorText) {
+-                    // Moat door skip was intended confirmed
+-                    set_mario_action(m, ACT_READING_AUTOMATIC_DIALOG,
+-                                     (saveFlags & SAVE_FLAG_HAVE_KEY_2) ? DIALOG_023 : DIALOG_022);
++#ifndef TARGET_N64
++                if (!configCheatAllDoors)
++#endif
++                {
++                    if (!sDisplayingDoorText) {
++                        // Moat door skip was intended confirmed
++                        set_mario_action(m, ACT_READING_AUTOMATIC_DIALOG,
++                                         (saveFlags & SAVE_FLAG_HAVE_KEY_2) ? DIALOG_023 : DIALOG_022);
++                    }
++                    sDisplayingDoorText = TRUE;
++
++                    return FALSE;
+@@ -930,3 +956,2 @@ u32 interact_warp_door(struct MarioState *m, UNUSED u32 interactType, struct Obj
+-                sDisplayingDoorText = TRUE;
+-
+-                return FALSE;
++            } else {
++                doorAction = ACT_UNLOCKING_KEY_DOOR;
+@@ -934,2 +958,0 @@ u32 interact_warp_door(struct MarioState *m, UNUSED u32 interactType, struct Obj
+-
+-            doorAction = ACT_UNLOCKING_KEY_DOOR;
+@@ -1002,0 +1026,3 @@ u32 interact_door(struct MarioState *m, UNUSED u32 interactType, struct Object *
++#ifndef TARGET_N64
++        if (numStars >= requiredNumStars || configCheatAllDoors) {
++#else
+@@ -1003,0 +1030 @@ u32 interact_door(struct MarioState *m, UNUSED u32 interactType, struct Object *
++#endif
+@@ -1022 +1049,5 @@ u32 interact_door(struct MarioState *m, UNUSED u32 interactType, struct Object *
+-            if (doorSaveFileFlag != 0 && !(save_file_get_flags() & doorSaveFileFlag)) {
++            if (doorSaveFileFlag != 0 && !(save_file_get_flags() & doorSaveFileFlag)
++#ifndef TARGET_N64
++                && numStars >= requiredNumStars
++#endif
++            ) {
 diff --git a/src/game/level_geo.c b/src/game/level_geo.c
 index 1fc4b88..5cabaf1 100644
 --- a/src/game/level_geo.c
@@ -1234,7 +1297,7 @@ index 1fc4b88..5cabaf1 100644
 -                gSPBranchList(&gfx[1], VIRTUAL_TO_PHYSICAL(particleList));
 +                gfx = particleList; // The matrix of the camera is loaded for each list
 diff --git a/src/game/level_update.c b/src/game/level_update.c
-index 907a012..23fc23c 100644
+index 907a012..17a3b29 100644
 --- a/src/game/level_update.c
 +++ b/src/game/level_update.c
 @@ -3,0 +4,5 @@
@@ -1243,62 +1306,70 @@ index 907a012..23fc23c 100644
 +#include "pc/options_menu.h"
 +#include "pc/photo_mode.h"
 +#endif
-@@ -739 +744,5 @@ s16 level_trigger_warp(struct MarioState *m, s32 warpOp) {
+@@ -542 +547,5 @@ void check_instant_warp(void) {
+-        && save_file_get_total_star_count(gCurrSaveFileNum - 1, COURSE_MIN - 1, COURSE_MAX - 1) >= 70) {
++        && (save_file_get_total_star_count(gCurrSaveFileNum - 1, COURSE_MIN - 1, COURSE_MAX - 1) >= 70
++#ifndef TARGET_N64
++            || configCheatAllDoors
++#endif
++        )) {
+@@ -739 +748,5 @@ s16 level_trigger_warp(struct MarioState *m, s32 warpOp) {
 -                if (m->numLives == 0) {
 +                if (m->numLives == 0
 +#ifndef TARGET_N64
 +                    && !configNoGameOver
 +#endif
 +                ) {
-@@ -751 +760,5 @@ s16 level_trigger_warp(struct MarioState *m, s32 warpOp) {
+@@ -751 +764,5 @@ s16 level_trigger_warp(struct MarioState *m, s32 warpOp) {
 -                    if (m->numLives == 0) {
 +                    if (m->numLives == 0
 +#ifndef TARGET_N64
 +                        && !configNoGameOver
 +#endif
 +                    ) {
-@@ -969,0 +983,6 @@ s32 play_mode_normal(void) {
+@@ -969,0 +987,6 @@ s32 play_mode_normal(void) {
 +#ifndef TARGET_N64
 +    photo_mode_update();
 +    if (photo_mode_active()) {
 +        return 0;
 +    }
 +#endif
-@@ -1024,0 +1044,6 @@ s32 play_mode_paused(void) {
+@@ -1024,0 +1048,6 @@ s32 play_mode_paused(void) {
 +#ifndef TARGET_N64
 +    } else if (gMenuOptSelectIndex == MENU_OPT_TITLE) {
 +        fade_into_special_warp(-2, 0);
 +        gSavedCourseNum = COURSE_NONE;
 +        gCameraMovementFlags &= ~CAM_MOVE_PAUSE_SCREEN;
 +#endif
-@@ -1108,0 +1134,3 @@ s32 play_mode_change_level(void) {
+@@ -1108,0 +1138,3 @@ s32 play_mode_change_level(void) {
 +#ifndef TARGET_N64
 +            start_menu_show_again();
 +#endif
-@@ -1125,0 +1154,3 @@ UNUSED static s32 play_mode_unused(void) {
+@@ -1125,0 +1158,3 @@ UNUSED static s32 play_mode_unused(void) {
 +#ifndef TARGET_N64
 +            start_menu_show_again();
 +#endif
 diff --git a/src/game/mario.c b/src/game/mario.c
-index 634d3ec..fe6c9bc 100644
+index 634d3ec..3e90ddf 100644
 --- a/src/game/mario.c
 +++ b/src/game/mario.c
-@@ -3,0 +4,4 @@
+@@ -3,0 +4,5 @@
 +#ifndef TARGET_N64
 +#include "pc/footprints.h"
++#include "pc/graphics_options.h"
 +#include "pc/player_weather.h"
 +#endif
-@@ -314,0 +319,3 @@ void play_mario_landing_sound(struct MarioState *m, u32 soundBits) {
+@@ -314,0 +320,3 @@ void play_mario_landing_sound(struct MarioState *m, u32 soundBits) {
 +#ifndef TARGET_N64
 +    footprints_land(m);
 +#endif
-@@ -324,0 +332,5 @@ void play_mario_landing_sound_once(struct MarioState *m, u32 soundBits) {
+@@ -324,0 +333,5 @@ void play_mario_landing_sound_once(struct MarioState *m, u32 soundBits) {
 +#ifndef TARGET_N64
 +    if (!(m->flags & MARIO_ACTION_SOUND_PLAYED)) {
 +        footprints_land(m);
 +    }
 +#endif
-@@ -332,0 +345,7 @@ void play_mario_heavy_landing_sound(struct MarioState *m, u32 soundBits) {
+@@ -332,0 +346,7 @@ void play_mario_heavy_landing_sound(struct MarioState *m, u32 soundBits) {
 +#ifndef TARGET_N64
 +    if (m->action == ACT_GROUND_POUND) {
 +        footprints_pound(m);
@@ -1306,7 +1377,84 @@ index 634d3ec..fe6c9bc 100644
 +        footprints_land(m);
 +    }
 +#endif
-@@ -1754,0 +1774,4 @@ s32 execute_mario_action(UNUSED struct Object *o) {
+@@ -770,0 +791,5 @@ static void set_mario_y_vel_based_on_fspeed(struct MarioState *m, f32 initialVel
++#ifndef TARGET_N64
++    if (configCheatSuperJump) {
++        m->vel[1] *= 1.45f;
++    }
++#endif
+@@ -1695,0 +1721,58 @@ void func_sh_8025574C(void) {
++#ifndef TARGET_N64
++static void apply_cheats_pre(struct MarioState *m) {
++    static unsigned int sLastForcedCap = 0;
++
++    if (configCheatCap != sLastForcedCap) {
++        if (sLastForcedCap == 1) {
++            m->flags &= ~MARIO_WING_CAP;
++        } else if (sLastForcedCap == 2) {
++            m->flags &= ~MARIO_METAL_CAP;
++        } else if (sLastForcedCap == 3) {
++            m->flags &= ~MARIO_VANISH_CAP;
++        }
++        if (configCheatCap == 0) {
++            m->capTimer = 0;
++            stop_cap_music();
++        }
++        sLastForcedCap = configCheatCap;
++    }
++
++    if (configCheatCap != 0) {
++        u32 forcedFlag = (configCheatCap == 1) ? MARIO_WING_CAP
++                       : (configCheatCap == 2) ? MARIO_METAL_CAP
++                       : MARIO_VANISH_CAP;
++        m->flags = (m->flags & ~MARIO_SPECIAL_CAPS) | MARIO_NORMAL_CAP | MARIO_CAP_ON_HEAD | forcedFlag;
++        if (m->capTimer < 300) {
++            m->capTimer = 300;
++        }
++    } else if (configCheatInfiniteCap) {
++        if ((m->flags & MARIO_SPECIAL_CAPS) && m->capTimer > 0 && m->capTimer < 300) {
++            m->capTimer = 300;
++        }
++    }
++
++    if (configCheatMoonJump
++        && (m->action & ACT_GROUP_MASK) == ACT_GROUP_AIRBORNE
++        && !(m->action & (ACT_FLAG_INVULNERABLE | ACT_FLAG_INTANGIBLE | ACT_FLAG_SWIMMING))
++        && m->action != ACT_FLYING
++        && m->action != ACT_SHOT_FROM_CANNON
++        && m->action != ACT_GROUND_POUND
++        && m->action != ACT_GROUND_POUND_LAND
++        && (m->controller->buttonDown & A_BUTTON)) {
++        if (m->vel[1] < 30.0f) {
++            m->vel[1] = 30.0f;
++        }
++        m->peakHeight = m->pos[1];
++    }
++
++    if (configCheatSuperSpeed && (m->action & ACT_GROUP_MASK) == ACT_GROUP_SUBMERGED) {
++        if (m->forwardVel > 2.0f && m->forwardVel < 44.0f) {
++            m->forwardVel += 3.0f;
++            if (m->forwardVel > 44.0f) {
++                m->forwardVel = 44.0f;
++            }
++        }
++    }
++}
++#endif
++
+@@ -1713,0 +1797,4 @@ s32 execute_mario_action(UNUSED struct Object *o) {
++#ifndef TARGET_N64
++        apply_cheats_pre(gMarioState);
++#endif
++
+@@ -1752,0 +1840,6 @@ s32 execute_mario_action(UNUSED struct Object *o) {
++#ifndef TARGET_N64
++        if (configCheatGodMode) {
++            gMarioState->health = 0x880;
++            gMarioState->hurtCounter = 0;
++        }
++#endif
+@@ -1754,0 +1848,4 @@ s32 execute_mario_action(UNUSED struct Object *o) {
 +#ifndef TARGET_N64
 +        footprints_update(gMarioState);
 +        player_weather_update(gMarioState);
@@ -1394,17 +1542,62 @@ index ad95b9a..ea4edd8 100644
 +#ifndef TARGET_N64
 +        if (!configNoGameOver || m->numLives > 1)
 diff --git a/src/game/mario_actions_moving.c b/src/game/mario_actions_moving.c
-index be7dd10..afaeaaf 100644
+index be7dd10..3ec6e80 100644
 --- a/src/game/mario_actions_moving.c
 +++ b/src/game/mario_actions_moving.c
-@@ -3,0 +4,3 @@
+@@ -3,0 +4,4 @@
 +#ifndef TARGET_N64
 +#include "pc/footprints.h"
++#include "pc/graphics_options.h"
 +#endif
-@@ -71,0 +75,3 @@ void play_step_sound(struct MarioState *m, s16 frame1, s16 frame2) {
+@@ -71,0 +76,3 @@ void play_step_sound(struct MarioState *m, s16 frame1, s16 frame2) {
 +#ifndef TARGET_N64
 +        footprints_step(m, is_anim_past_frame(m, frame1));
 +#endif
+@@ -443,0 +451,6 @@ void update_walking_speed(struct MarioState *m) {
++#ifndef TARGET_N64
++    if (configCheatSuperSpeed) {
++        maxTargetSpeed *= 2.0f;
++        targetSpeed = (m->intendedMag * 2.0f) < maxTargetSpeed ? (m->intendedMag * 2.0f) : maxTargetSpeed;
++    } else
++#endif
+@@ -450,7 +463,9 @@ void update_walking_speed(struct MarioState *m) {
+-    if (m->forwardVel <= 0.0f) {
+-        m->forwardVel += 1.1f;
+-    } else if (m->forwardVel <= targetSpeed) {
+-        m->forwardVel += 1.1f - m->forwardVel / 43.0f;
+-    } else if (m->floor->normal.y >= 0.95f) {
+-        m->forwardVel -= 1.0f;
+-    }
++#ifndef TARGET_N64
++    if (configCheatSuperSpeed) {
++        if (m->forwardVel <= 0.0f) {
++            m->forwardVel += 2.2f;
++        } else if (m->forwardVel <= targetSpeed) {
++            m->forwardVel += 2.2f - m->forwardVel / 43.0f;
++        } else if (m->floor->normal.y >= 0.95f) {
++            m->forwardVel -= 1.0f;
++        }
+@@ -458,2 +473,17 @@ void update_walking_speed(struct MarioState *m) {
+-    if (m->forwardVel > 48.0f) {
+-        m->forwardVel = 48.0f;
++        if (m->forwardVel > 72.0f) {
++            m->forwardVel = 72.0f;
++        }
++    } else
++#endif
++    {
++        if (m->forwardVel <= 0.0f) {
++            m->forwardVel += 1.1f;
++        } else if (m->forwardVel <= targetSpeed) {
++            m->forwardVel += 1.1f - m->forwardVel / 43.0f;
++        } else if (m->floor->normal.y >= 0.95f) {
++            m->forwardVel -= 1.0f;
++        }
++
++        if (m->forwardVel > 48.0f) {
++            m->forwardVel = 48.0f;
++        }
 diff --git a/src/game/mario_misc.c b/src/game/mario_misc.c
 index 56e1a0a..b60f4d9 100644
 --- a/src/game/mario_misc.c
@@ -2969,7 +3162,7 @@ index 48d53f8..b5b6d8f 100644
 +        guScale(scaleMat, scaleInterpolated[0], scaleInterpolated[1], scaleInterpolated[2]);
 +        sIntroScalePos = dlIter;
 diff --git a/src/pc/configfile.c b/src/pc/configfile.c
-index 10ff1e6..9741719 100644
+index 10ff1e6..bbbde63 100644
 --- a/src/pc/configfile.c
 +++ b/src/pc/configfile.c
 @@ -9,0 +10 @@
@@ -2978,7 +3171,7 @@ index 10ff1e6..9741719 100644
 +    CONFIG_TYPE_STRING, // TEXTURE_PACK_NAME_SIZE characters, without spaces
 @@ -25,0 +28 @@ struct ConfigOption {
 +        char *stringValue;
-@@ -32,15 +35,51 @@ struct ConfigOption {
+@@ -32,15 +35,58 @@ struct ConfigOption {
 -bool configFullscreen            = false;
 -// Keyboard mappings (scancode values)
 -unsigned int configKeyA          = 0x26;
@@ -3037,6 +3230,13 @@ index 10ff1e6..9741719 100644
 +bool configWallSlide             = false;
 +bool configSpeedrunTimer         = false;
 +bool configRedCoinsHud           = true;
++bool configCheatMoonJump         = false;
++bool configCheatGodMode          = false;
++bool configCheatSuperSpeed       = false;
++bool configCheatSuperJump        = false;
++unsigned int configCheatCap      = 0;
++bool configCheatInfiniteCap      = false;
++bool configCheatAllDoors         = false;
 +
 +struct SceneEffects gSceneEffects;
 +bool gCanFadeObjects;
@@ -3045,7 +3245,7 @@ index 10ff1e6..9741719 100644
 +bool gCanDrawPuddles;
 +bool gCanDrawClouds;
 +bool gCanDrawParticles;
-@@ -50,14 +89,87 @@ static const struct ConfigOption options[] = {
+@@ -50,14 +96,94 @@ static const struct ConfigOption options[] = {
 -    {.name = "fullscreen",     .type = CONFIG_TYPE_BOOL, .boolValue = &configFullscreen},
 -    {.name = "key_a",          .type = CONFIG_TYPE_UINT, .uintValue = &configKeyA},
 -    {.name = "key_b",          .type = CONFIG_TYPE_UINT, .uintValue = &configKeyB},
@@ -3140,6 +3340,13 @@ index 10ff1e6..9741719 100644
 +    {.name = "game_wall_slide",   .type = CONFIG_TYPE_BOOL, .boolValue = &configWallSlide},
 +    {.name = "game_speedrun_timer", .type = CONFIG_TYPE_BOOL, .boolValue = &configSpeedrunTimer},
 +    {.name = "gfx_red_coins_hud", .type = CONFIG_TYPE_BOOL, .boolValue = &configRedCoinsHud},
++    {.name = "cheat_moon_jump",   .type = CONFIG_TYPE_BOOL, .boolValue = &configCheatMoonJump},
++    {.name = "cheat_god_mode",    .type = CONFIG_TYPE_BOOL, .boolValue = &configCheatGodMode},
++    {.name = "cheat_super_speed", .type = CONFIG_TYPE_BOOL, .boolValue = &configCheatSuperSpeed},
++    {.name = "cheat_super_jump",  .type = CONFIG_TYPE_BOOL, .boolValue = &configCheatSuperJump},
++    {.name = "cheat_cap",         .type = CONFIG_TYPE_UINT, .uintValue = &configCheatCap},
++    {.name = "cheat_infinite_cap",.type = CONFIG_TYPE_BOOL, .boolValue = &configCheatInfiniteCap},
++    {.name = "cheat_all_doors",   .type = CONFIG_TYPE_BOOL, .boolValue = &configCheatAllDoors},
 +    {.name = "gfx_start_menu",    .type = CONFIG_TYPE_BOOL, .boolValue = &configStartMenu},
 +    {.name = "gfx_antialiasing",  .type = CONFIG_TYPE_UINT, .uintValue = &configAntialiasing},
 +    {.name = "gfx_renderer",      .type = CONFIG_TYPE_UINT, .uintValue = &configRenderer},
@@ -3147,19 +3354,19 @@ index 10ff1e6..9741719 100644
 +    {.name = "gfx_resolution",    .type = CONFIG_TYPE_UINT, .uintValue = &configResolution},
 +    {.name = "gfx_filter",        .type = CONFIG_TYPE_UINT, .uintValue = &configFilter},
 +    {.name = "gfx_show_fps",      .type = CONFIG_TYPE_UINT, .uintValue = &configShowFps},
-@@ -148,0 +261,2 @@ void configfile_load(const char *filename) {
+@@ -148,0 +275,2 @@ void configfile_load(const char *filename) {
 +    // Those who already play keep the keys that they know
 +    controls_set_scheme(file == NULL ? SCHEME_PC : SCHEME_ORIGINAL);
-@@ -168,0 +283,4 @@ void configfile_load(const char *filename) {
+@@ -168,0 +297,4 @@ void configfile_load(const char *filename) {
 +                if (strcmp(tokens[0], "gfx_mario_weather") == 0) {
 +                    tokens[0] = "gfx_player_weather"; // The name it had before
 +                }
 +
-@@ -190,0 +309,3 @@ void configfile_load(const char *filename) {
+@@ -190,0 +323,3 @@ void configfile_load(const char *filename) {
 +                        case CONFIG_TYPE_STRING:
 +                            snprintf(option->stringValue, TEXTURE_PACK_NAME_SIZE, "%s", tokens[1]);
 +                            break;
-@@ -229,0 +351,3 @@ void configfile_save(const char *filename) {
+@@ -229,0 +365,3 @@ void configfile_save(const char *filename) {
 +            case CONFIG_TYPE_STRING:
 +                fprintf(file, "%s %s\n", option->name, option->stringValue);
 +                break;
