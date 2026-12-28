@@ -959,7 +959,7 @@ index 5c3b2ca..c302d1e 100644
 @@ -83,0 +89 @@ void select_gfx_pool(void);
 +Gfx *reserve_display_list(u32 count);
 diff --git a/src/game/hud.c b/src/game/hud.c
-index 8c7de52..05454bb 100644
+index 8c7de52..cb9d731 100644
 --- a/src/game/hud.c
 +++ b/src/game/hud.c
 @@ -15,0 +16,8 @@
@@ -1069,13 +1069,15 @@ index 8c7de52..05454bb 100644
 +        }
 +#endif
 +
-@@ -459,0 +556,8 @@ void render_hud(void) {
+@@ -459,0 +556,10 @@ void render_hud(void) {
 +#ifndef TARGET_N64
 +            if (configRedCoinsHud && gRedCoinsCollected > 0 && gMenuMode == MENU_MODE_NONE) {
-+                s32 rx = GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(22);
-+                print_animated_red_coin(rx + 8, 195);
-+                print_text(rx + 20, 187, "*");
-+                print_text_fmt_int(rx + 34, 187, "%d", gRedCoinsCollected);
++                s32 ry = HUD_TOP_Y - 26;
++                if (!hud_model_red_coin(GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(22), ry, gRedCoinsCollected)) {
++                    print_animated_red_coin(GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(30), ry + 4);
++                }
++                print_text(GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(38), ry, "*");
++                print_text_fmt_int(GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(54), ry, "%d", gRedCoinsCollected);
 +            }
 +#endif
 diff --git a/src/game/ingame_menu.c b/src/game/ingame_menu.c
