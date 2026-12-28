@@ -1,7 +1,7 @@
 // Part of gfx_bgfx.c: the player in the rain, in the snow and after a swim, stars and coins, cannons, and objects that are partly
 // see-through. The same as in gfx_metal.m.
 
-enum ObjectKind { OBJECT_BODY, OBJECT_TREASURE, OBJECT_PAINTED, OBJECT_PLAIN };
+enum ObjectKind { OBJECT_BODY, OBJECT_TREASURE, OBJECT_PAINTED, OBJECT_METAL_CAP, OBJECT_VANISH_CAP, OBJECT_PLAIN };
 
 static struct {
     int part;            // enum BodyPart of what is drawn now
@@ -37,6 +37,12 @@ static enum ObjectKind object_kind(void) {
     }
     if (!sInScene) {
         return OBJECT_PLAIN;
+    }
+    if (part == BODY_PART_METAL_MARIO) {
+        return OBJECT_METAL_CAP;
+    }
+    if (part == BODY_PART_VANISH_MARIO) {
+        return OBJECT_VANISH_CAP;
     }
     if (part == BODY_PART_PAINTED_METAL) {
         struct HdMaterial *metal = hd_textures_photo("metal");
@@ -85,6 +91,19 @@ static void set_object(enum ObjectKind kind) {
             }
             u[3][3] = 0.0f;
         }
+    } else if (kind == OBJECT_METAL_CAP) {
+        for (int i = 0; i < 3; i++) {
+            float sky = scene->day.active ? (0.45f * scene->haze_color[i] + 0.55f * scene->day.top[i]) : scene->haze_color[i];
+            u[2][i] = sky;
+            u[3][i] = scene->day.active ? scene->day.horizon[i] : scene->haze_color[i];
+        }
+        u[2][3] = scene->open_sky ? 1.0f : 0.35f;
+        u[3][3] = scene->day.night;
+    } else if (kind == OBJECT_VANISH_CAP) {
+        u[2][0] = 0.70f;
+        u[2][1] = 0.90f;
+        u[2][2] = 1.00f;
+        u[2][3] = scene->day.night;
     } else {
         bgfx_set_texture(2, sMaterialTextures[0], hd_textures_photo("metal")->colors[0]->handle, SMOOTH_FILTER);
     }

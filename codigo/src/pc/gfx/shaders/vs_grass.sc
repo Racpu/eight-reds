@@ -25,6 +25,16 @@ void main()
 	vec3 up = vec3(t.lean.x, sqrt(max(1.0 - dot(t.lean, t.lean), 0.0)), t.lean.y);
 	vec3 pound = pounded(p);
 	vec2 push = mix(t.push, pound.xy * 0.95, pound.z);
+	// Live radial grass parting around Mario's boots and legs as he runs or lands
+	vec3 mp = p - PLAYER;
+	float mdist = length(mp.xz);
+	float mvert = falls(24.0, 74.0, abs(mp.y - 12.0));
+	float mpush = falls(14.0, 58.0, mdist) * mvert;
+	if (mpush > 0.001)
+	{
+		vec2 mdir = mp.xz / max(mdist, 1.0);
+		push = mix(push, mdir * 0.95, mpush * 0.88);
+	}
 	vec3 place = before_turn(p);
 	grown *= outside_mud(place, up);
 	float patches = noise3(place / 260.0 + vec3_splat(3.0));

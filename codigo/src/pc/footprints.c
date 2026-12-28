@@ -14,12 +14,13 @@
 #include "player_weather.h"
 #include "particles.h"
 #include "puddles.h"
+#include "weather.h"
 
 #define UPDATES_PER_SECOND 30
 
 // How long they last, in seconds
 static const float sLifetimes[] = {
-    [PRINT_SAND] = 40, [PRINT_SNOW] = 45, [PRINT_GRASS] = 18, [PRINT_EARTH] = 25, [PRINT_MUD] = 40,
+    [PRINT_SAND] = 55, [PRINT_SNOW] = 60, [PRINT_GRASS] = 20, [PRINT_EARTH] = 28, [PRINT_MUD] = 45,
 };
 
 #define MAX_SLIDES 256
@@ -153,6 +154,47 @@ static void puff(struct MarioState *m, float strength) {
     }
 }
 
+static s32 footstep_surface_of(struct MarioState *m) {
+    if (m->flags & MARIO_METAL_CAP) {
+        return STEP_SURF_METAL;
+    }
+    if (puddles_water_under(m) > 0.35f) {
+        return STEP_SURF_WATER;
+    }
+    if (m->floor == NULL) {
+        return STEP_SURF_NONE;
+    }
+    enum GroundKind g = ground_at(m->pos[0], m->floorHeight, m->pos[2]);
+    if (g == GROUND_SNOW) {
+        return STEP_SURF_SNOW;
+    }
+    if (g == GROUND_SAND) {
+        return STEP_SURF_SAND;
+    }
+    if (g == GROUND_GRASS) {
+        return STEP_SURF_GRASS;
+    }
+    switch (m->terrainSoundAddend >> 16) {
+        case SOUND_TERRAIN_SNOW:
+            return STEP_SURF_SNOW;
+        case SOUND_TERRAIN_SAND:
+            return STEP_SURF_SAND;
+        case SOUND_TERRAIN_GRASS:
+            return STEP_SURF_GRASS;
+        case SOUND_TERRAIN_SPOOKY:
+            return STEP_SURF_WOOD;
+        default:
+            break;
+    }
+    if (gCurrLevelNum == LEVEL_TTC) {
+        return STEP_SURF_METAL;
+    }
+    if (gCurrLevelNum == LEVEL_BBH) {
+        return STEP_SURF_WOOD;
+    }
+    return STEP_SURF_STONE;
+}
+
 void footprints_step(struct MarioState *m, bool left) {
     float speed = fabsf(m->forwardVel);
     if (puddles_water_under(m) > 0.35f) {
@@ -163,9 +205,10 @@ void footprints_step(struct MarioState *m, bool left) {
         float s = fminf(speed / 32.0f, 1.0f);
         particles_burst(BURST_WATER, px, m->floorHeight, pz, 0.24f + 0.42f * s);
         puddles_add_ripple(px, pz, 0.38f + 0.48f * s);
-    } else if (speed > 12.0f) {
-        puff(m, 0.22f);
+    } else if (speed > 8.0f) {
+        puff(m, 0.18f + 0.14f * fminf((speed - 8.0f) / 24.0f, 1.0f));
     }
+    weather_footstep_sound(footstep_surface_of(m), 0.45f + 0.55f * fminf(speed / 32.0f, 1.0f));
     add_print(m, left, 10.0f, 13.0f, false);
     player_weather_step(m, fminf(speed / 32.0f, 1.0f));
 }
@@ -178,6 +221,7 @@ void footprints_land(struct MarioState *m) {
     } else {
         puff(m, 0.7f);
     }
+    weather_footstep_sound(footstep_surface_of(m), 1.25f);
     leaves_push(m->pos[0], m->floorHeight, m->pos[2], 120.0f, 0.6f);
     player_weather_step(m, 3.0f);
     if ((m->action & ACT_FLAG_DIVING) || m->action == ACT_SLIDE_KICK || m->action == ACT_SLIDE_KICK_SLIDE || m->action == ACT_BUTT_SLIDE_AIR

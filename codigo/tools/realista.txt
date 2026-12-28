@@ -25,12 +25,12 @@ photo bark_brown_02 uv 0 .04 .3 .6 .1
 photo metal natural 260 .012 0 0 0 =metal
 photo ice natural 520 .022 0 0 0 =ice - 16 .52
 photo carpet uv 0 .012 0 0 0 =carpet - 0 .06
-photo tiles uv 0 .018 0 0 0 =tiles - 10 .36
+photo tiles uv 0 .012 0 0 0 =tiles - 14 .24
 photo plaster masonry 480 .010 0 0 0 =plaster - 14 .08
 photo darkwood uv 0 .008 0 0 0 =darkwood - 16 .08
-photo brass uv 0 .014 0 0 0 =brass - 10 .46
-photo basalt natural 640 .038 0 0 0 =basalt - 18 .14
-photo wetstone masonry 480 .032 0 0 0 =wetstone - 16 .32
+photo brass uv 0 .012 0 0 0 =brass - 12 .38
+photo basalt natural 640 .018 0 0 0 =basalt - 18 .12
+photo wetstone masonry 480 .018 0 0 0 =wetstone - 16 .20
 photo canvas uv 0 .008 0 0 0 =canvas - 0 .10
 textures/outside/castle_grounds_textures.00000.rgba16 replace cobblestone_floor_04 .95
 textures/outside/castle_grounds_textures.01000.rgba16 replace castle_blocks .9
@@ -160,23 +160,23 @@ levels/bbh/4.rgba16 replace darkwood .95
 levels/bbh/2.rgba16 own .04 metal .85 .40
 levels/bbh/5.rgba16 own .008
 levels/bbh/6.rgba16 own .008
-levels/bitdw/0.rgba16 own .028 on basalt .55
-levels/bitdw/1.rgba16 own .028 on basalt .55
-levels/bitdw/2.rgba16 own .028 on basalt .55
-levels/bitdw/3.rgba16 own .028 on basalt .55
+levels/bitdw/0.rgba16 own .015 on basalt .35
+levels/bitdw/1.rgba16 own .015 on basalt .35
+levels/bitdw/2.rgba16 own .015 on basalt .35
+levels/bitdw/3.rgba16 own .015 on basalt .35
 levels/bitfs/0.rgba16 own .04 metal .85 .40
-levels/bitfs/1.rgba16 own .028 on basalt .55
-levels/bitfs/2.rgba16 own .028 on basalt .55
-levels/bits/0.rgba16 own .028 on basalt .55
-levels/bits/1.rgba16 own .028 on basalt .55
-levels/bits/2.rgba16 own .028 on basalt .55
-levels/bowser_1/0.rgba16 own .030 on basalt .60
-levels/bowser_1/1.rgba16 own .030 on basalt .60
-levels/bowser_1/2.rgba16 own .030 on basalt .60
-levels/bowser_2/0.rgba16 own .032 on basalt .65
-levels/bowser_3/0.rgba16 own .030 on basalt .60
-levels/bowser_3/1.rgba16 own .030 on basalt .60
-levels/bowser_3/2.rgba16 own .030 on basalt .60
+levels/bitfs/1.rgba16 own .015 on basalt .35
+levels/bitfs/2.rgba16 own .015 on basalt .35
+levels/bits/0.rgba16 own .015 on basalt .35
+levels/bits/1.rgba16 own .015 on basalt .35
+levels/bits/2.rgba16 own .015 on basalt .35
+levels/bowser_1/0.rgba16 own .016 on basalt .35
+levels/bowser_1/1.rgba16 own .016 on basalt .35
+levels/bowser_1/2.rgba16 own .016 on basalt .35
+levels/bowser_2/0.rgba16 own .016 on basalt .40
+levels/bowser_3/0.rgba16 own .016 on basalt .35
+levels/bowser_3/1.rgba16 own .016 on basalt .35
+levels/bowser_3/2.rgba16 own .016 on basalt .35
 levels/bob/0.rgba16 own .02 metal .80 .35 cool
 levels/bob/1.rgba16 own .02
 levels/bob/2.rgba16 own .02
@@ -225,10 +225,10 @@ levels/ccm/7.rgba16 own .02
 levels/cotmc/0.rgba16 own .02
 levels/cotmc/3.rgba16 own .02
 levels/cotmc/4.rgba16 own .02
-levels/ddd/0.rgba16 own .024 on wetstone .50
+levels/ddd/0.rgba16 own .014 on wetstone .35
 levels/ddd/1.rgba16 own .04 metal .60 .40
-levels/ddd/2.rgba16 own .03 metal .75 .25
-levels/ddd/3.rgba16 own .024 on tiles .45
+levels/ddd/2.rgba16 own .024 metal .75 .25
+levels/ddd/3.rgba16 own .014 on tiles .35
 levels/ddd/4.rgba16 own .02
 levels/hmc/0.rgba16 own .02
 levels/hmc/1.rgba16 own .02
@@ -241,7 +241,7 @@ levels/jrb/1.rgba16 own .02
 levels/jrb/2.rgba16 own .02
 levels/jrb/3.rgba16 own .02
 levels/lll/0.rgba16 own .02
-levels/lll/11.rgba16 own .024 on basalt .45
+levels/lll/11.rgba16 own .014 on basalt .30
 levels/lll/12.rgba16 own .020 glow
 levels/lll/13.rgba16 own .020 glow
 levels/lll/14.rgba16 own .020 glow
@@ -259,7 +259,7 @@ levels/lll/25.rgba16 own .020 glow
 levels/lll/26.rgba16 own .020 glow
 levels/lll/28.rgba16 own .03 metal .75 .25
 levels/lll/29.rgba16 own .02
-levels/lll/30.rgba16 own .022 on basalt .45
+levels/lll/30.rgba16 own .014 on basalt .30
 levels/lll/31.rgba16 own .02
 levels/lll/32.rgba16 own .02
 levels/lll/8.rgba16 own .026 glow
@@ -295,8 +295,8 @@ levels/vcutm/2.rgba16 own .02
 levels/vcutm/3.rgba16 own .02 metal .70 .15 cool
 levels/wdw/0.rgba16 own .02 metal .80 .35 cool
 levels/wdw/2.rgba16 own .03 metal .75 .25
-levels/wdw/3.rgba16 own .03 on wetstone .65
-levels/wdw/4.rgba16 own .024 on tiles .50
+levels/wdw/3.rgba16 own .015 on wetstone .40
+levels/wdw/4.rgba16 own .013 on tiles .35
 levels/wf/0.rgba16 own .02
 levels/wf/1.rgba16 own .02
 levels/wf/2.rgba16 own .02
@@ -347,7 +347,7 @@ textures/inside/inside_castle_textures.00000.rgba16 own .016 on plaster .24
 textures/inside/inside_castle_textures.01000.rgba16 own .016 on plaster .24
 textures/inside/inside_castle_textures.02000.rgba16 own .016 on plaster .20
 textures/inside/inside_castle_textures.04000.rgba16 own .014
-textures/inside/inside_castle_textures.04800.rgba16 own .020 on brass .30 metal .65 .10
+textures/inside/inside_castle_textures.04800.rgba16 own .014 metal .68 .10
 textures/inside/inside_castle_textures.05000.rgba16 own .016 on carpet .42
 textures/inside/inside_castle_textures.05800.rgba16 own .020 on wetstone .28
 textures/inside/inside_castle_textures.06000.rgba16 own .022
@@ -493,16 +493,16 @@ actors/warp_pipe/warp_pipe_side.rgba16 own .018 metal .65 .05
 actors/warp_pipe/warp_pipe_top.rgba16 own .018 metal .65 .05
 actors/wooden_signpost/wooden_signpost_front.rgba16 own .024 on wood .55
 actors/wooden_signpost/wooden_signpost_back.rgba16 own .024 on wood .55
-actors/thwomp/thwomp_surface.rgba16 own .030 on basalt .55
-actors/thwomp/thwomp_face.rgba16 own .030 on basalt .50
-actors/whomp/whomp_surface.rgba16 own .028 on rock_face .50
-actors/whomp/whomp_back.rgba16 own .028 on rock_face .50
-actors/whomp/whomp_face.rgba16 own .028 on rock_face .45
-actors/whomp/whomp_hand.rgba16 own .028 on rock_face .50
+actors/thwomp/thwomp_surface.rgba16 own .016 on basalt .35
+actors/thwomp/thwomp_face.rgba16 own .016 on basalt .35
+actors/whomp/whomp_surface.rgba16 own .016 on rock_face .35
+actors/whomp/whomp_back.rgba16 own .016 on rock_face .35
+actors/whomp/whomp_face.rgba16 own .016 on rock_face .35
+actors/whomp/whomp_hand.rgba16 own .016 on rock_face .35
 actors/cannon_barrel/cannon_barrel.rgba16 own .024 metal .75 .20
 actors/cannon_base/cannon_base.rgba16 own .024 metal .75 .20
-actors/checkerboard_platform/checkerboard_platform.rgba16 own .022 on tiles .50
-actors/checkerboard_platform/checkerboard_platform_side.rgba16 own .022 on tiles .50
+actors/checkerboard_platform/checkerboard_platform.rgba16 own .012 on tiles .35
+actors/checkerboard_platform/checkerboard_platform_side.rgba16 own .012 on tiles .35
 actors/exclamation_box/exclamation_box_front.rgba16 own .020 on brass .30 metal .45 .05
 actors/exclamation_box/exclamation_box_side.rgba16 own .020 on brass .30 metal .45 .05
 actors/exclamation_box/metal_cap_box_front.rgba16 own .020 on brass .30 metal .55 .05

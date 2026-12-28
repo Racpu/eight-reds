@@ -19,7 +19,20 @@ struct WeatherHere {
 void weather_at(Vec3f pos, struct WeatherHere *here);
 // Whether it rains here, or soon will, so that they are not around
 s32 weather_keeps_butterflies_away(void);
-// Adds the sound of rain and wind. Interleaved stereo samples.
+enum FootstepSurface {
+    STEP_SURF_NONE = 0,
+    STEP_SURF_GRASS,
+    STEP_SURF_SNOW,
+    STEP_SURF_SAND,
+    STEP_SURF_WATER,
+    STEP_SURF_WOOD,
+    STEP_SURF_METAL,
+    STEP_SURF_STONE,
+};
+
+// Triggers a subtle surface-matched footstep foley layer (only active when ambient audio is enabled)
+void weather_footstep_sound(s32 surface, f32 strength);
+// Adds the sound of rain, wind, indoor reverb and footsteps. Interleaved stereo samples.
 void weather_mix_audio(s16 *samples, s32 numFrames);
 
 #endif

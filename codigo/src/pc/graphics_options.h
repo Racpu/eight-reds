@@ -280,7 +280,7 @@ extern bool gCanDrawTrees;         // The renderer knows the tag for trees
 enum BodyPart { BODY_PART_NONE, BODY_PART_BODY, BODY_PART_HEAD_WITH_CAP, BODY_PART_THIGH, BODY_PART_SHIN, BODY_PART_FOOT,
                  // Not his, but drawn in a similar way. In the order of the kinds of SceneTreasure.
                  BODY_PART_STAR, BODY_PART_YELLOW_COIN, BODY_PART_BLUE_COIN, BODY_PART_RED_COIN,
-                 BODY_PART_PAINTED_METAL }; // Cannons
+                 BODY_PART_PAINTED_METAL, BODY_PART_METAL_MARIO, BODY_PART_VANISH_MARIO }; // Cannons & special caps
 // Draws the tree in the lowest byte
 #define GFX_TAG_TREE 0x54524500
 // Clouds over the background in the lowest byte

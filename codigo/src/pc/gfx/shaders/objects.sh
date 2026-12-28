@@ -137,3 +137,39 @@ vec3 painted(vec3 c, vec3 p, vec3 n, vec3 own, vec3 dx, vec3 dy)
 	float shine = (0.035 + 0.55 * fresnel) * around * even + 0.65 * pow(facing, 130.0) * even + 0.14 * pow(facing, 16.0);
 	return c + vec3(0.93, 0.97, 1.0) * shine * (vec3_splat(1.0) - saturate(c));
 }
+
+// Liquid-chrome environment reflection for Metal Mario
+vec3 chrome_cap(vec3 c, vec3 p, vec3 n, vec3 own)
+{
+	vec3 view = normalize(OBJECT_CAMERA - p);
+	vec3 r = reflect(-view, n);
+	float fresnel = 0.32 + 0.68 * pow(1.0 - saturate(dot(n, view)), 3.2);
+	vec3 sky_top = mix(vec3(0.32, 0.54, 0.88), max(u_object[2].rgb, vec3(0.18, 0.24, 0.36)), 0.65);
+	vec3 horizon = mix(vec3(0.76, 0.84, 0.94), max(u_object[3].rgb, vec3(0.45, 0.50, 0.58)), 0.55);
+	vec3 ground = vec3(0.16, 0.18, 0.22);
+	float band = smoothstep(-0.35, 0.08, r.y);
+	vec3 env = mix(ground, horizon, band);
+	env = mix(env, sky_top, smoothstep(0.06, 0.68, r.y));
+	float glare = exp(-abs(r.y - 0.04) * 14.0) * 0.42;
+	float grain = (body_noise(own * 0.75) - 0.5) * 0.08;
+	vec3 half_v = normalize(OBJECT_SUN + view);
+	float spec = pow(saturate(dot(n, half_v)), 88.0) * 1.15 + pow(saturate(dot(n, half_v)), 16.0) * 0.24;
+	float base_luma = clamp(dot(c, vec3(0.30, 0.59, 0.11)), 0.18, 1.0);
+	vec3 chrome = mix(vec3(0.46, 0.50, 0.56) * base_luma, env + vec3_splat(glare), fresnel) + vec3_splat(grain);
+	chrome += vec3(0.95, 0.98, 1.0) * spec;
+	return saturate(chrome);
+}
+
+// Ethereal translucent frosted-crystal shimmer for Vanish Mario
+vec3 vanish_cap(vec3 c, vec3 p, vec3 n, vec3 own)
+{
+	vec3 view = normalize(OBJECT_CAMERA - p);
+	float edge = pow(1.0 - saturate(dot(n, view)), 2.4);
+	float wave = 0.5 + 0.5 * sin(p.y * 0.085 - OBJECT_TIME * 4.4 + body_noise(own * 0.22) * 4.5);
+	vec3 tint = u_object[2].rgb;
+	vec3 half_v = normalize(OBJECT_SUN + view);
+	float glint = pow(saturate(dot(n, half_v)), 36.0) * 0.65;
+	vec3 out_col = mix(c * 0.78, tint * (0.85 + 0.35 * wave), 0.32 + 0.55 * edge);
+	out_col += mix(tint, vec3_splat(1.0), 0.55) * (edge * 0.55 + glint);
+	return saturate(out_col);
+}

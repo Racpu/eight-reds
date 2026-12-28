@@ -98,7 +98,9 @@ static u32 sTime; // In frames
 static f32 sIntensity;
 static volatile f32 sRainVolume, sWindVolume, sShelterTarget;
 static volatile f32 sBirdsVolume, sCricketsVolume, sEmbersVolume, sUnderwaterTarget;
-static volatile f32 sThunderTrigger;
+static volatile f32 sThunderTrigger, sReverbTarget;
+static volatile s32 sStepSurfTrigger;
+static volatile f32 sStepStrengthTrigger;
 static s32 sLightningCooldown, sFlashTimer, sThunderDelay;
 static f32 sThunderStrength;
 
@@ -689,6 +691,25 @@ Gfx *weather_render(Vec3f camPos, Vec3f camFocus) {
     // Lightning flashes and delayed thunder during heavy rain storms
     bool cameraUnderwater = camPos[1] < find_water_level(camPos[0], camPos[2]);
     sUnderwaterTarget = configAmbientAudio && (cameraUnderwater || gSceneEffects.underwater) ? 1.0f : 0.0f;
+    // Subtle indoor hall & cave reverb target (0 outdoors or underwater)
+    if (configAmbientAudio && !cameraUnderwater && !gSceneEffects.underwater) {
+        f32 rev = 0.0f;
+        if (gCurrLevelNum == LEVEL_CASTLE) {
+            rev = 0.22f;
+        } else if (gCurrLevelNum == LEVEL_HMC || gCurrLevelNum == LEVEL_COTMC || gCurrLevelNum == LEVEL_VCUTM
+                   || gCurrLevelNum == LEVEL_PSS || gCurrLevelNum == LEVEL_SA
+                   || gCurrLevelNum == LEVEL_BOWSER_1 || gCurrLevelNum == LEVEL_BOWSER_2 || gCurrLevelNum == LEVEL_BOWSER_3
+                   || gCurrLevelNum == LEVEL_BITDW || gCurrLevelNum == LEVEL_BITFS) {
+            rev = 0.28f;
+        } else if (gCurrLevelNum == LEVEL_BBH && sOutside < 0.25f) {
+            rev = 0.24f;
+        } else if (gCurrLevelNum == LEVEL_SSL && gCurrAreaIndex == 2) {
+            rev = 0.26f;
+        }
+        sReverbTarget = rev;
+    } else {
+        sReverbTarget = 0.0f;
+    }
     bool heavyStorm = configAmbientAudio && configRain && configWeather != WEATHER_OFF
                       && w != NULL && kind == WEATHER_RAIN && sOutside > 0.25f && sIntensity > 0.62f;
     if (!paused) {
@@ -938,9 +959,17 @@ Gfx *weather_render(Vec3f camPos, Vec3f camFocus) {
 
 /* Sound */
 
+void weather_footstep_sound(s32 surface, f32 strength) {
+    if (!configAmbientAudio || surface <= STEP_SURF_NONE || strength <= 0.05f) {
+        return;
+    }
+    sStepStrengthTrigger = strength > 1.5f ? 1.5f : strength;
+    sStepSurfTrigger = surface;
+}
+
 void weather_mix_audio(s16 *samples, s32 numFrames) {
     static f32 rainVol, windVol, windPhase, shelterAmt;
-    static f32 birdsVol, cricketsVol, embersVol, underwaterAmt;
+    static f32 birdsVol, cricketsVol, embersVol, underwaterAmt, reverbAmt;
     static f32 rainLow[2], rainHigh[2], rainMuffle[2], windLow[2], windLow2[2];
     static f32 thunderLow[2], thunderLow2[2], uwLow[2];
     static f32 thunderEnv, thunderCrack, thunderModPhase;
@@ -948,6 +977,10 @@ void weather_mix_audio(s16 *samples, s32 numFrames) {
     static s32 birdCooldown = 48000, birdSamplesLeft, birdTotalSamples, birdNotesLeft;
     static f32 cricketPhase, cricketLfoPhase, cricketGatePhase;
     static f32 emberRumble[2], emberPop[2];
+    static s32 stepSurf, stepPos, stepLen;
+    static f32 stepGain, stepLp, stepHp, stepPhase1, stepPhase2;
+    static f32 revBuf[4096][2], revDamp[2];
+    static s32 revIdx;
     static u32 seed = 0x9E3779B9;
     // Fade out while paused
     f32 on = gMenuMode != MENU_MODE_NONE ? 0.3f : 1.0f;
@@ -959,6 +992,16 @@ void weather_mix_audio(s16 *samples, s32 numFrames) {
         thunderCrack = MAX(thunderCrack, trig);
         thunderModPhase = 0.0f;
     }
+    s32 st = sStepSurfTrigger;
+    if (st != STEP_SURF_NONE) {
+        sStepSurfTrigger = STEP_SURF_NONE;
+        stepSurf = st;
+        stepGain = sStepStrengthTrigger;
+        stepPos = 0;
+        stepPhase1 = stepPhase2 = 0.0f;
+        stepLen = st == STEP_SURF_WATER ? 2400 : st == STEP_SURF_SNOW ? 2100 : st == STEP_SURF_SAND ? 1850
+                  : st == STEP_SURF_GRASS ? 1700 : st == STEP_SURF_METAL ? 1600 : 1250;
+    }
 
     for (s32 i = 0; i < numFrames; i++) {
         rainVol += (sRainVolume * on - rainVol) * 0.0002f;
@@ -968,11 +1011,53 @@ void weather_mix_audio(s16 *samples, s32 numFrames) {
         cricketsVol += (sCricketsVolume * on - cricketsVol) * 0.00015f;
         embersVol += (sEmbersVolume * on - embersVol) * 0.0002f;
         underwaterAmt += (sUnderwaterTarget - underwaterAmt) * 0.0012f;
+        reverbAmt += (sReverbTarget - reverbAmt) * 0.0006f;
 
         if (rainVol < 0.0005f && windVol < 0.0005f && thunderEnv < 0.0005f
             && birdsVol < 0.0005f && cricketsVol < 0.0005f && embersVol < 0.0005f
-            && underwaterAmt < 0.0005f) {
+            && underwaterAmt < 0.0005f && reverbAmt < 0.0005f && stepPos >= stepLen) {
             continue;
+        }
+
+        // Surface-matched subtle footstep foley burst (snow crunch, puddle splash, grass rustle, wood knock, metal clink)
+        f32 stepSample = 0.0f;
+        if (stepPos < stepLen) {
+            seed = seed * 1664525 + 1013904223;
+            f32 sn = (s32) seed / 2147483648.0f;
+            f32 u = (f32) stepPos / (f32) stepLen;
+            f32 env = (u < 0.12f ? (u / 0.12f) : (1.0f - u) * (1.0f - u)) * stepGain;
+            if (stepSurf == STEP_SURF_SNOW) {
+                // Crisp crunchy snow-pack crackle
+                stepLp += (sn - stepLp) * 0.55f;
+                stepHp += (stepLp - stepHp) * 0.18f;
+                f32 crunch = 0.55f + 0.45f * sinf(u * 42.0f);
+                stepSample = (stepLp - stepHp) * env * crunch * 2200.0f;
+            } else if (stepSurf == STEP_SURF_SAND) {
+                stepLp += (sn - stepLp) * 0.65f;
+                stepHp += (stepLp - stepHp) * 0.25f;
+                stepSample = (stepLp - stepHp) * env * 1850.0f;
+            } else if (stepSurf == STEP_SURF_GRASS) {
+                stepLp += (sn - stepLp) * 0.48f;
+                stepHp += (stepLp - stepHp) * 0.22f;
+                stepSample = (stepLp - stepHp) * env * 1350.0f;
+            } else if (stepSurf == STEP_SURF_WATER) {
+                f32 cutoff = 0.35f - 0.22f * u;
+                stepLp += (sn - stepLp) * cutoff;
+                stepHp += (stepLp - stepHp) * 0.08f;
+                stepSample = (stepLp - stepHp) * env * 2800.0f;
+            } else if (stepSurf == STEP_SURF_WOOD) {
+                stepPhase1 += (220.0f - 55.0f * u) * (6.2831853f / 32000.0f);
+                stepSample = (sinf(stepPhase1) * 0.72f + sn * 0.25f) * env * (1.0f - u) * 1650.0f;
+            } else if (stepSurf == STEP_SURF_METAL) {
+                stepPhase1 += 1160.0f * (6.2831853f / 32000.0f);
+                stepPhase2 += 1930.0f * (6.2831853f / 32000.0f);
+                stepSample = (sinf(stepPhase1) * 0.55f + sinf(stepPhase2) * 0.35f + sn * 0.2f) * env * (1.0f - u) * 1550.0f;
+            } else {
+                stepLp += (sn - stepLp) * 0.42f;
+                stepHp += (stepLp - stepHp) * 0.14f;
+                stepSample = (stepLp - stepHp) * env * (1.0f - u) * 1050.0f;
+            }
+            stepPos++;
         }
 
         windPhase += 0.00003f;
@@ -1074,9 +1159,20 @@ void weather_mix_audio(s16 *samples, s32 numFrames) {
                 emberPop[c] *= 0.94f;
                 add += (emberRumble[c] * 3800.0f + emberPop[c]) * embersVol;
             }
-            add += (c == 0 ? birdSampleL : birdSampleR) + cricketSample * (c == 0 ? 0.75f : 1.0f);
+            add += (c == 0 ? birdSampleL : birdSampleR) + cricketSample * (c == 0 ? 0.75f : 1.0f) + stepSample;
 
             f32 mixed = (f32) samples[2 * i + c] + add;
+            if (reverbAmt > 0.001f) {
+                s32 tap1 = (revIdx - (c == 0 ? 1313 : 1697)) & 4095;
+                s32 tap2 = (revIdx - (c == 0 ? 2347 : 2851)) & 4095;
+                f32 wet = 0.58f * revBuf[tap1][c] + 0.42f * revBuf[tap2][1 - c];
+                revDamp[c] += (wet - revDamp[c]) * 0.28f;
+                revBuf[revIdx][c] = mixed + revDamp[c] * 0.34f;
+                mixed += revDamp[c] * reverbAmt * 0.48f;
+            } else {
+                revBuf[revIdx][c] = 0.0f;
+                revDamp[c] = 0.0f;
+            }
             if (underwaterAmt > 0.0005f) {
                 uwLow[c] += (mixed - uwLow[c]) * 0.11f;
                 mixed = mixed + (uwLow[c] - mixed) * underwaterAmt;
@@ -1086,5 +1182,6 @@ void weather_mix_audio(s16 *samples, s32 numFrames) {
             s32 v = (s32) mixed;
             samples[2 * i + c] = v > 32767 ? 32767 : v < -32768 ? -32768 : v;
         }
+        revIdx = (revIdx + 1) & 4095;
     }
 }

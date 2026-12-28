@@ -22,9 +22,17 @@ void main()
 		{
 			texel.rgb = weathered(texel.rgb, v_surface.xyz, n, own);
 		}
-		else
+		else if (KIND < 2.5)
 		{
 			texel.rgb = painted(saturate(texel.rgb), v_surface.xyz, n, own, dx, dy);
+		}
+		else if (KIND < 3.5)
+		{
+			texel.rgb = chrome_cap(saturate(texel.rgb), v_surface.xyz, n, own);
+		}
+		else
+		{
+			texel.rgb = vanish_cap(saturate(texel.rgb), v_surface.xyz, n, own);
 		}
 	}
 	gl_FragColor = with_fog(texel, v_fog, gl_FragCoord.xy);

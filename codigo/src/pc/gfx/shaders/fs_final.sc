@@ -43,7 +43,8 @@ float shadow_at(vec3 p, bool on_caster)
 				LOOP
 				for (int i = first.x; i <= last.x; i++)
 				{
-					float w = max(0.0, 1.0 - length(vec2(float(i), float(j)) - at) / radius);
+					float raw_w = max(0.0, 1.0 - length(vec2(float(i), float(j)) - at) / radius);
+					float w = raw_w * raw_w * (3.0 - 2.0 * raw_w);
 					weights += w;
 					if (w > 0.0 && i >= 0 && j >= 0 && i < end && j < end)
 					{
@@ -162,7 +163,8 @@ void main()
 			float part = !edge ? amount : j == 0 ? 1.0 - drawn.a : drawn.a;
 			shadow += shadow_at(place, caster) * part * (caster ? 0.85 : 1.0);
 		}
-		c *= mix(vec3_splat(1.0), vec3(0.40, 0.42, 0.49), shadow * SHADE);
+		vec3 shadow_tint = mix(vec3(0.42, 0.45, 0.54), vec3(0.38, 0.40, 0.47), RAIN);
+		c *= mix(vec3_splat(1.0), shadow_tint, shadow * SHADE);
 	}
 	if (depth < 1.0)
 	{
@@ -210,27 +212,30 @@ void main()
 		}
 		float murky = 0.8 * (1.0 - exp(-z / 5200.0));
 		c = mix(c * mix(vec3_splat(1.0), u_under.rgb / max(u_under.g, u_under.b), 0.3), u_under.rgb, murky);
-		// Light that comes down between the waves
+		// Volumetric underwater sun-shafts angled dynamically with the sun
 		vec3 ray = world - CAMERA;
 		float far_away = length(ray);
-		float reach = min(far_away, 2400.0);
+		float reach = min(far_away, 2600.0);
 		float sum = 0.0;
 		ray /= max(far_away, 0.001);
 		float dither = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-		for (int i = 0; i < 6; i++)
+		vec2 sun_slant = clamp(SUN.xz / max(SUN.y, 0.38), vec2_splat(-1.1), vec2_splat(1.1));
+		for (int i = 0; i < 8; i++)
 		{
-			float t = reach * (float(i) + dither) / 6.0;
+			float t = reach * (float(i) + dither) / 8.0;
 			vec3 p = CAMERA + ray * t;
 			float below = u_air.x - p.y;
 			if (below > 0.0)
 			{
-				vec2 top = p.xz + vec2(0.65, 0.63) * below;
-				float a = water_noise(top / 125.0 + TIME_NOW * vec2(0.10, 0.07)).x;
-				float b = water_noise(top / 74.0 - TIME_NOW * vec2(0.08, 0.12) + vec2_splat(5.0)).x;
-				sum += smoothstep(0.05, 0.75, a + 0.6 * b) * exp(-below / 1900.0 - t / 1500.0);
+				vec2 top = p.xz + sun_slant * below;
+				float a = water_noise(top / 130.0 + TIME_NOW * vec2(0.11, 0.07)).x;
+				float b = water_noise(top / 72.0 - TIME_NOW * vec2(0.08, 0.13) + vec2_splat(5.0)).x;
+				sum += smoothstep(0.02, 0.72, a + 0.62 * b) * exp(-below / 2100.0 - t / 1650.0);
 			}
 		}
-		c += (u_under.rgb * 0.7 + vec3(0.10, 0.13, 0.13)) * sum / 6.0 * (u_air.y > 0.0 ? 2.0 : 1.5);
+		float up_glow = pow(saturate(ray.y * 0.5 + 0.5), 2.5) * exp(-max(u_air.x - CAMERA.y, 0.0) / 2400.0) * (u_air.y > 0.0 ? 0.20 : 0.08);
+		vec3 shaft_tint = mix(u_under.rgb * 0.72 + vec3(0.12, 0.18, 0.18), vec3(0.62, 0.94, 0.98), 0.35);
+		c += shaft_tint * (sum / 8.0 * (u_air.y > 0.0 ? 2.35 : 1.65) + up_glow);
 	}
 	else if (u_effects[1].w > 0.0 && depth < 1.0)
 	{

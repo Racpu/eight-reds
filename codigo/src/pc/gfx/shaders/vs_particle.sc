@@ -560,12 +560,14 @@ bool other_at(inout Particle o, uint n, vec4 r, vec4 q)
 	}
 	else if (layer == LAYER_SPECKS)
 	{
+		// Sunlit drifting underwater plankton & marine-snow motes
 		int slow = int(n % 6u);
 		o.p = in_box(r.xyz, TRAVEL(slow));
-		o.p += vec3(sin(NOW * 0.24 + r.w * 6.28), sin(NOW * 0.19 + q.x * 6.28), cos(NOW * 0.21 + q.y * 6.28)) * 26.0;
-		o.width = 1.0 + 2.4 * q.z * q.z * q.z;
-		o.color = mix(TINT, vec3(0.86, 0.96, 1.0), 0.62);
-		o.alpha = 0.80 * (0.5 + 0.5 * q.w);
+		o.p += vec3(sin(NOW * 0.26 + r.w * 6.28), sin(NOW * 0.21 + q.x * 6.28), cos(NOW * 0.23 + q.y * 6.28)) * 30.0;
+		float shimmer = 0.62 + 0.38 * sin(NOW * (1.1 + q.w * 1.4) + r.w * 18.0);
+		o.width = (1.1 + 2.5 * q.z * q.z * q.z) * (0.85 + 0.25 * shimmer);
+		o.color = mix(TINT, vec3(0.84, 0.98, 1.0), 0.68) * (0.85 + 0.30 * shimmer);
+		o.alpha = 0.84 * (0.48 + 0.52 * q.w) * shimmer;
 		seen_there = o.p.y <= WATER_LEVEL - 4.0;
 	}
 	else

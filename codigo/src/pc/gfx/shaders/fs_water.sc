@@ -27,8 +27,9 @@ float coarse_z(vec2 uv)
 }
 
 // How the height of the water changes along x and z
-vec2 wave_slope(vec2 p, float footprint)
+vec2 wave_slope(vec3 wp, float footprint)
 {
+	vec2 p = wp.xz;
 	vec2 slope = vec2_splat(0.0);
 	float storm = 1.0 + 0.8 * RAIN + 0.9 * smoothstep(0.2, 0.8, WIND * OPEN_SKY);
 	LOOP
@@ -73,6 +74,21 @@ vec2 wave_slope(vec2 p, float footprint)
 			float front = r - age * 19.0;
 			float falls_here = water_hash(cell + vec2_splat(turn * 3.0 + 11.0)) < 0.45 ? 0.17 : 0.0;
 			slope += away / max(r, 0.5) * sin(front * 1.1) * exp(-front * front * 0.06) * (1.0 - age) * falls_here * rings;
+		}
+	}
+	// Interactive expanding concentric ripples & swimming wake around Mario when wading or swimming
+	float near_surf = falls(48.0, 125.0, abs(PLAYER.y + 42.0 - wp.y));
+	if (near_surf > 0.005)
+	{
+		vec2 d_pl = p - PLAYER.xz;
+		float r_pl = length(d_pl);
+		if (r_pl < 280.0 && r_pl > 1.0)
+		{
+			vec2 dir_pl = d_pl / r_pl;
+			float env = near_surf * falls(200.0, 280.0, r_pl) * saturate(r_pl / 14.0);
+			float w1 = sin(r_pl * 0.22 - TIME_NOW * 6.4) * exp(-r_pl * 0.010);
+			float w2 = sin(r_pl * 0.44 - TIME_NOW * 9.8) * exp(-r_pl * 0.017) * 0.52;
+			slope += dir_pl * (w1 + w2) * 0.24 * env;
 		}
 	}
 	return slope;
@@ -180,7 +196,7 @@ vec4 water_color(vec3 shade, vec2 tex, vec3 p, vec3 side, vec3 camera, vec2 pixe
 	// The effects give the scene the light of the time of day, except where they find the sky
 	bool in_sky = ground_z > FAR_Z;
 	float steep = falls(0.45, 0.8, abs(n.y));
-	vec2 slope = wave_slope(p.xz, footprint);
+	vec2 slope = wave_slope(p, footprint);
 
 	// The ground is seen a little out of place
 	float room = min((ground_z / surface_z - 1.0) * away, 100.0);
@@ -276,6 +292,15 @@ vec4 water_color(vec3 shade, vec2 tex, vec3 p, vec3 side, vec3 camera, vec2 pixe
 			float swell = 0.5 + 0.5 * sin(TIME_NOW * 1.1 + 3.0 * water_noise(p.xz / 420.0).x);
 			float reach = 9.0 + 16.0 * swell;
 			float foam = falls(0.25, 1.0, min(deep, thickness * 0.6) / reach + 0.75 * bubbles) * (0.55 + 0.45 * fine);
+			// Frothy wading/swimming foam collar around Mario where he breaks the water surface
+			float pl_surf = falls(42.0, 108.0, abs(PLAYER.y + 42.0 - p.y));
+			if (pl_surf > 0.01)
+			{
+				float pl_r = length(p.xz - PLAYER.xz);
+				float pl_ring = falls(18.0, 56.0, pl_r) * smoothstep(6.0, 22.0, pl_r);
+				float pl_wave = 0.55 + 0.45 * sin(pl_r * 0.34 - TIME_NOW * 7.2);
+				foam = max(foam, pl_ring * pl_surf * (0.45 + 0.55 * fine) * pl_wave * 0.85);
+			}
 			result = mix(result, vec3(0.93, 0.97, 1.0) * (0.55 + 0.4 * max(OPEN_SKY, shade.g * 0.5)), foam * 0.5 * saturate(1.5 - footprint / 30.0));
 			float far_foam = saturate(1.6 - footprint / 34.0);
 			if (wind > 0.22 && far_foam > 0.0)
