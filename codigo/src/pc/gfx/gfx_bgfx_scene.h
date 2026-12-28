@@ -27,7 +27,7 @@ struct CasterDraw {
 static struct {
     uint32_t width, height;
     int samples;           // For each pixel: 1, 2 or 4
-    struct Target scene, copy;
+    struct Target scene, copy, composed;
     struct Target coarse, shadow;
     struct Target marks;   // How footprints change the ground
     struct Target distances, rough_occlusion, occlusion, bloom[2]; // Smaller
@@ -112,21 +112,26 @@ static struct Target new_screen_target(int width, int height, bgfx_texture_forma
 // For copies of the scene: the depth is a color, and there is one sample
 static struct Target new_copy_target(void) {
     struct Target target;
-    target.color = new_target(sWidth, sHeight, false, BGFX_TEXTURE_FORMAT_RGBA8, BGFX_TEXTURE_RT | SCREEN_FLAGS);
-    target.depth = new_target(sWidth, sHeight, false, BGFX_TEXTURE_FORMAT_R32F, BGFX_TEXTURE_RT | POINT_FLAGS);
+    target.color = new_target(sSceneWidth, sSceneHeight, false, BGFX_TEXTURE_FORMAT_RGBA8, BGFX_TEXTURE_RT | SCREEN_FLAGS);
+    target.depth = new_target(sSceneWidth, sSceneHeight, false, BGFX_TEXTURE_FORMAT_R32F, BGFX_TEXTURE_RT | POINT_FLAGS);
     target.buffer = new_buffer(&target, false);
     return target;
 }
 
-// Those that have the size of the window
+// Those that have the size of the 3D scene
 static void update_targets(void) {
     const int samples = configAntialiasing >= 4 ? 4 : configAntialiasing >= 2 ? 2 : 1;
-    if (sScene.started && sScene.width == sWidth && sScene.height == sHeight && sScene.samples == samples) {
+    const bool scaled = sSceneWidth != sWidth || sSceneHeight != sHeight;
+    if (sScene.started && sScene.width == sSceneWidth && sScene.height == sSceneHeight && sScene.samples == samples
+        && BGFX_HANDLE_IS_VALID(sScene.composed.buffer) == scaled) {
         return;
     }
     if (sScene.started) {
         bgfx_destroy_frame_buffer(sScene.scene.buffer);
         bgfx_destroy_frame_buffer(sScene.copy.buffer);
+        if (BGFX_HANDLE_IS_VALID(sScene.composed.buffer)) {
+            bgfx_destroy_frame_buffer(sScene.composed.buffer);
+        }
         bgfx_destroy_frame_buffer(sScene.coarse.buffer);
         bgfx_destroy_frame_buffer(sScene.marks.buffer);
         bgfx_destroy_frame_buffer(sScene.distances.buffer);
@@ -136,24 +141,30 @@ static void update_targets(void) {
         bgfx_destroy_frame_buffer(sScene.bloom[1].buffer);
     }
     sScene.started = true;
-    sScene.width = sWidth;
-    sScene.height = sHeight;
+    sScene.width = sSceneWidth;
+    sScene.height = sSceneHeight;
     sScene.samples = samples;
     const uint64_t flags = POINT_FLAGS | (samples == 4 ? BGFX_TEXTURE_RT_MSAA_X4 | BGFX_TEXTURE_MSAA_SAMPLE
                                           : samples == 2 ? BGFX_TEXTURE_RT_MSAA_X2 | BGFX_TEXTURE_MSAA_SAMPLE : BGFX_TEXTURE_RT);
-    sScene.scene.color = new_target(sWidth, sHeight, false, BGFX_TEXTURE_FORMAT_RGBA8, flags);
-    sScene.scene.depth = new_target(sWidth, sHeight, false, DEPTH_FORMAT, flags);
+    sScene.scene.color = new_target(sSceneWidth, sSceneHeight, false, BGFX_TEXTURE_FORMAT_RGBA8, flags);
+    sScene.scene.depth = new_target(sSceneWidth, sSceneHeight, false, DEPTH_FORMAT, flags);
     sScene.scene.buffer = new_buffer(&sScene.scene, false);
     sScene.copy = new_copy_target();
-    sScene.coarse.color = new_target(sWidth / 4, sHeight / 4, false, BGFX_TEXTURE_FORMAT_R32F, BGFX_TEXTURE_RT | POINT_FLAGS);
+    if (scaled) {
+        sScene.composed = new_screen_target(sSceneWidth, sSceneHeight, BGFX_TEXTURE_FORMAT_RGBA8, SCREEN_FLAGS);
+    } else {
+        sScene.composed.buffer = (bgfx_frame_buffer_handle_t) BGFX_INVALID_HANDLE;
+        sScene.composed.color = sScene.composed.depth = (bgfx_texture_handle_t) BGFX_INVALID_HANDLE;
+    }
+    sScene.coarse.color = new_target(sSceneWidth / 4, sSceneHeight / 4, false, BGFX_TEXTURE_FORMAT_R32F, BGFX_TEXTURE_RT | POINT_FLAGS);
     sScene.coarse.depth = (bgfx_texture_handle_t) BGFX_INVALID_HANDLE;
     sScene.coarse.buffer = new_buffer(&sScene.coarse, false);
-    sScene.marks = new_screen_target(sWidth, sHeight, BGFX_TEXTURE_FORMAT_RGBA16F, POINT_FLAGS);
-    sScene.distances = new_screen_target(sWidth / 2, sHeight / 2, BGFX_TEXTURE_FORMAT_R32F, POINT_FLAGS);
-    sScene.rough_occlusion = new_screen_target(sWidth / 2, sHeight / 2, BGFX_TEXTURE_FORMAT_RG16F, POINT_FLAGS);
-    sScene.occlusion = new_screen_target(sWidth / 2, sHeight / 2, BGFX_TEXTURE_FORMAT_RG16F, POINT_FLAGS);
+    sScene.marks = new_screen_target(sSceneWidth, sSceneHeight, BGFX_TEXTURE_FORMAT_RGBA16F, POINT_FLAGS);
+    sScene.distances = new_screen_target(sSceneWidth / 2, sSceneHeight / 2, BGFX_TEXTURE_FORMAT_R32F, POINT_FLAGS);
+    sScene.rough_occlusion = new_screen_target(sSceneWidth / 2, sSceneHeight / 2, BGFX_TEXTURE_FORMAT_RG16F, POINT_FLAGS);
+    sScene.occlusion = new_screen_target(sSceneWidth / 2, sSceneHeight / 2, BGFX_TEXTURE_FORMAT_RG16F, POINT_FLAGS);
     for (int i = 0; i < 2; i++) {
-        sScene.bloom[i] = new_screen_target(sWidth / 4, sHeight / 4, BGFX_TEXTURE_FORMAT_RGBA8, SCREEN_FLAGS);
+        sScene.bloom[i] = new_screen_target(sSceneWidth / 4, sSceneHeight / 4, BGFX_TEXTURE_FORMAT_RGBA8, SCREEN_FLAGS);
     }
 }
 
@@ -177,13 +188,13 @@ static bgfx_frame_buffer_handle_t current_buffer(void) {
 // What the shaders in scene.sh want to know. For the next thing that is drawn.
 static void set_scene_uniforms(void) {
     const struct SceneEffects *scene = &gSceneEffects;
-    float u[SCENE_VECTORS][4] = { { 1.0f, 2.0f, 1.0f, (float) sWidth / sHeight } };
+    float u[SCENE_VECTORS][4] = { { 1.0f, 2.0f, 1.0f, (float) sSceneWidth / sSceneHeight } };
 
     u[1][3] = sHomogeneousDepth;
     u[2][3] = bgfx_get_caps()->originBottomLeft ? 1.0f : -1.0f;
     u[4][3] = sTime;
-    u[8][0] = sWidth;
-    u[8][1] = sHeight;
+    u[8][0] = sSceneWidth;
+    u[8][1] = sSceneHeight;
     u[8][2] = sScene.samples;
     u[9][0] = u[9][1] = u[9][2] = 1.0f;
     if (scene->valid) {
@@ -200,7 +211,7 @@ static void set_scene_uniforms(void) {
             u[9][i] = scene->day.light[i];
             u[10][i] = scene->player[i];
         }
-        u[3][3] = 2.0f * scene->tan_half_fov / sHeight;
+        u[3][3] = 2.0f * scene->tan_half_fov / sSceneHeight;
         u[5][3] = scene->open_sky ? scene->wetness : 0.0f;
         u[6][0] = scene->day.lean[0];
         u[6][1] = scene->day.lean[1];
@@ -220,7 +231,7 @@ static void draw_screen(bgfx_program_handle_t program, uint64_t state) {
 }
 
 static void copy_scene_to(const struct Target *target) {
-    next_view(target->buffer, 0, 0, sWidth, sHeight, BGFX_CLEAR_NONE, 0);
+    next_view(target->buffer, 0, 0, sSceneWidth, sSceneHeight, BGFX_CLEAR_NONE, 0);
     set_scene_uniforms();
     bgfx_set_texture(0, sTexUniforms[0], sScene.scene.color, POINT_FLAGS);
     bgfx_set_texture(1, sTexUniforms[1], sScene.scene.depth, POINT_FLAGS);
@@ -277,7 +288,7 @@ static void copy_behind_water(void) {
         return;
     }
     copy_scene();
-    next_view(sScene.coarse.buffer, 0, 0, sWidth / 4, sHeight / 4, BGFX_CLEAR_NONE, 0);
+    next_view(sScene.coarse.buffer, 0, 0, sSceneWidth / 4, sSceneHeight / 4, BGFX_CLEAR_NONE, 0);
     bgfx_set_texture(0, sTexUniforms[0], sScene.copy.depth, POINT_FLAGS);
     draw_screen(sScene.coarse_program, WRITE_COLOR);
     sScene.behind_copied = true;
@@ -385,7 +396,12 @@ static void gfx_bgfx_scene_end(void) {
         effects[0][3] = configRealisticColor;
     }
 
-    next_view(sWindow, 0, 0, sWidth, sHeight, BGFX_CLEAR_DEPTH, 0);
+    const bool scaled = BGFX_HANDLE_IS_VALID(sScene.composed.buffer);
+    if (scaled) {
+        next_view(sScene.composed.buffer, 0, 0, sSceneWidth, sSceneHeight, BGFX_CLEAR_NONE, 0);
+    } else {
+        next_view(sWindow, 0, 0, sWidth, sHeight, BGFX_CLEAR_DEPTH, 0);
+    }
     set_scene_uniforms();
     bgfx_set_uniform(sScene.under, under, 1);
     bgfx_set_uniform(sScene.air, air, 1);
@@ -399,6 +415,34 @@ static void gfx_bgfx_scene_end(void) {
     draw_screen(sScene.final, WRITE_COLOR);
     draw_lamps(from);
 
+    if (scaled) {
+        // Enlarge the finished 3D scene onto the window with bilinear filtering, before the HUD
+        static const float color_copy[4] = { 0, 0, 0, 5 }, zero[4] = { 0 };
+        const float corners[3][2] = { { -1.0f, -1.0f }, { 3.0f, -1.0f }, { -1.0f, 3.0f } };
+        const bool bottom_left = bgfx_get_caps()->originBottomLeft;
+        bgfx_transient_vertex_buffer_t quad;
+        next_view(sWindow, 0, 0, sWidth, sHeight, BGFX_CLEAR_DEPTH, 0);
+        bgfx_alloc_transient_vertex_buffer(&quad, 3, &sLayout);
+        for (int i = 0; i < 3; i++) {
+            struct Vertex *v = (struct Vertex *) (quad.data + i * sizeof(struct Vertex));
+            memset(v, 0, sizeof(*v));
+            v->position[0] = corners[i][0];
+            v->position[1] = corners[i][1];
+            v->position[3] = 1.0f;
+            v->tex[0] = corners[i][0] * 0.5f + 0.5f;
+            v->tex[1] = bottom_left ? (corners[i][1] * 0.5f + 0.5f) : (0.5f - corners[i][1] * 0.5f);
+        }
+        bgfx_set_texture(0, sTexUniforms[0], sScene.composed.color, SCREEN_FLAGS);
+        bgfx_set_texture(1, sTexUniforms[1], sTextures[0].handle, 0);
+        bgfx_set_uniform(sColorUniform, color_copy, 1);
+        bgfx_set_uniform(sAlphaUniform, zero, 1);
+        bgfx_set_uniform(sOptionsUniform, zero, 1);
+        bgfx_set_uniform(sFrameUniform, zero, 1);
+        bgfx_set_state(WRITE_COLOR, 0);
+        bgfx_set_transient_vertex_buffer(0, &quad, 0, 3);
+        bgfx_submit(sView, sGameProgram, 0, BGFX_DISCARD_ALL);
+    }
+
     sInScene = false;
     sViewportChanged = true;
     sScene.caster = 0;
@@ -411,8 +455,13 @@ static void begin_scene(void) {
     sScene.caster = 0;
     sScene.num_draws = 0;
     sInScene = true;
+    sSceneWidth = sWidth;
+    sSceneHeight = sHeight;
+    if (gSceneEffects.valid) {
+        scale_scene_size(&sSceneWidth, &sSceneHeight);
+    }
     update_targets();
-    next_view(sScene.scene.buffer, 0, 0, sWidth, sHeight, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH, 0x000000FF);
+    next_view(sScene.scene.buffer, 0, 0, sSceneWidth, sSceneHeight, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH, 0x000000FF);
     bgfx_touch(sView);
     sViewportChanged = true;
 }

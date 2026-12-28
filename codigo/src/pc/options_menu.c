@@ -19,9 +19,6 @@
 #include "options_menu.h"
 #include "gfx/gfx_sdl.h"
 #include "gfx/gfx_bgfx.h"
-#ifdef ENABLE_METAL
-#include "gfx/gfx_metal.h"
-#endif
 
 static s32 sOpen;
 static s8 sSelected;
@@ -33,24 +30,30 @@ static s8 sSlot;       // Which of the two keys of an action
 static s8 sListening;  // Waiting for the new key
 
 static const char *const sSchemes[] = { "PC game", "Original", "Custom" };
-#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
+#ifdef ENABLE_BGFX
 static const char *const sQuality[] = { "Low", "Medium", "High", "Maximum", "Custom" };
 #endif
 static const char *const sOffOn[] = { "Off", "On" };
 static const char *const sWeather[] = { "Automatic", "Off", "Light", "Normal", "Heavy" };
-#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
+#ifdef ENABLE_BGFX
 static const char *const sDaytime[] = { "Always day", "Automatic", "Sunset", "Night" };
 #endif
 static const char *const sGrass[] = { "Off", "Normal", "Dense" };
 static const char *const sParticles[] = { "Few", "Normal", "Many" };
 #ifdef ENABLE_BGFX
+#if defined(__APPLE__)
+static const char *const sRenderers[NUM_RENDERERS] = { "Metal", "Old OpenGL" };
+#elif defined(__linux__)
+static const char *const sRenderers[NUM_RENDERERS] = { "Vulkan", "OpenGL", "Old OpenGL" };
+#else
 static const char *const sRenderers[NUM_RENDERERS] = { "DirectX 11", "DirectX 12", "OpenGL", "Vulkan", "Old OpenGL" };
+#endif
 #endif
 static const char *const sFrameRate[] = { "30", "60" };
 #ifdef HAVE_GFX_SDL
 static const char *const sShowFps[] = { "Off", "FPS only", "All" };
 #endif
-#ifdef ENABLE_METAL
+#ifdef ENABLE_BGFX
 static const char *const sFilter[] = { "Pixels", "Smooth", "Sharp 4x", "Sharp 8x", "Sharp 16x" };
 static const char *const sResolutionHelp[] = {
     "Every pixel of the screen", "75 percent. Faster, sharp text", "60 percent. Faster, sharp text",
@@ -59,7 +62,7 @@ static const char *const sResolutionHelp[] = {
 #endif
 static const char *const sRelief[] = { "Off", "Normal", "Strong" };
 
-#if !defined(ENABLE_METAL) && !defined(ENABLE_BGFX)
+#ifndef ENABLE_BGFX
 // Only the weather works with the other renderers
 int texture_packs_count(void) {
     return 1;
@@ -84,7 +87,7 @@ static const struct {
     [PAGE_CONTROLS] = { PAGE_MAIN, "Controls", "Keyboard, mouse, gamepad and camera" },
     [PAGE_CREDITS] = { PAGE_MAIN, "Credits", "Who made what was used" },
     [PAGE_SCREEN] = { PAGE_GRAPHICS, "More: screen", "Filter, edges and what is shown" },
-#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
+#ifdef ENABLE_BGFX
     [PAGE_SCENERY] = { PAGE_GRAPHICS, "More: scenery", "Textures, models, shadows and water" },
 #endif
     [PAGE_EFFECTS] = { PAGE_GRAPHICS, "More: weather and effects", "Rain, wind, light and colors" },
@@ -98,13 +101,11 @@ static const char *const sActions[NUM_ACTIONS] = {
     "Camera: up", "Camera: down", "Camera: left", "Camera: right", "Camera: mode",
 };
 
-#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
+#ifdef ENABLE_BGFX
 // The resolution is apart, on the same page
 static const struct { unsigned int *value; unsigned int levels[4]; } sQualityLists[] = {
     { &configAntialiasing, { 1, 2, 4, 4 } },
-#ifdef ENABLE_METAL
     { &configFilter, { 1, 2, 3, 4 } },
-#endif
     { &configRelief, { 0, 1, 1, 1 } },
     { &configGrass, { 0, 1, 1, 2 } },
     { &configParticles, { 0, 1, 1, 2 } },
@@ -163,7 +164,7 @@ static const struct {
     s32 count;
     const char *help;
 } sOptions[] = {
-#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
+#ifdef ENABLE_BGFX
     { PAGE_GRAPHICS, "Quality", OPTION_QUALITY, NULL, NULL, 4, "Changes several options at once" },
 #endif
     { PAGE_GRAPHICS, "Full screen", OPTION_FULLSCREEN, &configFullscreen, sOffOn, 2, FULLSCREEN_HELP },
@@ -173,11 +174,11 @@ static const struct {
 #ifdef HAVE_GFX_SDL
     { PAGE_GRAPHICS, "FPS", OPTION_LIST, &configFrameRate, sFrameRate, 2, "Frames per second. 60 is smoother" },
 #endif
-#ifdef ENABLE_METAL
+#ifdef ENABLE_BGFX
     { PAGE_GRAPHICS, "3D resolution", OPTION_RESOLUTION, &configResolution, NULL, 4, "" },
 #endif
     { PAGE_GRAPHICS, "Weather", OPTION_LIST, &configWeather, sWeather, 5, "Automatic: depends on the level" },
-#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
+#ifdef ENABLE_BGFX
     { PAGE_GRAPHICS, "Day and night", OPTION_LIST, &configDaytime, sDaytime, 4, "Castle, levels 1, 2, 12, 13. Day: 20 minutes" },
 #endif
     { PAGE_CONTROLS, "Scheme", OPTION_SCHEME, NULL, NULL, 2, "" },
@@ -192,16 +193,14 @@ static const struct {
     { PAGE_SCREEN, "Show on screen", OPTION_LIST, &configShowFps, sShowFps, 3, "FPS, refresh rate, resolution and filter" },
     { PAGE_SCREEN, "Refresh rate", INFO_REFRESH_RATE, NULL, NULL, 0, "Chosen in the system settings" },
 #endif
-#ifdef ENABLE_METAL
+#ifdef ENABLE_BGFX
     { PAGE_SCREEN, "Texture filter", OPTION_LIST, &configFilter, sFilter, 5, "Sharp: better far away. Pixels: like the old days" },
-#endif
-#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
     { PAGE_SCREEN, "Smooth edges", OPTION_SAMPLES, &configAntialiasing, NULL, 3, "Less jagged edges" },
 #endif
     { PAGE_SCREEN, "See farther", OPTION_BOOL, &configFarView, sOffOn, 2, "Objects and scenery at any distance" },
     { PAGE_SCREEN, "Animated icons", OPTION_BOOL, &configHudModels, sOffOn, 2, "Head, coin and star in 3D on screen" },
     { PAGE_SCREEN, "Menu at start", OPTION_BOOL, &configStartMenu, sOffOn, 2, "Shows the menu before the game" },
-#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
+#ifdef ENABLE_BGFX
     { PAGE_SCENERY, "Textures", OPTION_PACK, configTexturePack, NULL, 0, "Surfaces made from photographs" },
     { PAGE_SCENERY, "Characters", OPTION_PACK, configModelPack, NULL, 0, "High definition models" },
     { PAGE_SCENERY, "Relief", OPTION_LIST, &configRelief, sRelief, 3, "Depth of the stones and the ground" },
@@ -218,7 +217,7 @@ static const struct {
     { PAGE_EFFECTS, "Moving clouds", OPTION_BOOL, &configClouds, sOffOn, 2, "Move with the wind and darken with rain" },
     { PAGE_EFFECTS, "Wind", OPTION_BOOL, &configWind, sOffOn, 2, "Leaves, sand and gusts" },
     { PAGE_EFFECTS, "Wind pushes", OPTION_BOOL, &configWindPush, sOffOn, 2, "Only strong wind, and only a little" },
-#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
+#ifdef ENABLE_BGFX
     { PAGE_EFFECTS, "Particles", OPTION_LIST, &configParticles, sParticles, 3, "Drops, flakes, sand, leaves and bubbles" },
     { PAGE_EFFECTS, "Distant haze", OPTION_BOOL, &configHaze, sOffOn, 2, "Gives distance to the mountains" },
     { PAGE_EFFECTS, "Contact shadows", OPTION_BOOL, &configAmbientOcclusion, sOffOn, 2, "Darkens corners and where things touch" },
@@ -244,7 +243,8 @@ static bool is_option(s32 row) {
 // The old renderer doesn't know what these are about
 static bool needs_effects(s32 option) {
     const void *value = sOptions[option].value;
-    return sOptions[option].type == OPTION_QUALITY || value == &configAntialiasing || value == &configDaytime || value == &configParticles || value == &configHaze
+    return sOptions[option].type == OPTION_QUALITY || value == &configAntialiasing || value == &configFilter || value == &configResolution
+           || value == &configDaytime || value == &configParticles || value == &configHaze
            || value == &configAmbientOcclusion || value == &configBloom || value == &configRealisticColor;
 }
 #endif
@@ -368,7 +368,7 @@ static void change_option(s32 index, s32 step) {
             controls_set_scheme(controls_scheme() == SCHEME_PC ? SCHEME_ORIGINAL : SCHEME_PC);
             break;
         case OPTION_QUALITY:
-#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
+#ifdef ENABLE_BGFX
             value = current_quality();
             set_quality(value == 4 ? 2 : (value + step + count) % count);
 #endif
@@ -401,10 +401,10 @@ static void refresh_rate_text(char *buf, size_t size) {
 }
 #endif
 
-#ifdef ENABLE_METAL
+#ifdef ENABLE_BGFX
 static void resolution_text(char *buf, size_t size) {
     uint32_t width, height;
-    gfx_metal_get_scene_size(&width, &height);
+    gfx_bgfx_get_scene_size(&width, &height);
     snprintf(buf, size, "%ux%u", width, height);
 }
 #endif
@@ -427,7 +427,7 @@ static void option_text(s32 index, char *buf, size_t size) {
             snprintf(buf, size, "%s", sSchemes[controls_scheme()]);
             break;
         case OPTION_QUALITY:
-#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
+#ifdef ENABLE_BGFX
             snprintf(buf, size, "%s", sQuality[current_quality()]);
 #endif
             break;
@@ -437,7 +437,7 @@ static void option_text(s32 index, char *buf, size_t size) {
 #endif
             break;
         case OPTION_RESOLUTION:
-#ifdef ENABLE_METAL
+#ifdef ENABLE_BGFX
             resolution_text(buf, size);
 #endif
             break;
@@ -729,13 +729,11 @@ s32 options_menu_is_open(void) {
 }
 
 static const char *option_help(s32 index) {
-#ifdef ENABLE_METAL
+#ifdef ENABLE_BGFX
     if (sOptions[index].type == OPTION_RESOLUTION) {
         uint32_t width, height;
-        return gfx_metal_get_scene_size(&width, &height) ? sResolutionHelp[configResolution % 4] : "This window is small and uses every pixel";
+        return gfx_bgfx_get_scene_size(&width, &height) ? sResolutionHelp[configResolution % 4] : "This window is small and uses every pixel";
     }
-#endif
-#ifdef ENABLE_BGFX
     if (sOptions[index].value == &configRenderer && configRenderer != gfx_bgfx_current()) {
         return "Close and reopen the game to change";
     }
@@ -793,12 +791,14 @@ void render_performance(void) {
     if (configShowFps > 1) {
         n += snprintf(text + n, sizeof(text) - n, "    ");
         refresh_rate_text(text + n, sizeof(text) - n);
-#ifdef ENABLE_METAL
-        n = strlen(text);
-        n += snprintf(text + n, sizeof(text) - n, "    ");
-        resolution_text(text + n, sizeof(text) - n);
-        n = strlen(text);
-        snprintf(text + n, sizeof(text) - n, "    Filter: %s", sFilter[configFilter % 5]);
+#ifdef ENABLE_BGFX
+        if (gfx_bgfx_current() != RENDERER_CLASSIC) {
+            n = strlen(text);
+            n += snprintf(text + n, sizeof(text) - n, "    ");
+            resolution_text(text + n, sizeof(text) - n);
+            n = strlen(text);
+            snprintf(text + n, sizeof(text) - n, "    Filter: %s", sFilter[configFilter % 5]);
+        }
 #endif
     }
     gDPSetScissor(gDisplayListHead++, G_SC_NON_INTERLACE, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);

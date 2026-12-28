@@ -95,15 +95,15 @@ static void set_object(enum ObjectKind kind) {
    nor the order of its layers can be seen. */
 
 static void update_fade_targets(void) {
-    if (sObjects.width == sWidth && sObjects.height == sHeight) {
+    if (sObjects.width == sSceneWidth && sObjects.height == sSceneHeight) {
         return;
     }
     if (sObjects.width != 0) {
         bgfx_destroy_frame_buffer(sObjects.before.buffer);
         bgfx_destroy_frame_buffer(sObjects.with.buffer);
     }
-    sObjects.width = sWidth;
-    sObjects.height = sHeight;
+    sObjects.width = sSceneWidth;
+    sObjects.height = sSceneHeight;
     sObjects.before = new_copy_target();
     sObjects.with = new_copy_target();
 }
@@ -127,7 +127,7 @@ static void gfx_bgfx_fade_end(float opacity) {
     }
     const float u[4] = { opacity, 0, 0, 0 };
     copy_scene_to(&sObjects.with);
-    next_view(sScene.scene.buffer, 0, 0, sWidth, sHeight, BGFX_CLEAR_NONE, 0);
+    next_view(sScene.scene.buffer, 0, 0, sSceneWidth, sSceneHeight, BGFX_CLEAR_NONE, 0);
     bgfx_set_uniform(sObjects.fade, u, 1);
     bgfx_set_texture(0, sTexUniforms[0], sObjects.before.color, POINT_FLAGS);
     draw_screen(sObjects.fade_program, BGFX_STATE_WRITE_RGB | BGFX_STATE_MSAA | BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_SRC_ALPHA, BGFX_STATE_BLEND_INV_SRC_ALPHA));

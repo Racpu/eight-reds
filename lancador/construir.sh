@@ -140,6 +140,10 @@ done
 FIM
     chmod +x "$SDL/bin/sdl2-config"
 fi
+echo "@parte 0.85"
+BGFX=$FERRAMENTAS/bgfx
+. "$AQUI/bgfx_unix.sh"
+preparar_bgfx "$BGFX" "$MAKE" || falha "Could not prepare bgfx."
 
 # --- Codigo
 etapa "Downloading the game code and applying the changes"
@@ -155,20 +159,20 @@ git -C "$TRANSF/codigo.git" archive "$VERSAO_DO_CODIGO" | tar -x -C "$FONTE" || 
 cd "$FONTE" || falha "The code folder is missing."
 cp -R "$NOSSO/codigo/." . || falha "Could not copy the Eight Reds code."
 GIT_CEILING_DIRECTORIES=$TRABALHO git apply --unidiff-zero --whitespace=nowarn "$NOSSO/alteracoes.patch" || falha "Could not apply the changes to the code."
-[ -f src/pc/gfx/gfx_metal.m ] || falha "The changes were not applied."
+[ -f src/pc/gfx/gfx_bgfx.c ] || falha "The changes were not applied."
 cp "$ROM" baserom.us.z64 && chmod u+w baserom.us.z64 || falha "Could not copy the ROM."
 
 # --- Compilar
 etapa "Building the game with your ROM"
 objetos=330
-"$MAKE" -j"$(sysctl -n hw.ncpu)" COLOR=0 VERSION=us SDL2_CONFIG="$SDL/bin/sdl2-config" app &
+"$MAKE" -j"$(sysctl -n hw.ncpu)" COLOR=0 VERSION=us ENABLE_OPENGL=1 BGFX_DIR="$BGFX" SDL2_CONFIG="$SDL/bin/sdl2-config" app &
 compilador=$!
 while kill -0 "$compilador" 2>/dev/null; do
     sleep 1
-    find build/us_metal -name '*.o' 2>/dev/null | awk -v t="$objetos" 'END { p = NR / t; if (p > 0.99) p = 0.99; printf "@parte %.3f\n", p }'
+    find build/us_pc -name '*.o' 2>/dev/null | awk -v t="$objetos" 'END { p = NR / t; if (p > 0.99) p = 0.99; printf "@parte %.3f\n", p }'
 done
 wait "$compilador" || falha "The build failed. See the log."
-codesign --verify --deep "build/us_metal/$NOME" || falha "The game was not signed correctly."
+codesign --verify --deep "build/us_pc/$NOME" || falha "The game was not signed correctly."
 
 # --- Texturas
 if [ "$TEXTURAS" = 1 ] || [ "$MODELOS" = 1 ]; then
@@ -188,7 +192,7 @@ if [ "$TEXTURAS" = 1 ]; then
         grep -v '^modelos/' tools/realista.txt >"$TRABALHO/receita.txt"
         receita=$TRABALHO/receita.txt
     fi
-    clang -O2 -fobjc-arc -framework Foundation -framework CoreGraphics -framework ImageIO tools/make_texture_pack.m -o "$FERRAMENTAS/make_texture_pack" &&
+    clang -O2 -pthread tools/make_texture_pack.c -o "$FERRAMENTAS/make_texture_pack" -lm &&
         "$FERRAMENTAS/make_texture_pack" "$receita" "$TRANSF/fotos" "$TRABALHO/texturas" "$TRANSF/imagens/gfx" || falha "Could not make the textures."
     [ -f "$TRABALHO/texturas/materiais.txt" ] || falha "The textures are incomplete."
 fi
@@ -208,7 +212,7 @@ trocar() {
 }
 if [ "$TEXTURAS" = 1 ]; then trocar "$TRABALHO/texturas" "$DADOS/texturas/Realista" || falha "Could not install the textures."; fi
 if [ "$MODELOS" = 1 ]; then trocar "$TRABALHO/modelos" "$DADOS/personagens/Render96" || falha "Could not install the characters."; fi
-trocar "build/us_metal/$NOME" "$app" || falha "Could not install the game in $APPS."
+trocar "build/us_pc/$NOME" "$app" || falha "Could not install the game in $APPS."
 # So da primeira vez, para nao mudar o que a pessoa ja escolheu no menu
 if [ ! -e "$DADOS/sm64config.txt" ]; then
     {

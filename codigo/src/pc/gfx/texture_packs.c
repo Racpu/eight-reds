@@ -1,8 +1,12 @@
-// The same as hd_textures.m, for bgfx instead of Metal
+// Texture packs and materials with relief, for bgfx on all platforms
 #ifdef ENABLE_BGFX
 
 #include <dirent.h>
+#ifdef _WIN32
 #include <direct.h>
+#else
+#include <strings.h>
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -80,7 +84,11 @@ static int compare_names(const void *a, const void *b) {
 }
 
 static void find_packs(void) {
-    mkdir(PACKS_FOLDER);
+#ifdef _WIN32
+    _mkdir(PACKS_FOLDER);
+#else
+    mkdir(PACKS_FOLDER, 0755);
+#endif
     DIR *dir = opendir(PACKS_FOLDER);
     struct dirent *entry;
     while (dir != NULL && (entry = readdir(dir)) != NULL && sNumPacks < MAX_PACKS) {
@@ -440,7 +448,7 @@ static struct HdMaterial *find_material(const char *name) {
     return NULL;
 }
 
-// The format is described in tools/make_texture_pack.m
+// The format is described in tools/make_texture_pack.c
 static void load_materials(void) {
     struct HdMaterialPart parts[MAX_PHOTOS];
     char photos[MAX_PHOTOS][128], line[1024], path[MAX_PATH_SIZE];

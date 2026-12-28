@@ -79,7 +79,7 @@ static bool find_soft(const char *name, u8 *kind) {
 }
 
 enum GroundKind ground_of_texture(const u8 *data, size_t size) {
-#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
+#ifdef ENABLE_BGFX
     const char *name;
     u8 kind = GROUND_HARD;
     // Some are in the game more than once, under different names

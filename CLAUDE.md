@@ -1,6 +1,6 @@
 # Eight Reds: contexto para o Claude
 
-Port de fãs do SM64 para Mac (Metal) e Windows (bgfx, experimental), feito sobre o [sm64-port](https://github.com/sm64-port/sm64-port). Responde em português de Portugal, de forma simples e curta.
+Port de fãs do SM64 para Mac (Metal via bgfx), Windows (bgfx: DX11/DX12/OpenGL/Vulkan) e Linux (bgfx: Vulkan/OpenGL, experimental), feito sobre o [sm64-port](https://github.com/sm64-port/sm64-port). Responde em português de Portugal, de forma simples e curta.
 
 ## Regras
 
@@ -41,34 +41,28 @@ No Mac, a pasta de trabalho tem scripts próprios que geram este repositório e 
 
 ## Código
 
-- `src/pc/`: a parte de PC. `gfx/gfx_pc.c` traduz os gráficos da N64, `gfx/gfx_rendering_api.h` é o que cada motor gráfico implementa, `gfx/gfx_metal.m` é o do Mac, com todos os efeitos.
+- `src/pc/`: a parte de PC. `gfx/gfx_pc.c` traduz os gráficos da N64, `gfx/gfx_rendering_api.h` é o que cada motor gráfico implementa, `gfx/gfx_bgfx.c` é o motor único para Mac, Windows e Linux (via bgfx), e `gfx/texture_packs.c` gere as texturas e materiais HD em todas as plataformas.
 - `gfx/gfx_sdl2.c` (janela, rato, 60 FPS), `controls.c` (teclas, rato, comando), `options_menu.c` (menu), `configfile.c` (definições), `weather.c` (tempo). A câmara livre está em `src/game/camera.c`.
-- Definições e jogo gravado no Windows: `%APPDATA%\Eight Reds`.
+- Definições e jogo gravado: Mac `~/Library/Application Support/sm64-port`, Windows `%APPDATA%\Eight Reds`, Linux `~/.local/share/Eight Reds`.
 - Não usar `atan2` nem `atan2f` no código C de `src/pc`.
-- Um símbolo só de Metal precisa de alternativa: os `gCan...` dizem o que o motor sabe fazer.
+- Os `gCan...` dizem o que o motor sabe fazer (o "Old OpenGL" não ativa os efeitos).
 
 ## Estado
 
-- Mac: completo e testado.
-- Windows: SDL + bgfx (`gfx/gfx_bgfx.c`), com DirectX 11, DirectX 12, OpenGL e Vulkan, e "Graphics engine" no menu. "Old OpenGL" usa o `gfx_opengl.c`. Feito e testado num PC com Windows 11 e placa AMD.
-- O bgfx é descarregado e compilado por `lancador/bgfx_windows.sh`, em `C:\eight-reds-bgfx`. Os shaders estão em `gfx/shaders`; depois de os mudar, correr `tools/compile_shaders.sh`.
-- Texturas, modelos HD e relevo no Windows: `gfx/texture_packs.c` (igual ao `hd_textures.m` do Mac: uma mudança num pede a mesma no outro) e `gfx/shaders/material.sh`. Os conjuntos são feitos por `tools/make_texture_pack.c` e `lancador/texturas_windows.sh` e ficam em `%APPDATA%\Eight Reds`. O "Old OpenGL" não os mostra.
-- Relva, árvores, corrimões, água e sombras no Windows: `gfx/gfx_bgfx_plants.h` e `gfx/gfx_bgfx_scene.h`, incluídos por `gfx_bgfx.c`. A cena é desenhada num alvo próprio (com 1, 2 ou 4 amostras) e só no fim vai para a janela, com as sombras; o HUD vem depois. No alfa da cena, 0 é o que faz sombra e 1 é o resto. Os dados de cada cópia (`i_data0`...) têm de ficar em TEXCOORD31, 30, 29, ou os DirectX não os lêem.
-- Os efeitos no Windows, incluídos por `gfx_bgfx.c`: `gfx_bgfx_sky.h` (céu, dia e noite, candeeiros), `gfx_bgfx_effects.h` (pegadas, sombras de contacto, brilho), `gfx_bgfx_particles.h`, `gfx_bgfx_objects.h` (personagem com o tempo, moedas, canhões, transparências) e `gfx_bgfx_bars.h` (grades e correntes). Poças e lama estão em `gfx/shaders/puddles.sh`; neblina, cores vivas e a junção de tudo em `fs_final.sc`.
+- Motor gráfico unificado: SDL2 + bgfx (`gfx/gfx_bgfx.c`) em Mac (Metal), Windows (DirectX 11, DirectX 12, OpenGL e Vulkan) e Linux (Vulkan e OpenGL), com "Old OpenGL" (`gfx_opengl.c`) como alternativa.
+- O bgfx é descarregado e compilado por `lancador/bgfx_unix.sh` (Mac e Linux) e `lancador/bgfx_windows.sh` (Windows). Os shaders estão em `gfx/shaders`; depois de os mudar, correr `tools/compile_shaders.sh BGFX_DIR` (Windows/Linux -> `gfx_bgfx_shaders.h`) e `tools/compile_shaders.sh BGFX_DIR metal` (Mac -> `gfx_bgfx_shaders_mtl.h`).
+- Texturas, modelos HD e relevo: `gfx/texture_packs.c` e `tools/make_texture_pack.c` são comuns a Mac, Windows e Linux, e os materiais estão em `gfx/shaders/material.sh`.
+- Relva, árvores, corrimões, água e sombras: `gfx/gfx_bgfx_plants.h` e `gfx/gfx_bgfx_scene.h`, incluídos por `gfx_bgfx.c`. A cena é desenhada num alvo próprio (com 1, 2 ou 4 amostras, escalado conforme `configResolution`) e no fim vai para a janela, com as sombras; o HUD vem depois à resolução nativa. No alfa da cena, 0 é o que faz sombra e 1 é o resto. Os dados de cada cópia (`i_data0`...) têm de ficar em TEXCOORD31, 30, 29, ou os DirectX não os lêem.
+- Os efeitos, incluídos por `gfx_bgfx.c`: `gfx_bgfx_sky.h` (céu, dia e noite, candeeiros), `gfx_bgfx_effects.h` (pegadas, sombras de contacto, brilho), `gfx_bgfx_particles.h`, `gfx_bgfx_objects.h` (personagem com o tempo, moedas, canhões, transparências) e `gfx_bgfx_bars.h` (grades e correntes). Poças e lama estão em `gfx/shaders/puddles.sh`; neblina, cores vivas e a junção de tudo em `fs_final.sc`.
 - No bgfx, o fragment shader tem de declarar exactamente as mesmas variáveis que saem do vertex shader, mesmo as que não usa, ou não desenha e não avisa.
 - Cada vértice é enviado à placa em cada imagem, por isso o tamanho de `struct Vertex` pesa muito: as cores vão em 8 bits.
-- `smooth_edges.c` (arestas suavizadas e mistura entre texturas vizinhas) só trata o que faz parte do próprio programa. `smooth_edges_wanted` tem uma versão para cada sistema: se devolver sempre `false`, o efeito desaparece sem aviso.
+- `smooth_edges.c` (arestas suavizadas e mistura entre texturas vizinhas) só trata o que faz parte do próprio programa, com suporte em macOS (Mach-O), Windows (PE) e Linux (ELF).
 - A janela do bgfx tem 4 amostras quando a suavização e os "Animated icons" estão ligados, para os contornos dos ícones 3D do HUD (`sSmoothHud`).
-- No Windows, quem limita a velocidade é quase sempre o processador, não a placa: o trabalho por triângulo está em `gfx_sp_tri1` (`gfx_pc.c`) e na relva (`grass.c`).
-- `clear_all_surfaces` (`src/engine/surface_load.c`), comum ao Mac, evita que o jogo feche ao sair do deserto.
-- Não há no Windows: escolha do filtro das texturas e da resolução 3D.
+- Escolha do filtro das texturas (`configFilter`) e da resolução 3D (`configResolution`) estão disponíveis em todas as plataformas via `gfx_bgfx.c`.
+- `clear_all_surfaces` (`src/engine/surface_load.c`) evita que o jogo feche ao sair do deserto.
 
 ## A seguir
 
-As cinco fases da versão de Windows estão feitas: jogo base nos quatro motores, texturas e modelos HD, relva e água, céu e efeitos, velocidade e comparação com o Mac.
-
-A comparação com o Mac foi feita pelo código (shaders e valores), sem fotografias. Falta comparar imagens das mesmas cenas nos dois computadores, e confirmar no Mac as mudanças de `gfx_pc.c`, `quicksand.c` e `smooth_edges.c`, que são comuns.
-
-A janela do Windows foi escrita no Mac e **ainda não foi aberta em nenhum PC**. Falta testar: abrir, escolher e arrastar a ROM (certa e errada), compilar com e sem texturas, cancelar a meio, fechar a meio, um PC sem MSYS2, e o tamanho do texto com o ecrã a 100% e a 150%.
-
-A versão de Mac continua com o Metal actual.
+- Testar no Mac uma compilação completa com a ROM US (`./compilar_mac.command` ou `gmake ENABLE_OPENGL=1 BGFX_DIR=~/eight-reds-bgfx app`) para validar visualmente o bgfx com Metal no jogo completo.
+- Testar no Windows a janela do launcher e as novas opções de filtro de texturas e resolução 3D no bgfx.
+- Testar em Linux (`lancador/construir_linux.sh`) numa máquina real (X11 e Wayland).

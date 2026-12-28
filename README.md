@@ -10,21 +10,21 @@ Um projeto de fãs, gratuito e não oficial: uma versão para computador do clá
 
 ## O que tem
 
-| | Mac | Windows |
-|---|---|---|
-| Teclado, rato e comando configuráveis, câmara livre | Sim | Sim |
-| 60 FPS, ecrã inteiro, menu de opções | Sim | Sim |
-| Motor gráfico | Metal | DirectX 11, DirectX 12, OpenGL ou Vulkan |
-| Chuva, neve, vento e folhas, ícones animados, ver mais longe | Sim | Sim |
-| Texturas realistas com relevo e personagens em HD (opcionais) | Sim | Sim |
-| Relva, flores, árvores e corrimões em 3D, água realista, sombras reais | Sim | Sim |
-| Grades de metal em 3D | Sim | Sim |
-| Dia e noite, poças e lama, pegadas, luz e cores vivas | Sim | Sim |
-| Escolher o filtro das texturas e a resolução 3D | Sim | Não |
+| | Mac | Windows | Linux |
+|---|---|---|---|
+| Teclado, rato e comando configuráveis, câmara livre | Sim | Sim | Sim |
+| 60 FPS, ecrã inteiro, menu de opções | Sim | Sim | Sim |
+| Motor gráfico (via bgfx) | Metal | DirectX 11, DirectX 12, OpenGL ou Vulkan | Vulkan ou OpenGL |
+| Chuva, neve, vento e folhas, ícones animados, ver mais longe | Sim | Sim | Sim |
+| Texturas realistas com relevo e personagens em HD (opcionais) | Sim | Sim | Sim |
+| Relva, flores, árvores e corrimões em 3D, água realista, sombras reais | Sim | Sim | Sim |
+| Grades de metal em 3D | Sim | Sim | Sim |
+| Dia e noite, poças e lama, pegadas, luz e cores vivas | Sim | Sim | Sim |
+| Escolher o filtro das texturas e a resolução 3D | Sim | Sim | Sim |
 
-No Windows, o motor escolhe-se no menu, em Graphics, e os efeitos em "More: scenery" e "More: weather and effects". O "Old OpenGL" só mostra os originais.
+O motor escolhe-se no menu, em Graphics, e os efeitos em "More: scenery" e "More: weather and effects". O "Old OpenGL" só mostra os originais.
 
-**A versão de Windows é experimental:** ainda só foi testada num PC, com Windows 11 e uma placa AMD. Se a experimentares, conta como correu nos *Issues*.
+**Windows e Linux são experimentais:** o Windows foi testado num PC com Windows 11 e placa AMD; o Linux ainda precisa de testes reais. Se experimentares, conta como correu nos *Issues*.
 
 ## Compilar
 
@@ -54,6 +54,16 @@ Requisitos: Windows 10 ou 11 de 64 bits, Internet e cerca de 5 GB livres enquant
 O jogo fica em `jogo\Eight Reds.exe`, e as texturas e personagens em `%APPDATA%\Eight Reds`. Se falhar, carrega em "Show log".
 
 Sem a janela: com o MSYS2 já instalado, arrasta a ROM para cima de `compilar_windows.bat`.
+
+### Linux
+
+Requisitos: 64 bits, `gcc`, `g++`, `make`, `python3`, `git`, `SDL2` (`sdl2-config`), `pkg-config`, `libusb-1.0` e `7z` ou `bsdtar` (para as personagens em HD).
+
+```bash
+./lancador/construir_linux.sh /caminho/para/baserom.us.z64
+```
+
+O jogo fica em `jogo/eight-reds` e os dados em `~/.local/share/Eight Reds`. Usa `--sem-texturas --sem-modelos` para o aspeto original.
 
 #### Alterar o código no Windows
 
@@ -86,6 +96,7 @@ O esquema "Original" usa as teclas do sm64-port e as câmaras do jogo de 1996.
 
 - Mac: `~/Library/Application Support/sm64-port`
 - Windows: `%APPDATA%\Eight Reds`
+- Linux: `~/.local/share/Eight Reds`
 
 ## Como está organizado
 

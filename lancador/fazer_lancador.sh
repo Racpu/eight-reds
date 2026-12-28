@@ -18,7 +18,7 @@ strip -S "$app/Contents/MacOS/launcher"
 clang -fobjc-arc -framework Cocoa "$aqui/icone.m" -o "$temp/icone"
 "$temp/icone" "$temp/icone.iconset"
 iconutil -c icns "$temp/icone.iconset" -o "$app/Contents/Resources/icone.icns"
-cp "$aqui"/{construir.sh,transferir.py,imagens_dos_modelos.py,transferencias.txt,CREDITOS.txt,LICENCA.txt} "$app/Contents/Resources/"
+cp "$aqui"/{construir.sh,bgfx_unix.sh,transferir.py,imagens_dos_modelos.py,transferencias.txt,CREDITOS.txt,LICENCA.txt} "$app/Contents/Resources/"
 if [ -f "$aqui/../alteracoes.patch" ]; then # No repositorio ja estao feitas
     cp -R "$aqui/../alteracoes.patch" "$aqui/../codigo" "$app/Contents/Resources/"
 else

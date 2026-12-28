@@ -10,21 +10,21 @@ A free, unofficial fan project: a computer version of the 1996 platforming class
 
 ## Features
 
-| | Mac | Windows |
-|---|---|---|
-| Configurable keyboard, mouse and gamepad, free camera | Yes | Yes |
-| 60 FPS, fullscreen, options menu | Yes | Yes |
-| Graphics engine | Metal | DirectX 11, DirectX 12, OpenGL or Vulkan |
-| Rain, snow, wind and leaves, animated icons, longer view distance | Yes | Yes |
-| Realistic textures with relief and HD characters (optional) | Yes | Yes |
-| 3D grass, flowers, trees and railings, realistic water, real shadows | Yes | Yes |
-| 3D metal grilles | Yes | Yes |
-| Day and night, puddles and mud, footprints, light and vivid colors | Yes | Yes |
-| Choice of texture filter and 3D resolution | Yes | No |
+| | Mac | Windows | Linux |
+|---|---|---|---|
+| Configurable keyboard, mouse and gamepad, free camera | Yes | Yes | Yes |
+| 60 FPS, fullscreen, options menu | Yes | Yes | Yes |
+| Graphics engine (via bgfx) | Metal | DirectX 11, DirectX 12, OpenGL or Vulkan | Vulkan or OpenGL |
+| Rain, snow, wind and leaves, animated icons, longer view distance | Yes | Yes | Yes |
+| Realistic textures with relief and HD characters (optional) | Yes | Yes | Yes |
+| 3D grass, flowers, trees and railings, realistic water, real shadows | Yes | Yes | Yes |
+| 3D metal grilles | Yes | Yes | Yes |
+| Day and night, puddles and mud, footprints, light and vivid colors | Yes | Yes | Yes |
+| Choice of texture filter and 3D resolution | Yes | Yes | Yes |
 
-On Windows, choose the engine in the graphics page of the options menu.
+Choose the engine in the Graphics page of the options menu. "Old OpenGL" shows only the originals.
 
-**The Windows version is experimental:** so far it was only tested on one PC, with Windows 11 and an AMD graphics card. If you try it, please tell how it went in the Issues.
+**Windows and Linux are experimental:** Windows was tested on one PC with Windows 11 and an AMD GPU; Linux still needs real hardware testing. If you try either, please report how it went in the Issues.
 
 ## Building
 
@@ -54,6 +54,16 @@ Requirements: 64-bit Windows 10 or 11, Internet, and about 5 GB free while it bu
 The game is `jogo\Eight Reds.exe`, and the textures and characters go in `%APPDATA%\Eight Reds`. If it fails, click "Show log".
 
 Without the window: with MSYS2 already installed, drag your ROM onto `compilar_windows.bat`.
+
+### Linux
+
+Requirements: 64-bit Linux, `gcc`, `g++`, `make`, `python3`, `git`, `SDL2` (`sdl2-config`), `pkg-config`, `libusb-1.0`, and `7z` or `bsdtar` (for HD characters).
+
+```bash
+./lancador/construir_linux.sh /path/to/baserom.us.z64
+```
+
+The game is built at `jogo/eight-reds` and data is stored in `~/.local/share/Eight Reds`. Pass `--sem-texturas --sem-modelos` for the original look.
 
 ## Controls
 
