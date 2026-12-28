@@ -3,6 +3,7 @@ case "${MSYSTEM:-}" in
     UCRT64 | MINGW64) ;;
     *) echo "[ERRO] Isto tem de correr no MSYS2, na janela UCRT64. Usa os ficheiros .bat." >&2; exit 1 ;;
 esac
+export OS=Windows_NT # O Makefile do jogo so assim sabe que e Windows, e algumas consolas nao o dizem
 pacotes=(git make python "$MINGW_PACKAGE_PREFIX-gcc" "$MINGW_PACKAGE_PREFIX-SDL2" "$MINGW_PACKAGE_PREFIX-glew")
 if ! pacman -Q "${pacotes[@]}" >/dev/null 2>&1; then
     echo "O MSYS2 vai mostrar o que falta instalar e pedir confirmação:"

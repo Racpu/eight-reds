@@ -1,0 +1,54 @@
+// The color combiner of the N64: (a - b) * c + d, apart for the color and for the alpha. What each one is comes in
+// uniforms, so that a single program does all the combinations. The numbers are those of SHADER_... in gfx_cc.h
+#include <bgfx_shader.sh>
+
+SAMPLER2D(s_tex0, 0);
+SAMPLER2D(s_tex1, 1);
+
+uniform vec4 u_color;   // a, b, c, d
+uniform vec4 u_alpha;   // a, b, c, d
+uniform vec4 u_options; // Has alpha, fog, cut out edges, noise
+uniform vec4 u_frame;   // Number of the frame, height of the viewport
+
+float random3(vec3 value)
+{
+	return fract(sin(dot(sin(value), vec3(12.9898, 78.233, 37.719))) * 143758.5453);
+}
+
+vec4 game_color(vec2 tex, vec4 fog, vec4 in1, vec4 in2, vec4 in3, vec4 in4, vec2 pixel)
+{
+	vec4 tex0 = texture2D(s_tex0, tex);
+	vec4 tex1 = texture2D(s_tex1, tex);
+	vec4 texel;
+
+	vec4 items[8];
+	items[0] = vec4_splat(0.0);
+	items[1] = in1;
+	items[2] = in2;
+	items[3] = in3;
+	items[4] = in4;
+	items[5] = tex0;
+	items[6] = tex0.aaaa;
+	items[7] = tex1;
+
+	texel.rgb = (items[int(u_color.x)].rgb - items[int(u_color.y)].rgb) * items[int(u_color.z)].rgb + items[int(u_color.w)].rgb;
+	texel.a = 1.0;
+	if (u_options.x > 0.5)
+	{
+		texel.a = (items[int(u_alpha.x)].a - items[int(u_alpha.y)].a) * items[int(u_alpha.z)].a + items[int(u_alpha.w)].a;
+		if (u_options.z > 0.5)
+		{
+			if (texel.a <= 0.3) discard;
+			texel.a = 1.0;
+		}
+	}
+	if (u_options.y > 0.5)
+	{
+		texel.rgb = mix(texel.rgb, fog.rgb, fog.a);
+	}
+	if (u_options.x > 0.5 && u_options.w > 0.5)
+	{
+		texel.a *= floor(random3(vec3(floor(pixel * (240.0 / u_frame.y)), u_frame.x)) + 0.5);
+	}
+	return texel;
+}

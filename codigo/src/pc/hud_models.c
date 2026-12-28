@@ -308,7 +308,6 @@ bool hud_model_coin(s32 x, s32 y, s32 count) {
 
 // Looks around, blinks, and shows how he is
 bool hud_model_player(s32 x, s32 y, s32 lives, s32 wedges) {
-    static struct GraphNode *body, *head;
     static s32 lastWedges;
     enum { FRONT, HALF_CLOSED, CLOSED, LOOKS_LEFT, LOOKS_RIGHT, LOOKS_UP, LOOKS_DOWN, DEAD };
     struct GraphNode *shown = hd_models_resolve(gLoadedGraphNodes[MODEL_MARIO]);
@@ -317,10 +316,8 @@ bool hud_model_player(s32 x, s32 y, s32 lives, s32 wedges) {
     if (!configHudModels || shown == NULL) {
         return false;
     }
-    if (shown != body) {
-        body = shown;
-        head = find_head(shown, 0);
-    }
+    // Not kept: after a return to the title, a new model can have the address of the old one, but its head another
+    struct GraphNode *head = find_head(shown, 0);
     if (head == NULL) {
         return false;
     }

@@ -14,14 +14,15 @@ Um projeto de fãs, gratuito e não oficial: uma versão para computador do clá
 |---|---|---|
 | Teclado, rato e comando configuráveis, câmara livre | Sim | Sim |
 | 60 FPS, ecrã inteiro, menu de opções | Sim | Sim |
+| Motor gráfico | Metal | DirectX 11, DirectX 12, OpenGL ou Vulkan |
 | Chuva, neve, vento e folhas, ícones animados, ver mais longe | Sim | Sim |
 | Texturas realistas com relevo e personagens em HD (opcionais) | Sim | Não |
 | Relva, árvores e grades em 3D, água realista, sombras reais | Sim | Não |
 | Dia e noite, poças e lama, pegadas, luz e cores vivas | Sim | Não |
 
-Os efeitos que faltam no Windows foram feitos em Metal, que só existe em aparelhos da Apple.
+Os efeitos que faltam no Windows foram feitos em Metal, que só existe em aparelhos da Apple. No Windows, o motor escolhe-se em Opções > Gráficos.
 
-**A versão de Windows é experimental:** a versão equivalente (OpenGL) foi testada num Mac, mas ainda não foi testada num PC com Windows. Se a experimentares, conta como correu nos *Issues*.
+**A versão de Windows é experimental:** ainda só foi testada num PC, com Windows 11 e uma placa AMD. Se a experimentares, conta como correu nos *Issues*.
 
 ## Compilar
 

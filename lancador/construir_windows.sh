@@ -5,7 +5,7 @@
 #   --guardar  nao apaga o codigo no fim
 #   --pasta P  compila o codigo que esta em P, sem ROM (usado por codigo.sh)
 #
-# Usa OpenGL e SDL, como a versao de Mac sem Metal. O jogo fica na pasta "jogo", ao lado do compilar_windows.bat.
+# Usa SDL e o bgfx (DirectX 11, DirectX 12, OpenGL e Vulkan). O jogo fica na pasta "jogo", ao lado do compilar_windows.bat.
 set -uo pipefail
 
 CODIGO=https://github.com/sm64-port/sm64-port.git
@@ -42,15 +42,18 @@ case "$ROM" in *\\* | ?:*) ROM=$(cygpath -u "$ROM") ;; esac
 
 etapa "1/4 Ferramentas de compilação"
 . "$AQUI/ferramentas_windows.sh"
+. "$AQUI/bgfx_windows.sh"
 
 if [ -n "$PASTA" ]; then
     TRABALHO=$PASTA GUARDAR=1
+    BGFX=${ER_BGFX:-$(dirname "$PASTA")/eight-reds-bgfx}
     cd "$PASTA" || exit 1
 else
 # O make nao aceita espacos nos caminhos
 TRABALHO=$HOME/eight-reds-compilar
 case "$TRABALHO" in *[[:space:]]*) TRABALHO=/var/tmp/eight-reds-compilar ;; esac
 FONTE=$TRABALHO/codigo
+BGFX=${ER_BGFX:-$TRABALHO/bgfx}
 mkdir -p "$TRABALHO" || falha "Não foi possível criar $TRABALHO"
 
 etapa "2/4 Código do jogo"
@@ -69,8 +72,15 @@ python3 -I "$AQUI/preparar_rom.py" "$ROM" baserom.us.z64 || falha "Sem a ROM cer
 fi
 
 etapa "3/4 Compilar com a tua ROM (demora alguns minutos)"
+preparar_bgfx "$BGFX" || falha "Falta o bgfx, que desenha o jogo."
 registo=$NOSSO/compilar_windows.log
-if ! make -j"$(nproc)" COLOR=0 VERSION=us ENABLE_OPENGL=1 >"$registo" 2>&1; then
+opcoes=(VERSION=us ENABLE_OPENGL=1 "BGFX_DIR=$BGFX")
+# O make nao repara quando mudam as opcoes: nesse caso compila-se outra vez o que depende delas
+if [ "$(cat build/opcoes.txt 2>/dev/null)" != "${opcoes[*]}" ]; then
+    rm -rf build/us_pc/src/pc
+    mkdir -p build && echo "${opcoes[*]}" >build/opcoes.txt
+fi
+if ! make -j"$(nproc)" COLOR=0 "${opcoes[@]}" >"$registo" 2>&1; then
     grep -nE 'error:|\*\*\*|undefined reference|No rule' "$registo" | head -20
     falha "A compilação falhou. O registo está em compilar_windows.log"
 fi
@@ -79,9 +89,14 @@ exe=build/us_pc/sm64.us
 [ -f "$exe" ] || falha "A compilação acabou, mas falta o programa. O registo está em compilar_windows.log"
 
 etapa "4/4 Preparar a pasta do jogo"
-mkdir -p "$JOGO" && cp "$exe" "$JOGO/Eight Reds.exe" || falha "Não foi possível escrever em $JOGO. O jogo está aberto?"
-# As bibliotecas do MSYS2 de que o programa precisa
-ldd "$exe" | awk -v p="$MINGW_PREFIX/" 'index($3, p) == 1 { print $3 }' | sort -u | while read -r dll; do
+mkdir -p "$JOGO" && strip -o "$JOGO/Eight Reds.exe" "$exe" || falha "Não foi possível escrever em $JOGO. O jogo está aberto?"
+# As bibliotecas do MSYS2 de que o programa precisa. O SDL2 pode ser o sdl2-compat, que so abre o SDL3 ao arrancar: o ldd nao o mostra
+programas=("$exe")
+if grep -q 'SDL3\.dll' "$MINGW_PREFIX/bin/SDL2.dll" 2>/dev/null; then
+    programas+=("$MINGW_PREFIX/bin/SDL3.dll")
+    cp "$MINGW_PREFIX/bin/SDL3.dll" "$JOGO/" || falha "Falta o SDL3.dll, de que o SDL2 precisa."
+fi
+for programa in "${programas[@]}"; do ldd "$programa"; done | awk -v p="$MINGW_PREFIX/" 'index($3, p) == 1 { print $3 }' | sort -u | while read -r dll; do
     cp "$dll" "$JOGO/" || exit 1
 done || falha "Não foi possível copiar as bibliotecas."
 

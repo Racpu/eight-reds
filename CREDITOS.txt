@@ -29,6 +29,7 @@ PROGRAMAS USADOS PARA COMPILAR (descarregados dos sítios oficiais)
 - SDL 2.32.10, licença zlib, https://www.libsdl.org
 - GNU Make 4.4.1, licença GPL 3 ou posterior, https://www.gnu.org/software/make
 - No Windows: MSYS2, GCC e GLEW, https://www.msys2.org
+- No Windows: bgfx, bx e bimg, de Branimir Karadzic, licença BSD de 2 cláusulas, https://github.com/bkaradzic/bgfx
 
 FEITO PARA ESTE PROJETO (licença MIT, ver LICENCA.txt)
 - O launcher, a pasta codigo e as alterações em alteracoes.patch: versão para Mac com Metal, comandos configuráveis, câmara livre, relevo, água, relva, flores, árvores, tempo, dia e noite, sombras, pegadas, poças, menu de opções e a receita das texturas.

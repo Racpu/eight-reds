@@ -18,6 +18,7 @@
 #include "graphics_options.h"
 #include "options_menu.h"
 #include "gfx/gfx_sdl.h"
+#include "gfx/gfx_bgfx.h"
 #ifdef ENABLE_METAL
 #include "gfx/gfx_metal.h"
 #endif
@@ -42,6 +43,9 @@ static const char *const sDaytime[] = { "Sempre dia", "Automatico", "Por do sol"
 #endif
 static const char *const sGrass[] = { "Nao", "Normal", "Densa" };
 static const char *const sParticles[] = { "Poucas", "Normal", "Muitas" };
+#ifdef ENABLE_BGFX
+static const char *const sRenderers[NUM_RENDERERS] = { "DirectX 11", "DirectX 12", "OpenGL", "Vulkan", "OpenGL antigo" };
+#endif
 static const char *const sFrameRate[] = { "30", "60" };
 #ifdef HAVE_GFX_SDL
 static const char *const sShowFps[] = { "Nao", "So FPS", "Tudo" };
@@ -161,6 +165,9 @@ static const struct {
     { PAGE_GRAPHICS, "Qualidade", OPTION_QUALITY, NULL, NULL, 4, "Muda varias opcoes de uma vez" },
 #endif
     { PAGE_GRAPHICS, "Ecra inteiro", OPTION_FULLSCREEN, &configFullscreen, sOffOn, 2, FULLSCREEN_HELP },
+#ifdef ENABLE_BGFX
+    { PAGE_GRAPHICS, "Motor grafico", OPTION_LIST, &configRenderer, sRenderers, NUM_RENDERERS, "Todos mostram o mesmo. Muda se um falhar" },
+#endif
 #ifdef HAVE_GFX_SDL
     { PAGE_GRAPHICS, "FPS", OPTION_LIST, &configFrameRate, sFrameRate, 2, "Imagens por segundo. 60 e mais fluido" },
 #endif
@@ -433,7 +440,11 @@ static const struct {
     { false, "Versao para computador: sm64-port" },
     { false, "Fast3D: Emill e MaikelChan" },
     { false, "Janela, som e teclado: SDL" },
+#ifdef ENABLE_BGFX
+    { false, "Imagem: bgfx, de Branimir Karadzic" },
+#else
     { false, "Imagem: Metal e MetalFX, da Apple" },
+#endif
     { true, "Texturas do cenario" },
     { false, "Poly Haven (polyhaven.com), licenca CC0" },
     { false, "Rob Tuytel: areia, neve, tijolo, tabuas," },
@@ -695,6 +706,11 @@ static const char *option_help(s32 index) {
     if (sOptions[index].type == OPTION_RESOLUTION) {
         uint32_t width, height;
         return gfx_metal_get_scene_size(&width, &height) ? sResolutionHelp[configResolution % 4] : "Esta janela e pequena, usa todos os pixeis";
+    }
+#endif
+#ifdef ENABLE_BGFX
+    if (sOptions[index].value == &configRenderer && configRenderer != gfx_bgfx_current()) {
+        return "Fecha e abre o jogo para mudar";
     }
 #endif
     if (sOptions[index].type == OPTION_SCHEME) {

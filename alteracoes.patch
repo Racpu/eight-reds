@@ -1,5 +1,5 @@
 diff --git a/Makefile b/Makefile
-index cfac1e8..afefaf3 100644
+index cfac1e8..1f4cc19 100644
 --- a/Makefile
 +++ b/Makefile
 @@ -4,0 +5,5 @@ include util.mk
@@ -72,14 +72,21 @@ index cfac1e8..afefaf3 100644
 +  PLATFORM_CFLAGS  := -DTARGET_MACOS -D_FORTIFY_SOURCE=0 -mmacosx-version-min=$(MACOS_MIN_VERSION)
 +  PLATFORM_LDFLAGS := -mmacosx-version-min=$(MACOS_MIN_VERSION)
 +endif
-@@ -502,0 +557,6 @@ ifeq ($(ENABLE_OPENGL),1)
+@@ -498,0 +553,6 @@ ifeq ($(ENABLE_OPENGL),1)
++  # With BGFX_DIR, the folder with bgfx, bx and bimg, also DirectX 11, DirectX 12, newer OpenGL and Vulkan
++  ifneq ($(and $(BGFX_DIR),$(filter 1,$(TARGET_WINDOWS))),)
++    BGFX_LIB_DIR ?= $(BGFX_DIR)/bgfx/.build/win64_mingw-gcc/bin
++    GFX_CFLAGS  += -DENABLE_BGFX -DBX_CONFIG_DEBUG=0 -I$(BGFX_DIR)/bgfx/include -I$(BGFX_DIR)/bx/include
++    GFX_LDFLAGS += -L$(BGFX_LIB_DIR) -lbgfxRelease -lbimgRelease -lbxRelease -lgdi32 -lpsapi -luuid
++  endif
+@@ -502,0 +563,6 @@ ifeq ($(ENABLE_OPENGL),1)
 +  ifeq ($(TARGET_MACOS),1)
 +    SDL2_PREFIX := $(shell $(SDL2_CONFIG) --prefix)
 +    # The sources include both <SDL2/SDL.h> and "SDL.h"
 +    GFX_CFLAGS  += $(shell $(SDL2_CONFIG) --cflags) -idirafter $(SDL2_PREFIX)/include
 +    GFX_LDFLAGS += $(shell $(SDL2_CONFIG) --libs) -Wl,-rpath,$(SDL2_PREFIX)/lib -framework OpenGL
 +  endif
-@@ -507,0 +568,8 @@ endif
+@@ -507,0 +574,8 @@ endif
 +ifeq ($(ENABLE_METAL),1)
 +  # Apple silicon only
 +  PLATFORM_CFLAGS  += -arch arm64 -mcpu=native
@@ -88,33 +95,33 @@ index cfac1e8..afefaf3 100644
 +  GFX_CFLAGS  := -DENABLE_METAL $(shell $(SDL2_CONFIG) --cflags) -idirafter $(SDL2_PREFIX)/include
 +  GFX_LDFLAGS := $(shell $(SDL2_CONFIG) --libs) -Wl,-rpath,$(SDL2_PREFIX)/lib -framework Metal -framework QuartzCore -framework Foundation -framework CoreGraphics -framework ImageIO -framework Accelerate -framework MetalPerformanceShaders -weak_framework MetalFX
 +endif
-@@ -520 +588,4 @@ CC_CHECK := $(CC) -fsyntax-only -fsigned-char -Wall -Wextra -Wno-format-security
+@@ -520 +594,4 @@ CC_CHECK := $(CC) -fsyntax-only -fsigned-char -Wall -Wextra -Wno-format-security
 -CFLAGS := $(OPT_FLAGS) -D_LANGUAGE_C $(DEF_INC_CFLAGS) $(PLATFORM_CFLAGS) $(GFX_CFLAGS) -fno-strict-aliasing -fwrapv -march=native
 +CFLAGS := $(OPT_FLAGS) -D_LANGUAGE_C $(DEF_INC_CFLAGS) $(PLATFORM_CFLAGS) $(GFX_CFLAGS) -fno-strict-aliasing -fwrapv
 +ifneq ($(TARGET_MACOS),1)
 +  CFLAGS += -march=native
 +endif
-@@ -772,0 +844,3 @@ $(SOUND_BIN_DIR)/%.m64: $(SOUND_BIN_DIR)/%.o
+@@ -772,0 +850,3 @@ $(SOUND_BIN_DIR)/%.m64: $(SOUND_BIN_DIR)/%.o
 +ifeq ($(TARGET_MACOS),1)
 +	$(V)$(PYTHON) $(TOOLS_DIR)/extract_elf_section.py .rodata $< $@
 +else
-@@ -773,0 +848 @@ $(SOUND_BIN_DIR)/%.m64: $(SOUND_BIN_DIR)/%.o
+@@ -773,0 +854 @@ $(SOUND_BIN_DIR)/%.m64: $(SOUND_BIN_DIR)/%.o
 +endif
-@@ -844,0 +920,5 @@ $(BUILD_DIR)/%.o: $(BUILD_DIR)/%.c
+@@ -844,0 +926,5 @@ $(BUILD_DIR)/%.o: $(BUILD_DIR)/%.c
 +# Objective-C. The game's include directories are left out as they clash with Apple's headers.
 +$(BUILD_DIR)/%.o: %.m
 +	$(call print,Compiling:,$<,$@)
 +	$(V)$(CC) -c -fobjc-arc -Wall -Wextra $(OPT_FLAGS) $(PLATFORM_CFLAGS) $(GFX_CFLAGS) -MMD -MP -MT $@ -MF $(BUILD_DIR)/$*.d -o $@ $<
 +
-@@ -902,0 +983,5 @@ $(BUILD_DIR)/%.o: %.s
+@@ -902,0 +989,5 @@ $(BUILD_DIR)/%.o: %.s
 +ifeq ($(TARGET_MACOS),1)
 +	@# Only sequence data is assembled for ports, so any little-endian ELF target will do
 +	$(V)$(CPP) $(CPPFLAGS) -MMD -MP -MT $@ -MF $(BUILD_DIR)/$*.d $< -o $@.s
 +	$(V)$(CC) -c -x assembler --target=x86_64-linux-gnu -I include -I $(BUILD_DIR) $(foreach d,$(DEFINES),-Wa,--defsym,$(d)) -o $@ $@.s
 +else
-@@ -903,0 +989 @@ $(BUILD_DIR)/%.o: %.s
+@@ -903,0 +995 @@ $(BUILD_DIR)/%.o: %.s
 +endif
-@@ -943,0 +1030,8 @@ $(EXE): $(O_FILES) $(MIO0_FILES:.mio0=.o) $(ULTRA_O_FILES) $(GODDARD_O_FILES)
+@@ -943,0 +1036,8 @@ $(EXE): $(O_FILES) $(MIO0_FILES:.mio0=.o) $(ULTRA_O_FILES) $(GODDARD_O_FILES)
 +
 +ifeq ($(TARGET_MACOS),1)
 +APP := $(BUILD_DIR)/Eight\ Reds.app
@@ -123,7 +130,7 @@ index cfac1e8..afefaf3 100644
 +app: $(EXE)
 +	$(TOOLS_DIR)/make_macos_app.sh $(EXE) $(APP) $(SDL2_PREFIX)/lib $(MACOS_MIN_VERSION)
 +endif
-@@ -948 +1042 @@ endif
+@@ -948 +1048 @@ endif
 -.PHONY: all clean distclean default diff test load libultra
 +.PHONY: all app clean distclean default diff test load libultra
 diff --git a/include/types.h b/include/types.h
@@ -2555,7 +2562,7 @@ index 48d53f8..b5b6d8f 100644
 +        guScale(scaleMat, scaleInterpolated[0], scaleInterpolated[1], scaleInterpolated[2]);
 +        sIntroScalePos = dlIter;
 diff --git a/src/pc/configfile.c b/src/pc/configfile.c
-index 10ff1e6..0019bd9 100644
+index 10ff1e6..bf1aa07 100644
 --- a/src/pc/configfile.c
 +++ b/src/pc/configfile.c
 @@ -9,0 +10 @@
@@ -2564,7 +2571,7 @@ index 10ff1e6..0019bd9 100644
 +    CONFIG_TYPE_STRING, // TEXTURE_PACK_NAME_SIZE characters, without spaces
 @@ -25,0 +28 @@ struct ConfigOption {
 +        char *stringValue;
-@@ -32,15 +35,42 @@ struct ConfigOption {
+@@ -32,15 +35,43 @@ struct ConfigOption {
 -bool configFullscreen            = false;
 -// Keyboard mappings (scancode values)
 -unsigned int configKeyA          = 0x26;
@@ -2599,6 +2606,7 @@ index 10ff1e6..0019bd9 100644
 +unsigned int configGrass         = 1;
 +bool configStartMenu             = true;
 +unsigned int configAntialiasing  = 4;
++unsigned int configRenderer      = 0;
 +unsigned int configFrameRate     = 1;
 +unsigned int configResolution    = 1;
 +unsigned int configFilter        = 3;
@@ -2622,7 +2630,7 @@ index 10ff1e6..0019bd9 100644
 +bool gCanDrawPuddles;
 +bool gCanDrawClouds;
 +bool gCanDrawParticles;
-@@ -50,14 +80,78 @@ static const struct ConfigOption options[] = {
+@@ -50,14 +81,79 @@ static const struct ConfigOption options[] = {
 -    {.name = "fullscreen",     .type = CONFIG_TYPE_BOOL, .boolValue = &configFullscreen},
 -    {.name = "key_a",          .type = CONFIG_TYPE_UINT, .uintValue = &configKeyA},
 -    {.name = "key_b",          .type = CONFIG_TYPE_UINT, .uintValue = &configKeyB},
@@ -2711,23 +2719,24 @@ index 10ff1e6..0019bd9 100644
 +    {.name = "gfx_particles",     .type = CONFIG_TYPE_UINT, .uintValue = &configParticles},
 +    {.name = "gfx_start_menu",    .type = CONFIG_TYPE_BOOL, .boolValue = &configStartMenu},
 +    {.name = "gfx_antialiasing",  .type = CONFIG_TYPE_UINT, .uintValue = &configAntialiasing},
++    {.name = "gfx_renderer",      .type = CONFIG_TYPE_UINT, .uintValue = &configRenderer},
 +    {.name = "gfx_fps",           .type = CONFIG_TYPE_UINT, .uintValue = &configFrameRate},
 +    {.name = "gfx_resolution",    .type = CONFIG_TYPE_UINT, .uintValue = &configResolution},
 +    {.name = "gfx_filter",        .type = CONFIG_TYPE_UINT, .uintValue = &configFilter},
 +    {.name = "gfx_show_fps",      .type = CONFIG_TYPE_UINT, .uintValue = &configShowFps},
-@@ -148,0 +243,2 @@ void configfile_load(const char *filename) {
+@@ -148,0 +245,2 @@ void configfile_load(const char *filename) {
 +    // Those who already play keep the keys that they know
 +    controls_set_scheme(file == NULL ? SCHEME_PC : SCHEME_ORIGINAL);
-@@ -168,0 +265,4 @@ void configfile_load(const char *filename) {
+@@ -168,0 +267,4 @@ void configfile_load(const char *filename) {
 +                if (strcmp(tokens[0], "gfx_mario_weather") == 0) {
 +                    tokens[0] = "gfx_player_weather"; // The name it had before
 +                }
 +
-@@ -190,0 +291,3 @@ void configfile_load(const char *filename) {
+@@ -190,0 +293,3 @@ void configfile_load(const char *filename) {
 +                        case CONFIG_TYPE_STRING:
 +                            snprintf(option->stringValue, TEXTURE_PACK_NAME_SIZE, "%s", tokens[1]);
 +                            break;
-@@ -229,0 +333,3 @@ void configfile_save(const char *filename) {
+@@ -229,0 +335,3 @@ void configfile_save(const char *filename) {
 +            case CONFIG_TYPE_STRING:
 +                fprintf(file, "%s %s\n", option->name, option->stringValue);
 +                break;
@@ -2945,6 +2954,15 @@ index 9de54c1..466fae8 100644
 @@ -1 +1 @@
 -#if !defined(__MINGW32__) && !defined(__BSD__) && !defined(TARGET_WEB)
 +#if !defined(__MINGW32__) && !defined(__BSD__) && !defined(__APPLE__) && !defined(TARGET_WEB)
+diff --git a/src/pc/dlmalloc.c b/src/pc/dlmalloc.c
+index 27322a6..a433618 100644
+--- a/src/pc/dlmalloc.c
++++ b/src/pc/dlmalloc.c
+@@ -551,0 +552 @@ MAX_RELEASE_CHECK_RATE   default: 4095 unless not HAVE_MMAP
++#undef FORCEINLINE // windows.h needs its own, or its inline functions become real ones
+@@ -552,0 +554,2 @@ MAX_RELEASE_CHECK_RATE   default: 4095 unless not HAVE_MMAP
++#undef FORCEINLINE
++#define FORCEINLINE
 diff --git a/src/pc/gfx/gfx_dxgi.cpp b/src/pc/gfx/gfx_dxgi.cpp
 index 02cdd81..c036e0b 100644
 --- a/src/pc/gfx/gfx_dxgi.cpp
@@ -3398,7 +3416,7 @@ index ed6f1c4..ae1a82c 100644
 +    // body in place of the first neighbor.
 +    bool wants_surface;
 diff --git a/src/pc/gfx/gfx_sdl.h b/src/pc/gfx/gfx_sdl.h
-index 458eccb..7589198 100644
+index 458eccb..f3fefdc 100644
 --- a/src/pc/gfx/gfx_sdl.h
 +++ b/src/pc/gfx/gfx_sdl.h
 @@ -5,0 +6,5 @@
@@ -3407,12 +3425,16 @@ index 458eccb..7589198 100644
 +#define HAVE_GFX_SDL
 +#endif
 +
-@@ -7,0 +13,11 @@ extern struct GfxWindowManagerAPI gfx_sdl;
+@@ -7,0 +13,15 @@ extern struct GfxWindowManagerAPI gfx_sdl;
 +bool gfx_sdl_is_late(void); // To draw all the frames in time
 +void gfx_sdl_enter_user_dir(void); // Where the settings and the saved games are
 +const char *gfx_sdl_key_name(int scancode); // As on the keyboard of the user, or empty
 +int gfx_sdl_get_fps(void); // Frames drawn in the last second
 +int gfx_sdl_get_refresh_rate(void); // Of the screen where the window is, in Hz. 0 if unknown
++
++#ifdef ENABLE_BGFX
++struct SDL_Window *gfx_sdl_get_window(void);
++#endif
 +
 +#ifdef ENABLE_METAL
 +void *gfx_sdl_get_metal_layer(void); // CAMetalLayer *
@@ -3420,7 +3442,7 @@ index 458eccb..7589198 100644
 +#endif
 +
 diff --git a/src/pc/gfx/gfx_sdl2.c b/src/pc/gfx/gfx_sdl2.c
-index 4fd5c43..20fa779 100644
+index 4fd5c43..247656a 100644
 --- a/src/pc/gfx/gfx_sdl2.c
 +++ b/src/pc/gfx/gfx_sdl2.c
 @@ -3 +3 @@
@@ -3438,8 +3460,9 @@ index 4fd5c43..20fa779 100644
 +#endif
 +
 +#include <unistd.h>
-@@ -23,0 +33,10 @@
+@@ -23,0 +33,11 @@
 +#include "gfx_sdl.h"
++#include "gfx_bgfx.h"
 +#include "../controls.h"
 +#include "../graphics_options.h"
 +
@@ -3449,12 +3472,12 @@ index 4fd5c43..20fa779 100644
 +#else
 +#define ON_DESKTOP 0
 +#endif
-@@ -24,0 +44,4 @@
+@@ -24,0 +45,4 @@
 +#ifdef ENABLE_METAL
 +#define GFX_API_NAME "Metal"
 +#define WINDOW_FLAGS_API SDL_WINDOW_METAL
 +#else
-@@ -25,0 +49,8 @@
+@@ -25,0 +50,8 @@
 +#define WINDOW_FLAGS_API SDL_WINDOW_OPENGL
 +#endif
 +
@@ -3463,25 +3486,30 @@ index 4fd5c43..20fa779 100644
 +#else
 +#define WINDOW_FLAGS_PLATFORM 0
 +#endif
-@@ -27,0 +59,3 @@ static SDL_Window *wnd;
+@@ -27,0 +60,8 @@ static SDL_Window *wnd;
++#ifdef ENABLE_BGFX
++#define USES_GL (gfx_bgfx_current() == RENDERER_CLASSIC) // bgfx takes care of the window by itself
++#else
++#define USES_GL true
++#endif
 +#ifdef ENABLE_METAL
 +static SDL_MetalView metal_view;
 +#endif
-@@ -94,0 +129,4 @@ static void set_fullscreen(bool on, bool call_callback) {
+@@ -94,0 +135,4 @@ static void set_fullscreen(bool on, bool call_callback) {
 +#if ON_DESKTOP
 +    // Borderless fullscreen: SDL restores the previous window size by itself
 +    SDL_SetWindowFullscreen(wnd, on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
 +#else
-@@ -105,0 +144 @@ static void set_fullscreen(bool on, bool call_callback) {
+@@ -105,0 +150 @@ static void set_fullscreen(bool on, bool call_callback) {
 +#endif
-@@ -112 +151,2 @@ static void set_fullscreen(bool on, bool call_callback) {
+@@ -112 +157,2 @@ static void set_fullscreen(bool on, bool call_callback) {
 -int test_vsync(void) {
 +#if !ON_DESKTOP
 +static void test_vsync(void) {
-@@ -142 +182 @@ int test_vsync(void) {
+@@ -142 +188 @@ int test_vsync(void) {
 -    if (average > 27 && average < 33) {
 +    /*if (average > 27 && average < 33) {
-@@ -151,0 +192,7 @@ int test_vsync(void) {
+@@ -151,0 +198,21 @@ int test_vsync(void) {
 +    }*/
 +    if (average > 57 && average < 63) {
 +        SDL_GL_SetSwapInterval(1);
@@ -3489,7 +3517,8 @@ index 4fd5c43..20fa779 100644
 +        SDL_GL_SetSwapInterval(2);
 +    } else {
 +        vsync_enabled = 0;
-@@ -153,0 +201,13 @@ int test_vsync(void) {
++    }
++}
 +#endif
 +
 +static void update_window_dimensions(void) {
@@ -3498,19 +3527,22 @@ index 4fd5c43..20fa779 100644
 +#ifdef ENABLE_METAL
 +    SDL_Metal_GetDrawableSize(wnd, &w, &h);
 +#else
-+    SDL_GL_GetDrawableSize(wnd, &w, &h);
++    if (USES_GL) {
++        SDL_GL_GetDrawableSize(wnd, &w, &h);
++    } else {
++        SDL_GetWindowSize(wnd, &w, &h);
+@@ -152,0 +220,3 @@ int test_vsync(void) {
 +#endif
 +    window_width = w;
 +    window_height = h;
-+}
-@@ -168 +228,5 @@ static void gfx_sdl_init(const char *game_name, bool start_in_fullscreen) {
+@@ -168 +238,5 @@ static void gfx_sdl_init(const char *game_name, bool start_in_fullscreen) {
 -            window_width, window_height, SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
-+            window_width, window_height, WINDOW_FLAGS_API | SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | WINDOW_FLAGS_PLATFORM);
++            window_width, window_height, (USES_GL ? WINDOW_FLAGS_API : 0) | SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | WINDOW_FLAGS_PLATFORM);
 +    if (wnd == NULL) {
 +        fprintf(stderr, "Could not create window: %s\n", SDL_GetError());
 +        exit(1);
 +    }
-@@ -174 +238,13 @@ static void gfx_sdl_init(const char *game_name, bool start_in_fullscreen) {
+@@ -174 +248,13 @@ static void gfx_sdl_init(const char *game_name, bool start_in_fullscreen) {
 -    SDL_GL_CreateContext(wnd);
 +#ifdef ENABLE_METAL
 +    metal_view = SDL_Metal_CreateView(wnd);
@@ -3519,29 +3551,32 @@ index 4fd5c43..20fa779 100644
 +        exit(1);
 +    }
 +#else
-+    if (SDL_GL_CreateContext(wnd) == NULL) {
++    if (USES_GL && SDL_GL_CreateContext(wnd) == NULL) {
 +        fprintf(stderr, "Could not create OpenGL context: %s\n", SDL_GetError());
 +        exit(1);
 +    }
 +#endif
 +    update_window_dimensions();
-@@ -175,0 +252 @@ static void gfx_sdl_init(const char *game_name, bool start_in_fullscreen) {
+@@ -176 +262,10 @@ static void gfx_sdl_init(const char *game_name, bool start_in_fullscreen) {
+-    SDL_GL_SetSwapInterval(1);
 +#ifndef ENABLE_METAL
-@@ -176,0 +254,6 @@ static void gfx_sdl_init(const char *game_name, bool start_in_fullscreen) {
++    if (USES_GL) {
++        SDL_GL_SetSwapInterval(1);
++    }
 +#endif
 +#if ON_DESKTOP
 +    // Refresh rates vary (ProMotion) and occluded windows are throttled, so measuring the
 +    // vsync length is unreliable. Always pace frames with the timer.
 +    vsync_enabled = 0;
 +#else
-@@ -179,0 +263 @@ static void gfx_sdl_init(const char *game_name, bool start_in_fullscreen) {
+@@ -179,0 +275 @@ static void gfx_sdl_init(const char *game_name, bool start_in_fullscreen) {
 +#endif
-@@ -190,2 +274,2 @@ static void gfx_sdl_init(const char *game_name, bool start_in_fullscreen) {
+@@ -190,2 +286,2 @@ static void gfx_sdl_init(const char *game_name, bool start_in_fullscreen) {
 -        inverted_scancode_table[scancode_rmapping_extended[i][0]] = inverted_scancode_table[scancode_rmapping_extended[i][1]];
 -        inverted_scancode_table[scancode_rmapping_extended[i][1]] += 0x100;
 +        inverted_scancode_table[scancode_rmapping_nonextended[i][0]] = inverted_scancode_table[scancode_rmapping_nonextended[i][1]];
 +        inverted_scancode_table[scancode_rmapping_nonextended[i][1]] += 0x100;
-@@ -241,0 +326,36 @@ static void gfx_sdl_onkeyup(int scancode) {
+@@ -241,0 +338,36 @@ static void gfx_sdl_onkeyup(int scancode) {
 +const char *gfx_sdl_key_name(int scancode) {
 +    for (int i = 1; i < SDL_NUM_SCANCODES; i++) {
 +        if (scancode != 0 && inverted_scancode_table[i] == scancode) {
@@ -3578,17 +3613,17 @@ index 4fd5c43..20fa779 100644
 +    }
 +}
 +
-@@ -243,0 +364,2 @@ static void gfx_sdl_handle_events(void) {
+@@ -243,0 +376,2 @@ static void gfx_sdl_handle_events(void) {
 +    int x, y;
 +    update_mouse();
-@@ -249 +371,5 @@ static void gfx_sdl_handle_events(void) {
+@@ -249 +383,5 @@ static void gfx_sdl_handle_events(void) {
 -                if (event.key.keysym.sym == SDLK_F10) {
 +                if (event.key.keysym.sym == SDLK_F10
 +#ifdef __APPLE__
 +                    || (event.key.keysym.sym == SDLK_f && (event.key.keysym.mod & KMOD_GUI))
 +#endif
 +                ) {
-@@ -258,0 +385,20 @@ static void gfx_sdl_handle_events(void) {
+@@ -258,0 +397,20 @@ static void gfx_sdl_handle_events(void) {
 +            case SDL_MOUSEMOTION:
 +                if (SDL_GetRelativeMouseMode()) {
 +                    controls_mouse_moved(event.motion.xrel, event.motion.yrel);
@@ -3609,15 +3644,15 @@ index 4fd5c43..20fa779 100644
 +                SDL_GetMouseState(&x, &y);
 +                pointer_event(x, y, event.wheel.y);
 +                break;
-@@ -259,0 +406,3 @@ static void gfx_sdl_handle_events(void) {
+@@ -259,0 +418,3 @@ static void gfx_sdl_handle_events(void) {
 +                if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST && on_all_keys_up_callback != NULL) {
 +                    on_all_keys_up_callback(); // They are let go somewhere else
 +                }
-@@ -261,2 +410 @@ static void gfx_sdl_handle_events(void) {
+@@ -261,2 +422 @@ static void gfx_sdl_handle_events(void) {
 -                    window_width = event.window.data1;
 -                    window_height = event.window.data2;
 +                    update_window_dimensions();
-@@ -274,0 +423,19 @@ static bool gfx_sdl_start_frame(void) {
+@@ -274,0 +435,19 @@ static bool gfx_sdl_start_frame(void) {
 +void gfx_sdl_enter_user_dir(void) {
 +#ifdef __APPLE__
 +    // Apps opened from Finder start in "/". This name is from before the game had one.
@@ -3637,7 +3672,7 @@ index 4fd5c43..20fa779 100644
 +    return SDL_GetPerformanceCounter() > next_time + SDL_GetPerformanceFrequency() / 100;
 +}
 +
-@@ -276,8 +443,45 @@ static void sync_framerate_with_timer(void) {
+@@ -276,8 +455,45 @@ static void sync_framerate_with_timer(void) {
 -    // Number of milliseconds a frame should take (30 fps)
 -    const Uint32 FRAME_TIME = 1000 / 30;
 -    static Uint32 last_time;
@@ -3691,13 +3726,25 @@ index 4fd5c43..20fa779 100644
 +
 +int gfx_sdl_get_refresh_rate(void) {
 +    return refresh_rate;
-@@ -289,0 +494 @@ static void gfx_sdl_swap_buffers_begin(void) {
+@@ -289,0 +506 @@ static void gfx_sdl_swap_buffers_begin(void) {
 +    measure_fps();
-@@ -290,0 +496 @@ static void gfx_sdl_swap_buffers_begin(void) {
-+#ifndef ENABLE_METAL
-@@ -291,0 +498 @@ static void gfx_sdl_swap_buffers_begin(void) {
+@@ -290,0 +508,7 @@ static void gfx_sdl_swap_buffers_begin(void) {
++#ifdef ENABLE_BGFX
++    if (!USES_GL) {
++        gfx_bgfx_present();
++        return;
++    }
 +#endif
-@@ -300,0 +508,10 @@ static double gfx_sdl_get_time(void) {
++#ifndef ENABLE_METAL
+@@ -291,0 +516 @@ static void gfx_sdl_swap_buffers_begin(void) {
++#endif
+@@ -300,0 +526,16 @@ static double gfx_sdl_get_time(void) {
++#ifdef ENABLE_BGFX
++SDL_Window *gfx_sdl_get_window(void) {
++    return wnd;
++}
++#endif
++
 +#ifdef ENABLE_METAL
 +void *gfx_sdl_get_metal_layer(void) {
 +    return SDL_Metal_GetLayer(metal_view);
@@ -3709,16 +3756,17 @@ index 4fd5c43..20fa779 100644
 +#endif
 +
 diff --git a/src/pc/pc_main.c b/src/pc/pc_main.c
-index 89aa1fa..cd28639 100644
+index 89aa1fa..a7a90f6 100644
 --- a/src/pc/pc_main.c
 +++ b/src/pc/pc_main.c
-@@ -14,0 +15 @@
+@@ -14,0 +15,2 @@
++#include "gfx/gfx_bgfx.h"
 +#include "gfx/gfx_metal.h"
-@@ -31,0 +33,3 @@
+@@ -31,0 +34,3 @@
 +#include "graphics_options.h"
 +#include "weather.h"
 +#include "hd_models.h"
-@@ -63,0 +68,33 @@ static uint8_t inited = 0;
+@@ -63,0 +69,33 @@ static uint8_t inited = 0;
 +
 +static bool want_two_frames(void) {
 +#ifdef HAVE_GFX_SDL
@@ -3752,17 +3800,17 @@ index 89aa1fa..cd28639 100644
 +    patch_interpolated_snow_particles();
 +}
 +
-@@ -67,0 +105,5 @@ void exec_display_list(struct SPTask *spTask) {
+@@ -67,0 +106,5 @@ void exec_display_list(struct SPTask *spTask) {
 +    // The list has the state halfway since the last update, until patch_interpolations
 +    gFramesPerUpdate = want_two_frames() ? 2 : 1;
 +    if (gFramesPerUpdate == 1) {
 +        patch_interpolations();
 +    }
-@@ -80,0 +123 @@ void exec_display_list(struct SPTask *spTask) {
+@@ -80,0 +124 @@ void exec_display_list(struct SPTask *spTask) {
 +
-@@ -95,0 +139 @@ void produce_one_frame(void) {
+@@ -95,0 +140 @@ void produce_one_frame(void) {
 +    weather_mix_audio(audio_buffer, 2 * num_audio_samples);
-@@ -99,0 +144,7 @@ void produce_one_frame(void) {
+@@ -99,0 +145,7 @@ void produce_one_frame(void) {
 +
 +    if (gFramesPerUpdate == 2) {
 +        gfx_start_frame();
@@ -3770,21 +3818,29 @@ index 89aa1fa..cd28639 100644
 +        gfx_run((Gfx *) gGfxSPTask->task.t.data_ptr);
 +        gfx_end_frame();
 +    }
-@@ -143,0 +195,6 @@ void main_func(void) {
+@@ -143,0 +196,6 @@ void main_func(void) {
 +#ifdef HAVE_GFX_SDL
 +    gfx_sdl_enter_user_dir();
 +#endif
 +#ifdef __APPLE__
 +    hd_models_init();
 +#endif
-@@ -166,0 +224,3 @@ void main_func(void) {
+@@ -166,0 +225,3 @@ void main_func(void) {
 +#elif defined(ENABLE_METAL)
 +    rendering_api = &gfx_metal_api;
 +    wm_api = &gfx_sdl;
-@@ -179 +239 @@ void main_func(void) {
+@@ -173,0 +235,7 @@ void main_func(void) {
++    #ifdef ENABLE_BGFX
++    if (configRenderer == RENDERER_CLASSIC) {
++        gfx_bgfx_set_classic();
++    } else {
++        rendering_api = &gfx_bgfx_api;
++    }
++    #endif
+@@ -179 +247 @@ void main_func(void) {
 -    gfx_init(wm_api, rendering_api, "Super Mario 64 PC-Port", configFullscreen);
 +    gfx_init(wm_api, rendering_api, "Eight Reds", configFullscreen);
-@@ -199 +259 @@ void main_func(void) {
+@@ -199 +267 @@ void main_func(void) {
 -#ifdef TARGET_WEB
 +#if defined(TARGET_WEB) || defined(__APPLE__)
 diff --git a/tools/Makefile b/tools/Makefile
@@ -3798,3 +3854,9 @@ index 92a3916..ef3d1b2 100644
 @@ -6 +9 @@ HOST_ENV := $(patsubst MINGW%,MinGW,$(HOST_ENV))
 -CC           := gcc
 +CC           := gcc -std=gnu11 -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion
+diff --git a/tools/armips.cpp b/tools/armips.cpp
+index 2e26cf9..79f502f 100644
+--- a/tools/armips.cpp
++++ b/tools/armips.cpp
+@@ -49,0 +50 @@ SOFTWARE.
++#include <cstdint>

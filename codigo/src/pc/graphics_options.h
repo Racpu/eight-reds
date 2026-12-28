@@ -34,6 +34,7 @@ extern bool configFarView;                 // Objects and scenery that the origi
 extern unsigned int configParticles;        // In the air and in the water: 0 = few, 1 = normal, 2 = many
 extern bool configStartMenu;                // Show the settings before the game starts
 extern unsigned int configAntialiasing;     // Samples per pixel: 1, 2 or 4
+extern unsigned int configRenderer;         // enum Renderer in gfx_bgfx.h. Used when the game starts
 extern unsigned int configFrameRate;        // 0 = 30 like the original, 1 = 60 with frames in between
 extern unsigned int configResolution;       // Of the 3D scene: 0 = that of the screen, 1 = 75%, 2 = 60%, 3 = 50%
 extern unsigned int configFilter;           // Of the textures in the scene: 0 = none, 1 = smooth, then 4, 8 and 16 samples at an angle
