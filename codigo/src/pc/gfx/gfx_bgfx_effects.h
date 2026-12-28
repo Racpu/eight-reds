@@ -31,7 +31,7 @@ static bool draw_footprints(const struct Target *from) {
     if (!scene->valid || scene->num_prints == 0) {
         return false;
     }
-    next_view(sScene.marks.buffer, 0, 0, sWidth, sHeight, BGFX_CLEAR_COLOR, 0x808080FF);
+    next_view(sScene.marks.buffer, 0, 0, sScene.width, sScene.height, BGFX_CLEAR_COLOR, 0x808080FF);
     bgfx_touch(sView);
     if (set_copies(&sEffects.box, scene->prints, scene->num_prints, sizeof(struct ScenePrint), 36) > 0) {
         bgfx_set_texture(0, sTexUniforms[0], from->color, POINT_FLAGS);
@@ -45,7 +45,7 @@ static bool draw_footprints(const struct Target *from) {
 
 // A part of the light that is missing in corners. Returns whether there is any.
 static bool draw_occlusion(const struct Target *from) {
-    const int width = sWidth / 2, height = sHeight / 2;
+    const int width = sScene.width / 2, height = sScene.height / 2;
     if (!configAmbientOcclusion || width == 0 || height == 0) {
         return false;
     }
@@ -69,7 +69,7 @@ static bool draw_occlusion(const struct Target *from) {
 
 // Light around what is very bright. Returns whether there is any.
 static bool draw_bloom(const struct Target *from) {
-    const int width = sWidth / 4, height = sHeight / 4;
+    const int width = sScene.width / 4, height = sScene.height / 4;
     if (!configBloom || width == 0 || height == 0) {
         return false;
     }

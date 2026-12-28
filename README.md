@@ -20,7 +20,7 @@ Um projeto de fãs, gratuito e não oficial: uma versão para computador do clá
 | Relva, flores, árvores e corrimões em 3D, água realista, sombras reais | Sim | Sim |
 | Grades de metal em 3D | Sim | Sim |
 | Dia e noite, poças e lama, pegadas, luz e cores vivas | Sim | Sim |
-| Escolher o filtro das texturas e a resolução 3D | Sim | Não |
+| Escolher o filtro das texturas e a resolução 3D | Sim | Sim |
 
 No Windows, o motor escolhe-se em Opções > Gráficos, e os efeitos em "Mais: cenário" e "Mais: tempo e efeitos". O "OpenGL antigo" só mostra os originais.
 

@@ -90,7 +90,7 @@ static void gfx_bgfx_draw_sky(int background) {
     if (kind == SKY_AMONG_CLOUDS) {
         copy_scene();
     }
-    next_view(sScene.scene.buffer, 0, 0, sWidth, sHeight, BGFX_CLEAR_NONE, 0);
+    next_view(sScene.scene.buffer, 0, 0, sScene.width, sScene.height, BGFX_CLEAR_NONE, 0);
     sViewportChanged = true;
     set_scene_uniforms();
     bgfx_set_uniform(sSky.uniforms, u, SKY_VECTORS);

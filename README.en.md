@@ -20,7 +20,7 @@ A free, unofficial fan project: a computer version of the 1996 platforming class
 | 3D grass, flowers, trees and railings, realistic water, real shadows | Yes | Yes |
 | 3D metal grilles | Yes | Yes |
 | Day and night, puddles and mud, footprints, light and vivid colors | Yes | Yes |
-| Choice of texture filter and 3D resolution | Yes | No |
+| Choice of texture filter and 3D resolution | Yes | Yes |
 
 On Windows, choose the engine in the graphics page of the options menu.
 

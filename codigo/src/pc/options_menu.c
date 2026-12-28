@@ -21,6 +21,9 @@
 #include "gfx/gfx_bgfx.h"
 #ifdef ENABLE_METAL
 #include "gfx/gfx_metal.h"
+#define get_scene_size gfx_metal_get_scene_size
+#elif defined(ENABLE_BGFX)
+#define get_scene_size gfx_bgfx_get_scene_size
 #endif
 
 static s32 sOpen;
@@ -50,7 +53,7 @@ static const char *const sFrameRate[] = { "30", "60" };
 #ifdef HAVE_GFX_SDL
 static const char *const sShowFps[] = { "Nao", "So FPS", "Tudo" };
 #endif
-#ifdef ENABLE_METAL
+#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
 static const char *const sFilter[] = { "Pixeis", "Suave", "Nitido 4x", "Nitido 8x", "Nitido 16x" };
 static const char *const sResolutionHelp[] = {
     "Todos os pixeis do ecra", "75 por cento. Mais rapida, texto nitido", "60 por cento. Mais rapida, texto nitido",
@@ -102,9 +105,7 @@ static const char *const sActions[NUM_ACTIONS] = {
 // The resolution is apart, on the same page
 static const struct { unsigned int *value; unsigned int levels[4]; } sQualityLists[] = {
     { &configAntialiasing, { 1, 2, 4, 4 } },
-#ifdef ENABLE_METAL
     { &configFilter, { 1, 2, 3, 4 } },
-#endif
     { &configRelief, { 0, 1, 1, 1 } },
     { &configGrass, { 0, 1, 1, 2 } },
     { &configParticles, { 0, 1, 1, 2 } },
@@ -173,7 +174,7 @@ static const struct {
 #ifdef HAVE_GFX_SDL
     { PAGE_GRAPHICS, "FPS", OPTION_LIST, &configFrameRate, sFrameRate, 2, "Imagens por segundo. 60 e mais fluido" },
 #endif
-#ifdef ENABLE_METAL
+#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
     { PAGE_GRAPHICS, "Resolucao 3D", OPTION_RESOLUTION, &configResolution, NULL, 4, "" },
 #endif
     { PAGE_GRAPHICS, "Tempo", OPTION_LIST, &configWeather, sWeather, 5, "Automatico: muda conforme o nivel" },
@@ -192,7 +193,7 @@ static const struct {
     { PAGE_SCREEN, "Mostrar no ecra", OPTION_LIST, &configShowFps, sShowFps, 3, "FPS, frequencia, resolucao e filtro" },
     { PAGE_SCREEN, "Frequencia do ecra", INFO_REFRESH_RATE, NULL, NULL, 0, "Escolhida nas definicoes do sistema" },
 #endif
-#ifdef ENABLE_METAL
+#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
     { PAGE_SCREEN, "Filtro das texturas", OPTION_LIST, &configFilter, sFilter, 5, "Nitido: melhor ao longe. Pixeis: como antigamente" },
 #endif
 #if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
@@ -244,7 +245,8 @@ static bool is_option(s32 row) {
 // The old renderer doesn't know what these are about
 static bool needs_effects(s32 option) {
     const void *value = sOptions[option].value;
-    return sOptions[option].type == OPTION_QUALITY || value == &configAntialiasing || value == &configDaytime || value == &configParticles || value == &configHaze
+    return sOptions[option].type == OPTION_QUALITY || value == &configAntialiasing || value == &configResolution || value == &configFilter
+           || value == &configDaytime || value == &configParticles || value == &configHaze
            || value == &configAmbientOcclusion || value == &configBloom || value == &configRealisticColor;
 }
 #endif
@@ -401,10 +403,10 @@ static void refresh_rate_text(char *buf, size_t size) {
 }
 #endif
 
-#ifdef ENABLE_METAL
+#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
 static void resolution_text(char *buf, size_t size) {
     uint32_t width, height;
-    gfx_metal_get_scene_size(&width, &height);
+    get_scene_size(&width, &height);
     snprintf(buf, size, "%ux%u", width, height);
 }
 #endif
@@ -435,7 +437,7 @@ static void option_text(s32 index, char *buf, size_t size) {
 #endif
             break;
         case OPTION_RESOLUTION:
-#ifdef ENABLE_METAL
+#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
             resolution_text(buf, size);
 #endif
             break;
@@ -725,10 +727,10 @@ s32 options_menu_is_open(void) {
 }
 
 static const char *option_help(s32 index) {
-#ifdef ENABLE_METAL
+#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
     if (sOptions[index].type == OPTION_RESOLUTION) {
         uint32_t width, height;
-        return gfx_metal_get_scene_size(&width, &height) ? sResolutionHelp[configResolution % 4] : "Esta janela e pequena, usa todos os pixeis";
+        return get_scene_size(&width, &height) ? sResolutionHelp[configResolution % 4] : "Esta janela e pequena, usa todos os pixeis";
     }
 #endif
 #ifdef ENABLE_BGFX
@@ -789,12 +791,17 @@ void render_performance(void) {
     if (configShowFps > 1) {
         n += snprintf(text + n, sizeof(text) - n, "    ");
         refresh_rate_text(text + n, sizeof(text) - n);
-#ifdef ENABLE_METAL
-        n = strlen(text);
-        n += snprintf(text + n, sizeof(text) - n, "    ");
-        resolution_text(text + n, sizeof(text) - n);
-        n = strlen(text);
-        snprintf(text + n, sizeof(text) - n, "    Filtro: %s", sFilter[configFilter % 5]);
+#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
+#ifdef ENABLE_BGFX
+        if (gfx_bgfx_current() != RENDERER_CLASSIC)
+#endif
+        {
+            n = strlen(text);
+            n += snprintf(text + n, sizeof(text) - n, "    ");
+            resolution_text(text + n, sizeof(text) - n);
+            n = strlen(text);
+            snprintf(text + n, sizeof(text) - n, "    Filtro: %s", sFilter[configFilter % 5]);
+        }
 #endif
     }
     gDPSetScissor(gDisplayListHead++, G_SC_NON_INTERLACE, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);

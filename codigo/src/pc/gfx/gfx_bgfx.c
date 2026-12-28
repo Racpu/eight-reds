@@ -279,18 +279,28 @@ static int clamp(int value, int low, int high) {
 
 #include "gfx_bgfx_scene.h"
 
+// From the window to what is drawn now
+static int scaled_x(int x) {
+    return sInScene ? lroundf((float) x * sScene.width / sWidth) : x;
+}
+static int scaled_y(int y) {
+    return sInScene ? lroundf((float) y * sScene.height / sHeight) : y;
+}
+
 // Makes sure that there is a view for what is drawn next. Returns false when nothing of it could be seen.
 static bool prepare_view(void) {
     // From the lower left corner to the upper left one
-    const int left = clamp(sScissor.x, 0, sWidth), right = clamp(sScissor.x + sScissor.width, 0, sWidth);
-    const int top = clamp((int) sHeight - sScissor.y - sScissor.height, 0, sHeight), bottom = clamp((int) sHeight - sScissor.y, 0, sHeight);
+    const int width = scaled_x(sWidth), height = scaled_y(sHeight);
+    const int left = clamp(scaled_x(sScissor.x), 0, width), right = clamp(scaled_x(sScissor.x + sScissor.width), 0, width);
+    const int top = clamp(height - scaled_y(sScissor.y + sScissor.height), 0, height), bottom = clamp(height - scaled_y(sScissor.y), 0, height);
     if (left >= right || top >= bottom || sViewport.width <= 0 || sViewport.height <= 0) {
         return false;
     }
     const int scissor[4] = { left, top, right - left, bottom - top };
     memcpy(sDrawScissor, scissor, sizeof(scissor));
     if (sViewportChanged) {
-        next_view(current_buffer(), sViewport.x, (int) sHeight - sViewport.y - sViewport.height, sViewport.width, sViewport.height, BGFX_CLEAR_NONE, 0);
+        const int x = scaled_x(sViewport.x), y = scaled_y(sViewport.y + sViewport.height);
+        next_view(current_buffer(), x, height - y, scaled_x(sViewport.x + sViewport.width) - x, y - scaled_y(sViewport.y), BGFX_CLEAR_NONE, 0);
         sViewportChanged = false;
     }
     return true;
@@ -332,6 +342,7 @@ static const float *read_vertex(const float *in, struct Vertex *out) {
 #include "gfx_bgfx_objects.h"
 
 static void set_textures(void);
+static uint32_t photo_filter(void);
 static void set_material(const struct HdMaterial *material);
 #include "gfx_bgfx_bars.h"
 
@@ -684,25 +695,37 @@ static void set_material(const struct HdMaterial *material) {
     bgfx_set_uniform(sPartsUniform, parts, 4);
     bgfx_set_uniform(sMaterialUniform, values, 7);
     for (int i = 0; i < 4; i++) {
-        bgfx_set_texture(2 + i, sMaterialTextures[i], images[i]->handle, SMOOTH_FILTER);
+        bgfx_set_texture(2 + i, sMaterialTextures[i], images[i]->handle, i % 2 == 0 ? photo_filter() : SMOOTH_FILTER);
     }
     bgfx_set_texture(6, sMaterialTextures[4], images[1]->handle, 0);
     bgfx_set_texture(7, sMaterialTextures[5], images[3]->handle, 0);
 }
 
 // And what else the combiner of the N64 needs, for the next thing that is drawn
+// The chosen one is only for the scene
+static unsigned int current_filter(void) {
+    return sInScene && gSceneEffects.valid && configFilter < 5 ? configFilter : 3;
+}
+
+static uint32_t photo_filter(void) {
+    const unsigned int filter = current_filter();
+    return filter == 0 ? BGFX_SAMPLER_MAG_POINT : filter == 1 ? 0 : SMOOTH_FILTER; // Far away large images would glitter without any
+}
+
 static void set_textures(void) {
     const struct CCFeatures *cc = &sProgram->cc;
-    const float frame[4] = { sFrame, sViewport.height, 0, 0 };
+    // bgfx always takes up to 16 samples at an angle. Fewer are up to the shaders.
+    const unsigned int filter = current_filter();
+    const float frame[4] = { sFrame, scaled_y(sViewport.height), filter == 2 ? 4 : filter == 3 ? 8 : 0, 0 };
     for (int i = 0; i < 2; i++) {
         const struct Texture *texture = &sTextures[cc->used_textures[i] ? sSelected[i] : 0];
         if (!texture->valid) {
             texture = &sTextures[0];
         }
         if (texture->image != NULL && hd_image_ready(texture->image)) {
-            bgfx_set_texture(i, sTexUniforms[i], texture->image->handle, (texture->sampler & WRAP_FLAGS) | SMOOTH_FILTER);
+            bgfx_set_texture(i, sTexUniforms[i], texture->image->handle, (texture->sampler & WRAP_FLAGS) | photo_filter());
         } else {
-            bgfx_set_texture(i, sTexUniforms[i], texture->handle, texture->sampler);
+            bgfx_set_texture(i, sTexUniforms[i], texture->handle, texture->sampler | (filter == 0 ? BGFX_SAMPLER_MIN_POINT | BGFX_SAMPLER_MAG_POINT : 0));
         }
     }
     bgfx_set_uniform(sColorUniform, sProgram->color, 1);

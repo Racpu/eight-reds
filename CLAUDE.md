@@ -58,7 +58,8 @@ No Mac, a pasta de trabalho tem scripts próprios que geram este repositório e 
 - A janela do bgfx tem 4 amostras quando a suavização e os "Icones animados" estão ligados, para os contornos dos ícones 3D do HUD (`sSmoothHud`).
 - No Windows, quem limita a velocidade é quase sempre o processador, não a placa: o trabalho por triângulo está em `gfx_sp_tri1` (`gfx_pc.c`) e na relva (`grass.c`).
 - `clear_all_surfaces` (`src/engine/surface_load.c`), comum ao Mac, evita que o jogo feche ao sair do deserto.
-- Não há no Windows: escolha do filtro das texturas e da resolução 3D.
+- Resolução 3D no Windows: a cena e os efeitos usam `sScene.width/height`, que pode ser menor do que a janela (`sWidth/sHeight`). No fim, `fs_enlarge.sc` amplia-a e o HUD é desenhado por cima, na resolução total. Janelas até 1000 pixéis de altura usam sempre tudo. Começa em 100% e grava-se em `gfx_scene_resolution` (no Mac, `gfx_resolution`, a começar em 75%).
+- Filtro das texturas no Windows: o bgfx só tem 16x, por isso 4x e 8x são limitados nos shaders, em `filtered` (`game.sh`). As texturas da cena que seguem a escolha do jogador têm de ser lidas por aí.
 
 ## A seguir
 

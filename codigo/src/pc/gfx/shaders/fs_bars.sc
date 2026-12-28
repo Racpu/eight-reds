@@ -112,7 +112,7 @@ void main()
 	vec3 dy = cross(n, dx);
 	vec2 uvdx = vec2(dot(gu, dx), dot(gv, dx));
 	vec2 uvdy = vec2(dot(gu, dy), dot(gv, dy));
-	vec4 tex0 = vec4(texture2DGrad(s_tex0, uv, uvdx, uvdy).rgb, 1.0);
+	vec4 tex0 = vec4(filtered(s_tex0, uv, uvdx, uvdy).rgb, 1.0);
 	Surface made = surface_of(tex0, uv, uvdx, uvdy, at, dx, dy, true, side, normal, side, vec4_splat(0.0), vec4_splat(0.0), camera, sun);
 	vec4 texel = combined(vec4(made.color, 1.0), vec4_splat(1.0), made.shine, v_fog, v_input1, v_input2, v_input3, v_input4, gl_FragCoord.xy);
 	float away = v_surface.w * along / max(from, 0.001);

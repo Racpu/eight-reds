@@ -2581,7 +2581,7 @@ index 48d53f8..b5b6d8f 100644
 +        guScale(scaleMat, scaleInterpolated[0], scaleInterpolated[1], scaleInterpolated[2]);
 +        sIntroScalePos = dlIter;
 diff --git a/src/pc/configfile.c b/src/pc/configfile.c
-index 10ff1e6..bf1aa07 100644
+index 10ff1e6..9315b97 100644
 --- a/src/pc/configfile.c
 +++ b/src/pc/configfile.c
 @@ -9,0 +10 @@
@@ -2590,7 +2590,7 @@ index 10ff1e6..bf1aa07 100644
 +    CONFIG_TYPE_STRING, // TEXTURE_PACK_NAME_SIZE characters, without spaces
 @@ -25,0 +28 @@ struct ConfigOption {
 +        char *stringValue;
-@@ -32,15 +35,43 @@ struct ConfigOption {
+@@ -32,15 +35,49 @@ struct ConfigOption {
 -bool configFullscreen            = false;
 -// Keyboard mappings (scancode values)
 -unsigned int configKeyA          = 0x26;
@@ -2627,7 +2627,13 @@ index 10ff1e6..bf1aa07 100644
 +unsigned int configAntialiasing  = 4;
 +unsigned int configRenderer      = 0;
 +unsigned int configFrameRate     = 1;
++#ifdef ENABLE_BGFX
++unsigned int configResolution    = 0;
++#define RESOLUTION_NAME "gfx_scene_resolution" // The other one was already in the files before it did anything here
++#else
 +unsigned int configResolution    = 1;
++#define RESOLUTION_NAME "gfx_resolution"
++#endif
 +unsigned int configFilter        = 3;
 +unsigned int configShowFps       = 2;
 +
@@ -2649,7 +2655,7 @@ index 10ff1e6..bf1aa07 100644
 +bool gCanDrawPuddles;
 +bool gCanDrawClouds;
 +bool gCanDrawParticles;
-@@ -50,14 +81,79 @@ static const struct ConfigOption options[] = {
+@@ -50,14 +87,79 @@ static const struct ConfigOption options[] = {
 -    {.name = "fullscreen",     .type = CONFIG_TYPE_BOOL, .boolValue = &configFullscreen},
 -    {.name = "key_a",          .type = CONFIG_TYPE_UINT, .uintValue = &configKeyA},
 -    {.name = "key_b",          .type = CONFIG_TYPE_UINT, .uintValue = &configKeyB},
@@ -2740,22 +2746,22 @@ index 10ff1e6..bf1aa07 100644
 +    {.name = "gfx_antialiasing",  .type = CONFIG_TYPE_UINT, .uintValue = &configAntialiasing},
 +    {.name = "gfx_renderer",      .type = CONFIG_TYPE_UINT, .uintValue = &configRenderer},
 +    {.name = "gfx_fps",           .type = CONFIG_TYPE_UINT, .uintValue = &configFrameRate},
-+    {.name = "gfx_resolution",    .type = CONFIG_TYPE_UINT, .uintValue = &configResolution},
++    {.name = RESOLUTION_NAME,     .type = CONFIG_TYPE_UINT, .uintValue = &configResolution},
 +    {.name = "gfx_filter",        .type = CONFIG_TYPE_UINT, .uintValue = &configFilter},
 +    {.name = "gfx_show_fps",      .type = CONFIG_TYPE_UINT, .uintValue = &configShowFps},
-@@ -148,0 +245,2 @@ void configfile_load(const char *filename) {
+@@ -148,0 +251,2 @@ void configfile_load(const char *filename) {
 +    // Those who already play keep the keys that they know
 +    controls_set_scheme(file == NULL ? SCHEME_PC : SCHEME_ORIGINAL);
-@@ -168,0 +267,4 @@ void configfile_load(const char *filename) {
+@@ -168,0 +273,4 @@ void configfile_load(const char *filename) {
 +                if (strcmp(tokens[0], "gfx_mario_weather") == 0) {
 +                    tokens[0] = "gfx_player_weather"; // The name it had before
 +                }
 +
-@@ -190,0 +293,3 @@ void configfile_load(const char *filename) {
+@@ -190,0 +299,3 @@ void configfile_load(const char *filename) {
 +                        case CONFIG_TYPE_STRING:
 +                            snprintf(option->stringValue, TEXTURE_PACK_NAME_SIZE, "%s", tokens[1]);
 +                            break;
-@@ -229,0 +335,3 @@ void configfile_save(const char *filename) {
+@@ -229,0 +341,3 @@ void configfile_save(const char *filename) {
 +            case CONFIG_TYPE_STRING:
 +                fprintf(file, "%s %s\n", option->name, option->stringValue);
 +                break;

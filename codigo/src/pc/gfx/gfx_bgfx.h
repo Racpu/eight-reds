@@ -2,6 +2,7 @@
 #define GFX_BGFX_H
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #include "gfx_rendering_api.h"
 
@@ -15,6 +16,8 @@ extern struct GfxRenderingAPI gfx_bgfx_api;
 enum Renderer gfx_bgfx_current(void);
 void gfx_bgfx_set_classic(void); // gfx_opengl.c draws instead of this one
 void gfx_bgfx_present(void);     // Shows the frame
+// Of the 3D scene. Returns false if the window is too small to choose.
+bool gfx_bgfx_get_scene_size(uint32_t *width, uint32_t *height);
 #endif
 
 #endif
