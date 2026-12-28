@@ -30,6 +30,7 @@ static s8 sSlot;       // Which of the two keys of an action
 static s8 sListening;  // Waiting for the new key
 
 static const char *const sSchemes[] = { "PC game", "Original", "Custom" };
+static const char *const sVisualModes[] = { "Classic", "Enhanced", "Custom" };
 #ifdef ENABLE_BGFX
 static const char *const sQuality[] = { "Low", "Medium", "High", "Maximum", "Custom" };
 #endif
@@ -74,7 +75,7 @@ const char *texture_packs_name(int index) {
 #endif
 
 enum OptionType { OPTION_BOOL, OPTION_FULLSCREEN, OPTION_LIST, OPTION_NUMBER, OPTION_SAMPLES, OPTION_PACK, OPTION_RESOLUTION, OPTION_QUALITY,
-                  OPTION_SCHEME, INFO_REFRESH_RATE };
+                  OPTION_MODE, OPTION_SCHEME, INFO_REFRESH_RATE };
 
 enum Page { PAGE_MAIN, PAGE_GRAPHICS, PAGE_CONTROLS, PAGE_CREDITS, PAGE_SCREEN, PAGE_SCENERY, PAGE_EFFECTS, PAGE_KEYS, PAGE_PAD, PAGE_LEAVE, NUM_PAGES };
 
@@ -100,6 +101,81 @@ static const char *const sActions[NUM_ACTIONS] = {
     "Move forward", "Move back", "Move left", "Move right", "Jump", "Attack and grab", "Crouch", "Pause",
     "Camera: up", "Camera: down", "Camera: left", "Camera: right", "Camera: mode",
 };
+
+static s32 num_packs(const char *setting);
+static const char *pack_name(const char *setting, s32 index);
+
+// Preferred installed pack for Enhanced mode ("Realista" / "Render96", or the first pack found)
+static const char *preferred_pack(const char *setting, const char *preferred) {
+    s32 count = num_packs(setting);
+    for (s32 i = 1; i < count; i++) {
+        if (strcmp(pack_name(setting, i), preferred) == 0) {
+            return pack_name(setting, i);
+        }
+    }
+    return count > 1 ? pack_name(setting, 1) : "original";
+}
+
+// Presets for Classic (0: original 1996 look, all mods/effects off) and Enhanced (1: all mods/effects on)
+static const struct { unsigned int *value; unsigned int modes[2]; } sModeLists[] = {
+    { &configWeather,      { 1, 0 } }, // Off / Automatic
+    { &configDaytime,      { 0, 1 } }, // Always day / Automatic
+    { &configAntialiasing, { 1, 4 } },
+    { &configFilter,       { 1, 3 } }, // Smooth / Sharp 8x
+    { &configRelief,       { 0, 1 } },
+    { &configGrass,        { 0, 1 } },
+    { &configParticles,    { 0, 1 } },
+};
+static const struct { bool *value; bool modes[2]; } sModeSwitches[] = {
+    { &configFarView,          { false, true } },
+    { &configHudModels,        { false, true } },
+    { &configTrees,            { false, true } },
+    { &configShadows,          { false, true } },
+    { &configFootprints,       { false, true } },
+    { &configPuddles,          { false, true } },
+    { &configTreasures,        { false, true } },
+    { &configPlayerWeather,    { false, true } },
+    { &configWater,            { false, true } },
+    { &configRain,             { false, true } },
+    { &configClouds,           { false, true } },
+    { &configWind,             { false, true } },
+    { &configWindPush,         { false, true } },
+    { &configHaze,             { false, true } },
+    { &configAmbientOcclusion, { false, true } },
+    { &configBloom,            { false, true } },
+    { &configRealisticColor,   { false, true } },
+};
+
+static s32 current_visual_mode(void) {
+    const char *tex[2] = { "original", preferred_pack(configTexturePack, "Realista") };
+    const char *mod[2] = { "original", preferred_pack(configModelPack, "Render96") };
+    for (s32 mode = 0; mode < 2; mode++) {
+        bool same = strcmp(configTexturePack, tex[mode]) == 0 && strcmp(configModelPack, mod[mode]) == 0;
+        for (size_t i = 0; i < ARRAY_COUNT(sModeLists) && same; i++) {
+            same = *sModeLists[i].value == sModeLists[i].modes[mode];
+        }
+        for (size_t i = 0; i < ARRAY_COUNT(sModeSwitches) && same; i++) {
+            same = *sModeSwitches[i].value == sModeSwitches[i].modes[mode];
+        }
+        if (same) {
+            return mode;
+        }
+    }
+    return 2; // Custom
+}
+
+static void set_visual_mode(s32 mode) {
+    const char *tex = mode == 0 ? "original" : preferred_pack(configTexturePack, "Realista");
+    const char *mod = mode == 0 ? "original" : preferred_pack(configModelPack, "Render96");
+    snprintf(configTexturePack, TEXTURE_PACK_NAME_SIZE, "%s", tex);
+    snprintf(configModelPack, TEXTURE_PACK_NAME_SIZE, "%s", mod);
+    for (size_t i = 0; i < ARRAY_COUNT(sModeLists); i++) {
+        *sModeLists[i].value = sModeLists[i].modes[mode];
+    }
+    for (size_t i = 0; i < ARRAY_COUNT(sModeSwitches); i++) {
+        *sModeSwitches[i].value = sModeSwitches[i].modes[mode];
+    }
+}
 
 #ifdef ENABLE_BGFX
 // The resolution is apart, on the same page
@@ -165,6 +241,7 @@ static const struct {
     const char *help;
 } sOptions[] = {
 #ifdef ENABLE_BGFX
+    { PAGE_MAIN, "Visuals", OPTION_MODE, NULL, NULL, 2, "" },
     { PAGE_GRAPHICS, "Quality", OPTION_QUALITY, NULL, NULL, 4, "Changes several options at once" },
 #endif
     { PAGE_GRAPHICS, "Full screen", OPTION_FULLSCREEN, &configFullscreen, sOffOn, 2, FULLSCREEN_HELP },
@@ -243,7 +320,7 @@ static bool is_option(s32 row) {
 // The old renderer doesn't know what these are about
 static bool needs_effects(s32 option) {
     const void *value = sOptions[option].value;
-    return sOptions[option].type == OPTION_QUALITY || value == &configAntialiasing || value == &configFilter || value == &configResolution
+    return sOptions[option].type == OPTION_MODE || sOptions[option].type == OPTION_QUALITY || value == &configAntialiasing || value == &configFilter || value == &configResolution
            || value == &configDaytime || value == &configParticles || value == &configHaze
            || value == &configAmbientOcclusion || value == &configBloom || value == &configRealisticColor;
 }
@@ -373,6 +450,10 @@ static void change_option(s32 index, s32 step) {
             set_quality(value == 4 ? 2 : (value + step + count) % count);
 #endif
             break;
+        case OPTION_MODE:
+            value = current_visual_mode();
+            set_visual_mode(value == 2 ? (step < 0 ? 0 : 1) : (value + 1) % 2);
+            break;
         case OPTION_LIST:
         case OPTION_RESOLUTION:
             value = *(unsigned int *) sOptions[index].value;
@@ -430,6 +511,9 @@ static void option_text(s32 index, char *buf, size_t size) {
 #ifdef ENABLE_BGFX
             snprintf(buf, size, "%s", sQuality[current_quality()]);
 #endif
+            break;
+        case OPTION_MODE:
+            snprintf(buf, size, "%s", sVisualModes[current_visual_mode()]);
             break;
         case INFO_REFRESH_RATE:
 #ifdef HAVE_GFX_SDL
@@ -738,6 +822,13 @@ static const char *option_help(s32 index) {
         return "Close and reopen the game to change";
     }
 #endif
+    if (sOptions[index].type == OPTION_MODE) {
+        switch (current_visual_mode()) {
+            case 0: return "Original 1996 look. All mods and effects off";
+            case 1: return "All mods, shaders and effects on";
+            default: return "Your own mix. Change for Classic or Enhanced";
+        }
+    }
     if (sOptions[index].type == OPTION_SCHEME) {
         switch (controls_scheme()) {
             case SCHEME_PC: return "WASD, Space jumps, Shift crouches, Enter pauses";
