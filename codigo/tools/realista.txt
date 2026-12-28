@@ -132,6 +132,7 @@ textures/water/jrb_textures.02800.rgba16 replace coast_sand_01 1
 textures/water/jrb_textures.0A800.rgba16 detail wetstone .9
 textures/spooky/bbh_textures.05000.rgba16 detail castle_brick_02_red .9
 textures/spooky/bbh_textures.09000.rgba16 detail castle_brick_02_red .9
+textures/spooky/bbh_textures.0A000.rgba16 replace cobblestone_floor_04 .95
 levels/ssl/2.rgba16 replace aerial_sand .95
 levels/ssl/7.rgba16 replace sandstone_cracks .95
 levels/ssl/3.rgba16 detail sandstone_cracks .9
@@ -408,7 +409,7 @@ textures/snow/ccm_textures.05800.rgba16 detail brown_planks_03 .85
 textures/snow/ccm_textures.06800.rgba16 detail brown_planks_03 .8
 textures/snow/ccm_textures.07000.rgba16 own .02
 textures/spooky/bbh_textures.00000.rgba16 own .04 metal .60 .40
-textures/spooky/bbh_textures.00800.rgba16 detail brown_planks_03 .85
+textures/spooky/bbh_textures.00800.rgba16 own .004
 textures/spooky/bbh_textures.01800.rgba16 own .007
 textures/spooky/bbh_textures.02800.rgba16 own .007
 textures/spooky/bbh_textures.03800.rgba16 detail brown_planks_03 .85
@@ -418,7 +419,6 @@ textures/spooky/bbh_textures.06800.rgba16 own .004
 textures/spooky/bbh_textures.07000.rgba16 own .008
 textures/spooky/bbh_textures.08000.rgba16 own .02 metal .70 .15 cool
 textures/spooky/bbh_textures.08800.rgba16 detail brown_planks_03 .85
-textures/spooky/bbh_textures.0A000.rgba16 own .03 metal .70 .40
 textures/water/jrb_textures.00000.rgba16 own .02
 textures/water/jrb_textures.00800.rgba16 own .02
 textures/water/jrb_textures.03800.rgba16 own .02
