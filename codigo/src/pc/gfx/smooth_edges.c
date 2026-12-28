@@ -162,15 +162,15 @@ static void remember_edge(const struct Corner *a, const struct Corner *b, const 
         e->faces[found].texture = NULL;
         e->num_faces++;
     }
+    if (fixed && !e->fixed && sFixedCount < EDGE_TABLE_SIZE) {
+        e->fixed = 1;
+        memcpy(sFixed[sFixedCount].ends[0], a->position, sizeof(a->position));
+        memcpy(sFixed[sFixedCount].ends[1], b->position, sizeof(b->position));
+        sFixed[sFixedCount++].edge = e - sEdges;
+    }
     if (texture != NULL) {
         // It can be a different one than the last time, for example at night
         e->faces[found].texture = texture;
-        if (fixed && !e->fixed) {
-            e->fixed = 1;
-            memcpy(sFixed[sFixedCount].ends[0], a->position, sizeof(a->position));
-            memcpy(sFixed[sFixedCount].ends[1], b->position, sizeof(b->position));
-            sFixed[sFixedCount++].edge = e - sEdges;
-        }
         for (int k = 0; k < 3; k++) {
             e->faces[found].color[k] = 0.5f * (color_a[k] + color_b[k]);
         }
@@ -359,7 +359,7 @@ static void add_flat_seam(struct SmoothTriangle *out, int *count, const int16_t 
     }
 }
 
-// Adds an edge if the surface bends away behind it, or another texture begins there
+// Adds an edge if the surface bends away behind it, another texture begins there, or a flat floor ends at a wall/cliff/slope
 static void add_sharp_edge(struct SmoothTriangle *out, int *count, const int16_t *positions[3], const struct Corner *a, const struct Corner *b,
                            const struct Corner *inside, const float *normal, const void *texture) {
     float away[3], distances[3];
@@ -376,7 +376,25 @@ static void add_sharp_edge(struct SmoothTriangle *out, int *count, const int16_t
             break;
         }
     }
+    bool coplanar_beside = false;
+    struct Edge *e = find_edge(a, b, false);
+    if (e != NULL && e->num_faces == 1) {
+        const struct Edge *beside = edge_beside(e, a, b);
+        for (int i = 0; beside != NULL && i < beside->num_faces; i++) {
+            if (dot(beside->faces[i].normal, normal) > SAME) {
+                coplanar_beside = true;
+                break;
+            }
+        }
+    }
+    bool is_boundary = !coplanar_beside;
+    if (is_boundary && normal[1] > 0.85f) {
+        added = true;
+    }
     if (added) {
+        if (is_boundary) {
+            out->boundary_mask += (float) (1 << *count);
+        }
         for (int i = 0; i < 3; i++) {
             out->distances[i][*count] = distances[i];
         }
@@ -404,6 +422,7 @@ void smooth_edges_triangle(const int16_t *positions[3], const float normal[3], c
         memset(out->neighbors, 0, sizeof(out->neighbors));
         memset(out->distances, 0, sizeof(out->distances));
         memset(out->seams, 0, sizeof(out->seams));
+        out->boundary_mask = 0.0f;
     }
     if (dot(normal, normal) < 0.5f) {
         return; // No area
@@ -442,13 +461,22 @@ void smooth_edges_triangle(const int16_t *positions[3], const float normal[3], c
     }
 
     int count = 0;
+    const struct Corner *beyonds[3] = { NULL, NULL, NULL };
+    // First pass: direct edges of this triangle so boundaries are never crowded out by neighbor edges
     for (int i = 0; i < 3; i++) {
         struct Corner *a = corners[(i + 1) % 3], *b = corners[(i + 2) % 3];
-        const struct Corner *beyond = flat_neighbor(a, b, corners[i], normal);
-        if (beyond == NULL) {
+        beyonds[i] = flat_neighbor(a, b, corners[i], normal);
+        if (beyonds[i] == NULL) {
             add_sharp_edge(out, &count, positions, a, b, corners[i], normal, look->texture);
         } else {
             add_flat_seam(out, &count, positions, a, b, corners[i], normal, look->texture);
+        }
+    }
+    // Second pass: sharp edges of coplanar neighbor triangles (for smooth rounding and puddle setback across sliver triangles)
+    for (int i = 0; i < 3; i++) {
+        if (beyonds[i] != NULL) {
+            struct Corner *a = corners[(i + 1) % 3], *b = corners[(i + 2) % 3];
+            const struct Corner *beyond = beyonds[i];
             if (flat_neighbor(a, beyond, b, normal) == NULL) {
                 add_sharp_edge(out, &count, positions, a, beyond, b, normal, look->texture);
             }

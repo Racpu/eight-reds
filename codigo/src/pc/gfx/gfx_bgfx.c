@@ -56,7 +56,7 @@ struct Vertex {
 
 // What gfx_pc.c adds to each vertex: its position, its smooth normal, and for the whole triangle the normal, the camera, the
 // sun and the normals of 4 neighbors. Then the distances to 4 edges and the seams there.
-#define SURFACE_FLOATS 35
+#define SURFACE_FLOATS 36
 #define SURFACE_OF_TRIANGLE 21 // From the normal to the last neighbor
 
 // For surfaces with relief. In the order of the attributes in create_resources.
@@ -891,6 +891,7 @@ static void gfx_bgfx_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t 
             memcpy(m->of_triangle, in + 6, sizeof(m->of_triangle));
             memcpy(m->edges, in + 27, sizeof(m->edges));
             memcpy(m->seams, in + 31, sizeof(m->seams));
+            m->unused[0] = in[35];
             if (sDecal && i % 3 == 2) {
                 lift_triangle((float *) (buffer.data + (i - 2) * stride), (float *) (buffer.data + (i - 1) * stride), out->position);
             }

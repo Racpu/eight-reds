@@ -3247,7 +3247,7 @@ index 7bc9745..1c08b06 100644
 @@ -26,0 +30 @@
 +#endif
 diff --git a/src/pc/gfx/gfx_pc.c b/src/pc/gfx/gfx_pc.c
-index 15d7b94..480f4e8 100644
+index 15d7b94..8111af4 100644
 --- a/src/pc/gfx/gfx_pc.c
 +++ b/src/pc/gfx/gfx_pc.c
 @@ -17,0 +18,4 @@
@@ -3680,7 +3680,7 @@ index 15d7b94..480f4e8 100644
 +            for (int k = 0; k < 3; k++) {
 +                buf_vbo[buf_vbo_len++] = fog[k] * dim;
 +            }
-@@ -920,0 +1243,20 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
+@@ -920,0 +1243,21 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
 +        if (gfx_rapi->wants_surface) {
 +            static const float no_normal[3] = { 0, 0, 0 };
 +            const float *values[9] = { v_arr[i]->ob, smooth.corners[i], normal, surface.camera, surface.sun,
@@ -3700,14 +3700,15 @@ index 15d7b94..480f4e8 100644
 +            for (int j = 0; j < 4; j++) {
 +                buf_vbo[buf_vbo_len++] = smooth.seams[j];
 +            }
++            buf_vbo[buf_vbo_len++] = smooth.boundary_mask;
 +        }
-@@ -1090 +1432 @@ static void gfx_dp_load_block(uint8_t tile, uint32_t uls, uint32_t ult, uint32_t
+@@ -1090 +1433 @@ static void gfx_dp_load_block(uint8_t tile, uint32_t uls, uint32_t ult, uint32_t
 -    assert(size_bytes <= 4096 && "bug: too big texture");
 +    assert((size_bytes <= 4096 || hd_models_texture(rdp.texture_to_load.addr) != NULL) && "bug: too big texture");
-@@ -1121 +1463 @@ static void gfx_dp_load_tile(uint8_t tile, uint32_t uls, uint32_t ult, uint32_t
+@@ -1121 +1464 @@ static void gfx_dp_load_tile(uint8_t tile, uint32_t uls, uint32_t ult, uint32_t
 -    assert(size_bytes <= 4096 && "bug: too big texture");
 +    assert((size_bytes <= 4096 || hd_models_texture(rdp.texture_to_load.addr) != NULL) && "bug: too big texture");
-@@ -1369,0 +1712,26 @@ static void gfx_run_dl(Gfx* cmd) {
+@@ -1369,0 +1713,26 @@ static void gfx_run_dl(Gfx* cmd) {
 +            case (uint8_t)G_NOOP:
 +                if (cmd->words.w1 == GFX_TAG_SCENE_END && gfx_rapi->scene_end != NULL) {
 +                    gfx_flush();
@@ -3734,9 +3735,9 @@ index 15d7b94..480f4e8 100644
 +                    gfx_rapi->draw_sky(cmd->words.w1 & 0xFF);
 +                }
 +                break;
-@@ -1604,0 +1973 @@ static void gfx_sp_reset() {
+@@ -1604,0 +1974 @@ static void gfx_sp_reset() {
 +    surface.valid = false;
-@@ -1676,0 +2046,5 @@ void gfx_run(Gfx *commands) {
+@@ -1676,0 +2047,5 @@ void gfx_run(Gfx *commands) {
 +    if (gfx_rapi->texture_reload_needed != NULL && gfx_rapi->texture_reload_needed()) {
 +        gfx_texture_cache.pool_pos = 0;
 +        memset(gfx_texture_cache.hashmap, 0, sizeof(gfx_texture_cache.hashmap));
@@ -3750,11 +3751,11 @@ index 0ad4a30..02a88ea 100644
 +void gfx_pc_world_up(float out[3]);
 +bool gfx_pc_is_object(void);
 diff --git a/src/pc/gfx/gfx_rendering_api.h b/src/pc/gfx/gfx_rendering_api.h
-index ed6f1c4..ae1a82c 100644
+index ed6f1c4..d1be658 100644
 --- a/src/pc/gfx/gfx_rendering_api.h
 +++ b/src/pc/gfx/gfx_rendering_api.h
 @@ -9,0 +10,2 @@ struct ShaderProgram;
-+#define SURFACE_FLOATS 35
++#define SURFACE_FLOATS 36
 +
 @@ -32,0 +35,19 @@ struct GfxRenderingAPI {
 +

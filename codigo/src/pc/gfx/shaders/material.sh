@@ -489,7 +489,7 @@ float near_seam(float near_by, float seam, float edge)
 }
 
 // Lit is the normal that the original light is made with
-Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx, vec3 dy, bool bars, vec3 n, vec3 rounded, vec3 lit, vec4 edges, vec4 seams, vec3 camera, vec3 sun)
+Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx, vec3 dy, bool bars, vec3 n, vec3 rounded, vec3 lit, vec4 edges, vec4 seams, float boundary_mask, vec3 camera, vec3 sun)
 {
 	bool natural = MAPPING0 > 1.5;
 	int quicksand = int(length(n) + 0.5) - 1;
@@ -580,11 +580,33 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 		on_map = in_world(p, camera, sun);
 		float hollow = hollows(on_map, CHOSEN);
 		float blur = 0.0022 * max(length(dx), length(dy));
+		// Organic setback from walls, cliffs, ledges and slope transitions so puddles never end in a straight polygon line
+		float shore_wobble = 0.55 * noise3(p / 46.0 + vec3_splat(13.0)) + 0.30 * noise3(p / 19.0 + vec3_splat(29.0)) + 0.15 * (1.0 - l.height);
+		float boundary_drop = 0.0;
+		float bmask = floor(boundary_mask + 0.5);
+		if (bmask > 0.5)
+		{
+			float reach_w = 24.0 + 48.0 * shore_wobble;
+			UNROLL
+			for (int i = 0; i < 4; i++)
+			{
+				float bit = mod(floor(bmask / exp2(float(i))), 2.0);
+				float d = i == 0 ? edges.x : i == 1 ? edges.y : i == 2 ? edges.z : edges.w;
+				if (bit > 0.5)
+				{
+					float prox = 1.0 - smoothstep(0.0, reach_w, d);
+					boundary_drop = max(boundary_drop, prox * prox * 0.48);
+				}
+			}
+		}
+		float smooth_up = dot(rounded, world_up);
+		float slope_drop = smooth_up < 0.999 ? smoothstep(0.999, 0.986, smooth_up) * (0.34 + 0.16 * shore_wobble) : 0.0;
+		float edge_pull = max(boundary_drop, slope_drop);
 		// Water collects in stone/brick crevices and ground hollows first, leaving raised stones dry
-		pool = pool_at(hollow - (l.height - 0.5) * 0.065, level_up, PUDDLES, blur);
+		pool = pool_at(hollow - (l.height - 0.5) * 0.065 - edge_pull, level_up, PUDDLES, blur);
 		mud = mud_at(hollow + (l.height - 0.5) * 0.05, level_up, MUD, blur) * (two ? saturate(green + 0.6) * 0.4 + 0.6 : 1.0);
 		float edge = 1.06 - 0.40 * PUDDLES;
-		l.color *= 1.0 - 0.26 * smoothstep(edge - 0.09, edge, hollow - (l.height - 0.5) * 0.04) * smoothstep(0.980, 0.996, level_up) * smoothstep(0.0, 0.15, PUDDLES);
+		l.color *= 1.0 - 0.26 * smoothstep(edge - 0.09, edge, hollow - (l.height - 0.5) * 0.04 - edge_pull) * smoothstep(0.980, 0.996, level_up) * smoothstep(0.0, 0.15, PUDDLES);
 		BRANCH
 		if (mud > 0.0)
 		{
@@ -776,5 +798,5 @@ Surface surface_at(vec4 original, vec2 uv, vec4 place, vec3 smooth_normal, vec4 
 	rounded = bent(rounded, n, flat3.xyz, edges.y, width);
 	rounded = bent(rounded, n, vec3(flat3.w, flat4.xy), edges.z, width);
 	rounded = bent(rounded, n, vec3(flat4.zw, flat5.x), edges.w, width);
-	return surface_of(original, uv, dFdx(uv), dFdy(uv), p, dFdx(p), dFdy(p), false, flat0.xyz, rounded, place.w > 0.5 ? smoothed : n, edges, vec4(flat5.yzw, flat6.x), camera, sun);
+	return surface_of(original, uv, dFdx(uv), dFdy(uv), p, dFdx(p), dFdy(p), false, flat0.xyz, rounded, place.w > 0.5 ? smoothed : n, edges, vec4(flat5.yzw, flat6.x), flat6.y, camera, sun);
 }
