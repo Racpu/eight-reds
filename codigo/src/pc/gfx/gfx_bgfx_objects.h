@@ -47,10 +47,10 @@ static enum ObjectKind object_kind(void) {
 
 static void set_object(enum ObjectKind kind) {
     static const float colors[][2][3] = {
-        { { 1.00f, 0.60f, 0.01f }, { 1.00f, 0.87f, 0.04f } }, // Star
-        { { 1.00f, 0.60f, 0.02f }, { 1.00f, 0.88f, 0.08f } }, // Yellow coin
-        { { 0.05f, 0.24f, 1.00f }, { 0.28f, 0.70f, 1.00f } }, // Blue coin
-        { { 0.86f, 0.01f, 0.03f }, { 1.00f, 0.13f, 0.11f } }, // Red coin
+        { { 0.76f, 0.50f, 0.01f }, { 0.96f, 0.76f, 0.05f } }, // Star (rich deep gold)
+        { { 0.74f, 0.48f, 0.01f }, { 0.95f, 0.74f, 0.06f } }, // Yellow coin (rich deep gold)
+        { { 0.02f, 0.14f, 0.72f }, { 0.14f, 0.46f, 0.95f } }, // Blue coin (deep sapphire blue)
+        { { 0.60f, 0.01f, 0.02f }, { 0.90f, 0.08f, 0.06f } }, // Red coin (deep ruby red)
     };
     const struct SceneEffects *scene = &gSceneEffects;
     const int part = sObjects.part;

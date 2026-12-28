@@ -388,7 +388,7 @@ bool treasure_at(inout Particle o, uint n)
 	vec4 place = item(64 + 2 * treasure);
 	int kind = int(item(65 + 2 * treasure).x + 0.5);
 	bool star = kind == 0;
-	vec3 color = star ? vec3(1.0, 0.80, 0.16) : kind == 1 ? vec3(1.0, 0.76, 0.18) : kind == 2 ? vec3(0.28, 0.56, 1.0) : vec3(1.0, 0.24, 0.16);
+	vec3 color = star ? vec3(0.98, 0.74, 0.10) : kind == 1 ? vec3(0.96, 0.70, 0.10) : kind == 2 ? vec3(0.14, 0.42, 0.96) : vec3(0.92, 0.12, 0.08);
 	vec3 middle = place.xyz;
 	float radius = place.w;
 	vec3 to_camera = CAMERA - middle;

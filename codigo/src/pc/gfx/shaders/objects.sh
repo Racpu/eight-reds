@@ -97,21 +97,21 @@ vec3 polished(vec3 c, vec3 p, vec3 n, bool has_normal)
 		tone = max(tone, 0.25);
 	}
 
-	vec3 made = mix(deep.rgb, bright.rgb, smoothstep(0.35, 1.0, tone)) * (0.60 + 0.48 * tone);
-	c = mix(c, made, 0.92 * k);
+	vec3 made = mix(deep.rgb, bright.rgb, smoothstep(0.32, 0.98, tone)) * (0.54 + 0.44 * tone);
+	c = mix(c, made, 0.86 * k);
 	if (has_normal)
 	{
-		c *= mix(1.0, 0.74 + 0.42 * saturate(0.35 + 0.65 * dot(n, OBJECT_SUN)), k);
+		c *= mix(1.0, 0.68 + 0.44 * saturate(0.30 + 0.70 * dot(n, OBJECT_SUN)), k);
 		vec3 view = normalize(OBJECT_CAMERA - p);
 		vec3 mirrored = reflect(-view, n);
-		float shine = 0.75 * pow(saturate(dot(n, normalize(OBJECT_SUN + view))), 34.0) + 0.16 * smoothstep(0.0, 0.35, mirrored.y)
-			+ 0.26 * pow(1.0 - saturate(dot(n, view)), 3.0);
+		float shine = 0.78 * pow(saturate(dot(n, normalize(OBJECT_SUN + view))), 38.0) + 0.15 * smoothstep(0.0, 0.35, mirrored.y)
+			+ 0.24 * pow(1.0 - saturate(dot(n, view)), 3.2);
 		// Light that runs over it now and then
-		shine += 0.45 * smoothstep(0.88, 1.0, sin(dot(p, vec3(0.021, 0.030, 0.017)) - OBJECT_TIME * 2.1));
-		c += mix(bright.rgb, vec3_splat(1.0), 0.55) * shine * k * (vec3_splat(1.0) - 0.45 * saturate(c));
+		shine += 0.44 * smoothstep(0.88, 1.0, sin(dot(p, vec3(0.021, 0.030, 0.017)) - OBJECT_TIME * 2.1));
+		c += mix(bright.rgb, vec3_splat(1.0), 0.52) * shine * k * (vec3_splat(1.0) - 0.40 * saturate(c));
 	}
-	// They stay bright at night, and the blue light doesn't turn yellow into green
-	return c * mix(vec3_splat(1.0), vec3(2.2, 1.12, 1.4), bright.w * k);
+	// They stay rich and vibrant at night without turning pale or green
+	return c * mix(vec3_splat(1.0), vec3(1.55, 1.25, 1.05), bright.w * k);
 }
 
 // Glossy paint on metal, with scratches. own is the place on the object, so that scratches turn with it.

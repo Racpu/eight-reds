@@ -293,16 +293,62 @@ vec4 water_color(vec3 shade, vec2 tex, vec3 p, vec3 side, vec3 camera, vec2 pixe
 	}
 	if (steep > 0.0)
 	{
-		// Falling water. The game moves the texture along x.
-		vec2 q = tex.yx;
-		float wide = flow_noise(q * vec2(7.0, 3.0), 3.0);
-		float thin = flow_noise(q * vec2(26.0, 5.0) + vec2(4.0, 0.0), 5.0);
-		float drops = flow_noise(q * vec2(61.0, 19.0), 19.0);
-		float white = smoothstep(0.42, 0.95, 0.5 * wide + 0.38 * thin + 0.26 * drops);
-		vec3 falling = mix(ground_color, body * (0.75 + 0.5 * thin), 0.78);
-		falling = mix(falling, vec3(0.92, 0.96, 1.0) * (vec3_splat(0.5) + 0.5 * shade), 0.18 + 0.72 * white);
+		// Realistic world-space rushing waterfall (consistent fine detail on both huge cliffs like TTM and small streams)
+		vec2 h_norm = normalize(vec2(n.x, n.z) + vec2(1e-5, 0.0));
+		float across = dot(p.xz, vec2(-h_norm.y, h_norm.x));
+		float fine_fade = saturate(1.8 - footprint / 18.0);
+		float micro_fade = saturate(1.6 - footprint / 9.0);
+
+		// Multi-scale downward-falling water sheets, turbulent ribbons, aerated threads, and spray droplets
+		vec3 s1 = water_noise(vec2(across / 110.0, p.y / 320.0 + TIME_NOW * 2.20));
+		vec3 s2 = water_noise(vec2(across / 42.0 + s1.y * 0.42, p.y / 145.0 + TIME_NOW * 4.10));
+		vec3 s3 = water_noise(vec2(across / 16.5 + s2.y * 0.32, p.y / 68.0 + TIME_NOW * 6.80));
+		vec3 s4 = water_noise(vec2(across / 7.5 - s2.y * 0.20, p.y / 30.0 + TIME_NOW * 9.20));
+
+		float v1 = 0.5 + 0.5 * s1.x;
+		float v2 = 0.5 + 0.5 * s2.x;
+		float v3 = (0.5 + 0.5 * s3.x) * fine_fade + 0.5 * (1.0 - fine_fade);
+		float v4 = (0.5 + 0.5 * s4.x) * micro_fade + 0.5 * (1.0 - micro_fade);
+
+		// Refracted wet cliff / underwater floor behind thinner water curtains
+		vec2 wf_bend = vec2(s2.y * 0.65 + s3.y * 0.35 * fine_fade, (s1.z * 0.5 + s2.z * 0.5)) * 0.011;
+		vec2 wf_uv = here + clamp(wf_bend, vec2_splat(-0.02), vec2_splat(0.02));
+		vec3 wf_behind = behind_z(wf_uv) > surface_z ? texture2DLod(s_behind, wf_uv, 0.0).rgb : ground_color;
+		if (ground_z > FAR_Z)
+		{
+			wf_behind /= max(DAY_LIGHT, vec3_splat(0.1));
+		}
+
+		// Perturbed rushing-water normal for Fresnel sky sheen and sunlight sparkle
+		vec3 tangent = vec3(-h_norm.y, 0.0, h_norm.x);
+		float dx_wf = (s1.y * 0.25 + s2.y * 0.45 + s3.y * 0.30 * fine_fade) * 0.65;
+		float dy_wf = (s1.z * 0.20 + s2.z * 0.40 + s3.z * 0.25 * fine_fade) * 0.38;
+		vec3 wf_n = normalize(n - tangent * dx_wf - vec3(0.0, dy_wf, 0.0));
+		float wf_fresnel = 0.06 + 0.62 * pow(1.0 - saturate(dot(wf_n, view)), 3.2);
+		float wf_sunlight = OPEN_SKY * (1.0 - 0.85 * RAIN);
+		float wf_glint = pow(saturate(dot(reflect(-view, wf_n), SUN)), 56.0) * 0.85 + pow(saturate(dot(reflect(-view, wf_n), SUN)), 14.0) * 0.14;
+		vec3 wf_sun_tint = mix(vec3(1.0, 0.97, 0.90), vec3(1.0, 0.78, 0.50), saturate(1.0 - SUN.y * 2.2));
+
+		// Translucent rushing turquoise-blue water body + crisp aerated whitewater ribbons + falling mist spray
+		float curtain = saturate(0.28 + 0.52 * v1 + 0.28 * v2);
+		float ribbons = smoothstep(0.46, 0.88, 0.42 * v1 + 0.38 * v2 + 0.28 * v3);
+		float spray = smoothstep(0.58, 0.94, 0.45 * v3 + 0.55 * v4) * micro_fade;
+		// Churning frothy whitewater where the waterfall plunges near rock/pool floor, plus soft edge feathering
+		float plunge_churn = falls(0.0, 115.0, thickness + (v1 - 0.5) * 48.0 + (v2 - 0.5) * 26.0) * (0.55 + 0.45 * v3);
+		float foam_amt = saturate(ribbons * 0.72 + spray * 0.34 + plunge_churn * 0.68);
+		float edge_soft = smoothstep(0.0, 22.0, thickness + v2 * 16.0);
+
+		vec3 water_tint = mix(body * vec3(0.70, 0.88, 1.02), body * vec3(0.86, 0.96, 1.08), v2) * (0.68 + 0.36 * saturate(0.35 + 0.65 * dot(wf_n, SUN)));
+		vec3 falling = mix(wf_behind * mix(vec3_splat(1.0), body / brightest, 0.38), water_tint, saturate(curtain * 0.72));
+		falling = mix(falling, SKY * (OPEN_SKY > 0.0 ? 0.92 : 0.75), wf_fresnel * 0.45 * (1.0 - foam_amt * 0.6));
+		falling += wf_glint * wf_sunlight * wf_sun_tint * (0.45 + 0.55 * v3);
+		vec3 foam_col = vec3(0.94, 0.97, 1.0) * (vec3_splat(0.52) + 0.48 * shade) * (0.85 + 0.22 * saturate(dot(wf_n, SUN)));
+		falling = mix(falling, foam_col, foam_amt * 0.88);
+		// Feather razor-sharp polygon seams against rock/pool
+		falling = mix(wf_behind, falling, saturate(edge_soft + foam_amt * 0.55));
+
 		result = mix(result, falling, steep);
-		seen_ground = mix(seen_ground, 0.2, steep);
+		seen_ground = mix(seen_ground, clamp(1.0 - saturate(curtain * 0.58 + foam_amt * 0.42), 0.10, 0.62), steep);
 	}
 	if (in_sky)
 	{

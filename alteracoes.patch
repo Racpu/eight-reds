@@ -490,15 +490,18 @@ index 17f298d..eed9e16 100644
 @@ -334,0 +338 @@ void bhv_piranha_plant_loop(void) {
 +#endif
 diff --git a/src/game/behaviors/sound_waterfall.inc.c b/src/game/behaviors/sound_waterfall.inc.c
-index 5763ac8..6ab5654 100644
+index 5763ac8..ee6b4b0 100644
 --- a/src/game/behaviors/sound_waterfall.inc.c
 +++ b/src/game/behaviors/sound_waterfall.inc.c
-@@ -4,0 +5,7 @@ void bhv_waterfall_sound_loop(void) {
+@@ -4,0 +5,10 @@ void bhv_waterfall_sound_loop(void) {
 +#ifndef TARGET_N64
-+    if (o->oTimer % 8 == 0 && o->oDistanceToMario < 9000.0f) {
++    if (o->oTimer % 5 == 0 && o->oDistanceToMario < 9500.0f) {
 +        f32 water = find_water_level(o->oPosX, o->oPosZ);
-+        if (water > FLOOR_LOWER_LIMIT_MISC)
-+            particles_burst(BURST_WATERFALL, o->oPosX, water, o->oPosZ, 1.0f);
++        if (water > FLOOR_LOWER_LIMIT_MISC) {
++            f32 spreadX = (random_float() - 0.5f) * 260.0f;
++            f32 spreadZ = (random_float() - 0.5f) * 260.0f;
++            particles_burst(BURST_WATERFALL, o->oPosX + spreadX, water + 8.0f, o->oPosZ + spreadZ, 1.35f);
++        }
 +    }
 +#endif
 diff --git a/src/game/behaviors/triplet_butterfly.inc.c b/src/game/behaviors/triplet_butterfly.inc.c
@@ -1065,7 +1068,7 @@ index 8c7de52..a546878 100644
 +#endif
 +
 diff --git a/src/game/ingame_menu.c b/src/game/ingame_menu.c
-index 6bf1673..ddbc800 100644
+index 6bf1673..d4f9df6 100644
 --- a/src/game/ingame_menu.c
 +++ b/src/game/ingame_menu.c
 @@ -24,0 +25,4 @@
@@ -1128,6 +1131,9 @@ index 6bf1673..ddbc800 100644
 @@ -1237,0 +1291,2 @@ void handle_dialog_text_and_pages(s8 colorMode, struct DialogEntry *dialog, s8 l
 +        sInterpolatedDialogOffset = gDialogScrollOffsetY + dialog->linesPerBox;
 +        sInterpolatedDialogOffsetPos = gDisplayListHead;
+@@ -2165 +2220 @@ void render_pause_red_coins(void) {
+-        print_animated_red_coin(GFX_DIMENSIONS_FROM_RIGHT_EDGE(30) - x * 20, 16);
++        print_animated_red_coin(72 + x * 18, 105);
 @@ -2629,0 +2685,18 @@ s16 render_pause_courses_and_castle(void) {
 +#ifndef TARGET_N64
 +            if (photo_mode_consume_menu_request()) {
@@ -1147,6 +1153,9 @@ index 6bf1673..ddbc800 100644
 +                return MENU_OPT_TITLE;
 +            }
 +#endif
+@@ -2634 +2707 @@ s16 render_pause_courses_and_castle(void) {
+-                render_pause_course_options(99, 93, &gDialogLineNum, 15);
++                render_pause_course_options(99, 82, &gDialogLineNum, 15);
 @@ -2659,0 +2733,18 @@ s16 render_pause_courses_and_castle(void) {
 +#ifndef TARGET_N64
 +            if (photo_mode_consume_menu_request()) {

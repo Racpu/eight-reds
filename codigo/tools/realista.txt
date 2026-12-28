@@ -27,7 +27,7 @@ photo ice natural 520 .022 0 0 0 =ice - 16 .52
 photo carpet uv 0 .012 0 0 0 =carpet - 0 .06
 photo tiles uv 0 .018 0 0 0 =tiles - 10 .36
 photo plaster masonry 480 .010 0 0 0 =plaster - 14 .08
-photo darkwood uv 0 .016 0 0 0 =darkwood - 12 .24
+photo darkwood uv 0 .008 0 0 0 =darkwood - 16 .08
 photo brass uv 0 .014 0 0 0 =brass - 10 .46
 photo basalt natural 640 .038 0 0 0 =basalt - 18 .14
 photo wetstone masonry 480 .032 0 0 0 =wetstone - 16 .32
@@ -157,8 +157,8 @@ levels/bbh/0.rgba16 replace darkwood .95
 levels/bbh/4.rgba16 replace darkwood .95
 # Drawings with a relief of their own
 levels/bbh/2.rgba16 own .04 metal .85 .40
-levels/bbh/5.rgba16 own .024 on darkwood .45
-levels/bbh/6.rgba16 own .024 on darkwood .45
+levels/bbh/5.rgba16 own .008
+levels/bbh/6.rgba16 own .008
 levels/bitdw/0.rgba16 own .028 on basalt .55
 levels/bitdw/1.rgba16 own .028 on basalt .55
 levels/bitdw/2.rgba16 own .028 on basalt .55
@@ -214,10 +214,10 @@ levels/castle_inside/34.rgba16 own .016 on canvas .45
 levels/castle_inside/35.rgba16 own .016 on canvas .45
 levels/castle_inside/36.rgba16 own .016 on canvas .45
 levels/castle_inside/29.rgba16 smooth 3
-levels/ccm/0.rgba16 own .02
+levels/ccm/0.rgba16 detail brown_planks_03 .9
 levels/ccm/1.rgba16 own .02
 levels/ccm/11.rgba16 own .02
-levels/ccm/2.rgba16 own .02
+levels/ccm/2.rgba16 detail brown_planks_03 .8
 levels/ccm/3.rgba16 own .02
 levels/ccm/4.rgba16 own .02
 levels/ccm/7.rgba16 own .02
@@ -398,26 +398,26 @@ textures/sky/rr_textures.06000.rgba16 own .02
 textures/sky/rr_textures.07000.rgba16 own .02
 textures/sky/rr_textures.07800.rgba16 own .02
 textures/sky/rr_textures.08000.rgba16 own .02
-textures/snow/ccm_textures.00000.rgba16 own .02
+textures/snow/ccm_textures.00000.rgba16 detail brown_planks_03 .9
 textures/snow/ccm_textures.00800.rgba16 detail ice .9
 textures/snow/ccm_textures.02800.rgba16 detail ice .9
 textures/snow/ccm_textures.03800.rgba16 detail ice .9
 textures/snow/ccm_textures.04000.rgba16 detail ice .9
 textures/snow/ccm_textures.04800.rgba16 own .02
-textures/snow/ccm_textures.05800.rgba16 own .02
-textures/snow/ccm_textures.06800.rgba16 detail ice .9
+textures/snow/ccm_textures.05800.rgba16 detail brown_planks_03 .85
+textures/snow/ccm_textures.06800.rgba16 detail brown_planks_03 .8
 textures/snow/ccm_textures.07000.rgba16 own .02
 textures/spooky/bbh_textures.00000.rgba16 own .04 metal .60 .40
-textures/spooky/bbh_textures.00800.rgba16 own .024 on darkwood .45
-textures/spooky/bbh_textures.01800.rgba16 own .024 on darkwood .45
-textures/spooky/bbh_textures.02800.rgba16 own .024 on darkwood .45
-textures/spooky/bbh_textures.03800.rgba16 own .024 on darkwood .45
-textures/spooky/bbh_textures.04800.rgba16 own .024 on basalt .45
-textures/spooky/bbh_textures.06000.rgba16 own .022 on carpet .50
-textures/spooky/bbh_textures.06800.rgba16 own .024 on basalt .45
-textures/spooky/bbh_textures.07000.rgba16 own .024 on darkwood .45
+textures/spooky/bbh_textures.00800.rgba16 detail brown_planks_03 .85
+textures/spooky/bbh_textures.01800.rgba16 own .007
+textures/spooky/bbh_textures.02800.rgba16 own .007
+textures/spooky/bbh_textures.03800.rgba16 detail brown_planks_03 .85
+textures/spooky/bbh_textures.04800.rgba16 own .008
+textures/spooky/bbh_textures.06000.rgba16 own .016 on carpet .50
+textures/spooky/bbh_textures.06800.rgba16 own .004
+textures/spooky/bbh_textures.07000.rgba16 own .008
 textures/spooky/bbh_textures.08000.rgba16 own .02 metal .70 .15 cool
-textures/spooky/bbh_textures.08800.rgba16 own .024 on darkwood .45
+textures/spooky/bbh_textures.08800.rgba16 detail brown_planks_03 .85
 textures/spooky/bbh_textures.0A000.rgba16 own .03 metal .70 .40
 textures/water/jrb_textures.00000.rgba16 own .02
 textures/water/jrb_textures.00800.rgba16 own .02

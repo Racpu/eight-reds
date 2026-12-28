@@ -215,10 +215,10 @@ static void collect_local_lamps(struct SceneDay *day, s32 startSlot, f32 nightBo
                 continue;
             }
             static const f32 cols[4][3] = {
-                { 1.00f, 0.82f, 0.26f }, // Star
-                { 1.00f, 0.76f, 0.22f }, // Yellow coin
-                { 0.26f, 0.60f, 1.00f }, // Blue coin
-                { 1.00f, 0.28f, 0.20f }, // Red coin
+                { 0.98f, 0.76f, 0.14f }, // Star
+                { 0.96f, 0.72f, 0.12f }, // Yellow coin
+                { 0.14f, 0.44f, 0.96f }, // Blue coin
+                { 0.92f, 0.12f, 0.08f }, // Red coin
             };
             s32 k = tr->kind >= 0 && tr->kind < 4 ? tr->kind : 0;
             day->lamps[day->num_lamps++] = (struct SceneLamp) {

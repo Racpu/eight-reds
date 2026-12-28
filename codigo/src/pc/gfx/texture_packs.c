@@ -607,11 +607,12 @@ bool hd_textures_railing(const uint8_t *data, size_t size) {
 bool hd_textures_bars(const uint8_t *data, size_t size) {
     static const char *const names[] = {
         "actors/haunted_cage/bbh_cage_bars.rgba16", "levels/bbh/2.rgba16", "levels/bitfs/0.rgba16", "levels/bob/0.rgba16", "levels/castle_grounds/0.rgba16",
-        "levels/ddd/1.rgba16", "levels/jrb/0.rgba16", "levels/ssl/4.rgba16", "levels/vcutm/0.rgba16", "textures/cave/hmc_textures.01000.rgba16",
-        "textures/fire/lll_textures.00000.rgba16", "textures/fire/lll_textures.00800.rgba16", "textures/generic/bob_textures.00000.rgba16",
-        "textures/generic/bob_textures.08800.rgba16", "textures/grass/wf_textures.00000.rgba16", "textures/machine/ttc_textures.00000.rgba16",
-        "textures/outside/castle_grounds_textures.05800.rgba16", "textures/sky/rr_textures.03800.rgba16", "textures/spooky/bbh_textures.00000.rgba16",
-        "textures/spooky/bbh_textures.08000.rgba16",
+        "levels/ccm/0.rgba16", "levels/ccm/2.rgba16", "levels/ddd/1.rgba16", "levels/jrb/0.rgba16", "levels/ssl/4.rgba16", "levels/vcutm/0.rgba16",
+        "textures/cave/hmc_textures.01000.rgba16", "textures/fire/lll_textures.00000.rgba16", "textures/fire/lll_textures.00800.rgba16",
+        "textures/generic/bob_textures.00000.rgba16", "textures/generic/bob_textures.08800.rgba16", "textures/grass/wf_textures.00000.rgba16",
+        "textures/machine/ttc_textures.00000.rgba16", "textures/outside/castle_grounds_textures.05800.rgba16", "textures/sky/rr_textures.03800.rgba16",
+        "textures/snow/ccm_textures.00000.rgba16", "textures/snow/ccm_textures.05800.rgba16", "textures/snow/ccm_textures.06800.rgba16",
+        "textures/spooky/bbh_textures.00000.rgba16", "textures/spooky/bbh_textures.08000.rgba16",
     };
     return which_of(data, size, names, sizeof(names) / sizeof(names[0])) >= 0;
 }
