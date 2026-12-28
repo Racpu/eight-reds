@@ -25,6 +25,7 @@ uniform vec4 u_sky[13];
 #define DISC      u_sky[8].xyz
 #define WARM      u_sky[8].w
 #define MOON      u_sky[9].xyz
+#define RAINBOW   u_sky[9].w
 #define USUAL_TOP     u_sky[10].rgb // These are of the original
 #define USUAL_HORIZON u_sky[11]
 #define USUAL_CLOUD   u_sky[12]
@@ -74,6 +75,40 @@ float rain_clouds(SkyLook l, float lit)
 	return mix(dark, dark * 0.55 + 0.03, 0.75 * torn);
 }
 
+// Smooth physical spectral color for rainbow band t in [0..1] (violet -> blue -> cyan -> green -> yellow -> orange -> red)
+vec3 rainbow_spectrum(float t)
+{
+	vec3 r = vec3(
+		smoothstep(0.50, 0.84, t) + 0.35 * (1.0 - smoothstep(0.0, 0.22, t)),
+		smoothstep(0.16, 0.50, t) * (1.0 - smoothstep(0.76, 1.0, t)),
+		(1.0 - smoothstep(0.32, 0.64, t)) * smoothstep(0.0, 0.14, t)
+	);
+	return saturate(r);
+}
+
+// Physically placed primary (42 deg) and faint inverted secondary (51 deg) rainbow opposite the sun
+vec3 rainbow_at(vec3 d, vec3 sun_dir, float strength)
+{
+	if (strength <= 0.005 || d.y <= 0.01)
+	{
+		return vec3_splat(0.0);
+	}
+	vec3 anti = normalize(vec3(-sun_dir.x, -min(max(sun_dir.y, 0.05), 0.26), -sun_dir.z));
+	float ang = acos(clamp(dot(d, anti), -1.0, 1.0));
+	// Primary arch (40.0..43.4 deg)
+	float t1 = (ang - 0.698) / 0.058;
+	float m1 = smoothstep(0.0, 0.28, t1) * (1.0 - smoothstep(0.72, 1.0, t1));
+	vec3 bow1 = rainbow_spectrum(saturate(t1)) * m1 * 0.26;
+	// Subtle bright supernumerary mist glow just inside the primary arch
+	float inner = smoothstep(0.56, 0.695, ang) * (1.0 - smoothstep(0.695, 0.725, ang)) * 0.032;
+	// Faint secondary inverted arch (49.8..53.4 deg)
+	float t2 = 1.0 - (ang - 0.869) / 0.062;
+	float m2 = smoothstep(0.0, 0.28, t2) * (1.0 - smoothstep(0.72, 1.0, t2));
+	vec3 bow2 = rainbow_spectrum(saturate(t2)) * m2 * 0.085;
+	float horizon_fade = smoothstep(0.02, 0.22, d.y);
+	return (bow1 + bow2 + vec3_splat(inner)) * horizon_fade * strength;
+}
+
 // The rain hides what is far away
 vec4 usual_sky(vec2 at, vec3 top, vec4 horizon, vec4 cloud)
 {
@@ -113,7 +148,15 @@ vec4 usual_sky(vec2 at, vec3 top, vec4 horizon, vec4 cloud)
 		vec3 color = mix(white, rain, smoothstep(0.05, 0.75, STORM));
 		cover *= mix(1.0 - 0.45 * distant, 1.0, STORM);
 		c = mix(c, color, cover);
-		alpha = max(alpha, cover * max(step(0.001, cloud.a), STORM)) * edge;
+		float bow_alpha = 0.0;
+		BRANCH
+		if (RAINBOW > 0.005 && l.d.y > 0.01)
+		{
+			vec3 bow = rainbow_at(l.d, SUN, RAINBOW * (1.0 - 0.60 * cover));
+			c += bow;
+			bow_alpha = max(bow.r, max(bow.g, bow.b));
+		}
+		alpha = max(alpha, max(cover * max(step(0.001, cloud.a), STORM), bow_alpha)) * edge;
 		result = vec4(saturate(c) * alpha, alpha);
 	}
 	return result;
@@ -306,6 +349,15 @@ vec4 day_sky(vec2 at, vec3 behind)
 		vec3 color = mix(white, rain, smoothstep(0.05, 0.75, STORM));
 		cover *= mix(1.0 - 0.45 * distant, 1.0, STORM) * (PICTURE > 0.0 ? edge : 1.0);
 		c = mix(c, color, cover * mix(1.0, 0.86, NIGHT * clear));
+		BRANCH
+		if (RAINBOW > 0.005 && l.d.y > 0.01)
+		{
+			c += rainbow_at(l.d, DISC, RAINBOW * (1.0 - 0.58 * cover));
+		}
+	}
+	else if (RAINBOW > 0.005 && l.d.y > 0.01)
+	{
+		c += rainbow_at(l.d, DISC, RAINBOW);
 	}
 
 	vec4 result = vec4(saturate(c), 1.0);

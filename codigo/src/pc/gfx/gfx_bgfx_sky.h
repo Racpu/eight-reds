@@ -88,6 +88,13 @@ static void gfx_bgfx_draw_sky(int background) {
         u[8][3] = day->own_haze * (1.0f - day->night);
         memcpy(u[9], day->moon, sizeof(day->moon));
     }
+    // Natural rainbow after rain showers (while puddles glisten and sun returns) or during light sunshowers
+    if (scene->open_sky && scene->snow <= 0.0f && configRain && configClouds && configWeather != 1 && day->night < 0.38f) {
+        const float day_vis = fmaxf(0.0f, 1.0f - day->night / 0.38f);
+        const float post_rain = fminf(1.0f, scene->puddles * 1.45f) * fmaxf(0.0f, 1.0f - scene->wetness * 1.35f);
+        const float sunshower = fmaxf(0.0f, 1.0f - fabsf(scene->wetness - 0.28f) / 0.26f) * (1.0f - 0.50f * scene->clouds);
+        u[9][3] = fminf(1.0f, fmaxf(post_rain, sunshower * 0.85f)) * day_vis;
+    }
 
     if (kind == SKY_AMONG_CLOUDS) {
         copy_scene();
