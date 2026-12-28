@@ -20,6 +20,7 @@ photo wood uv 0 .004 0 0 0 =wood - 0 .25
 photo door_wood masonry 260 .006 0 0 0 =door - 0 .24
 photo snow_02 natural 600 0.012 .3 .6 .1 snow_02 - 18 .14
 photo snow_field_aerial natural 1400 0.016 .3 .6 .1 snow_field_aerial - 20 .12
+photo white_plaster_02 natural 520 .016 .3 .6 .1
 photo bark_brown_02 uv 0 .04 .3 .6 .1
 photo metal natural 260 .012 0 0 0 =metal
 photo ice natural 520 .022 0 0 0 =ice - 16 .52
@@ -115,6 +116,9 @@ textures/inside/inside_castle_textures.03800.rgba16 replace brown_planks_03 .95
 textures/inside/inside_castle_textures.07000.rgba16 replace fluted_marble .75
 textures/inside/inside_castle_textures.08800.rgba16#relva railing wood .8 marble
 textures/inside/inside_castle_textures.09000.rgba16 replace castle_wall_slates 1
+textures/inside/inside_castle_textures.0A000.rgba16 detail white_plaster_02 .9
+levels/castle_inside/39.rgba16 detail white_plaster_02 .9
+levels/castle_inside/40.rgba16 detail white_plaster_02 .9
 modelos/door_door_polish_rgba32 replace door_wood .9
 modelos/door_door_wood_rgba32 own .012
 modelos/door_door_metal_rgba32 own .010 metal .55 .10
@@ -188,9 +192,7 @@ levels/castle_inside/28.rgba16 own .03 metal .70 .40
 levels/castle_inside/3.rgba16 own .02
 levels/castle_inside/37.rgba16 own .02
 levels/castle_inside/38.rgba16 own .02
-levels/castle_inside/39.rgba16 own .016 on plaster .25
 levels/castle_inside/4.rgba16 own .02
-levels/castle_inside/40.rgba16 own .016 on plaster .25
 levels/castle_inside/5.rgba16 own .02
 levels/castle_inside/6.rgba16 own .02
 levels/castle_inside/7.rgba16 replace wood .95
@@ -349,7 +351,6 @@ textures/inside/inside_castle_textures.05000.rgba16 own .016 on carpet .42
 textures/inside/inside_castle_textures.05800.rgba16 own .020 on wetstone .28
 textures/inside/inside_castle_textures.06000.rgba16 own .022
 textures/inside/inside_castle_textures.08800.rgba16 own .02
-textures/inside/inside_castle_textures.0A000.rgba16 own .016 on plaster .28
 textures/inside/inside_castle_textures.0B800.rgba16 own .014 on plaster .20
 textures/machine/ttc_textures.00000.rgba16 own .024 on brass .50 metal .90 .05
 textures/machine/ttc_textures.00800.rgba16 own .024 on brass .45

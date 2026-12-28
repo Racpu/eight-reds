@@ -1498,7 +1498,7 @@ index d98ea9a..0d11532 100644
 @@ -1002,0 +1047 @@ Gfx *painting_ripple_env_mapped(struct Painting *painting) {
 +    sLastVerticesTimestamp = gGlobalTimer;
 diff --git a/src/game/rendering_graph_node.c b/src/game/rendering_graph_node.c
-index 1f94b56..7acc668 100644
+index 1f94b56..0900d18 100644
 --- a/src/game/rendering_graph_node.c
 +++ b/src/game/rendering_graph_node.c
 @@ -7,0 +8 @@
@@ -2002,7 +2002,7 @@ index 1f94b56..7acc668 100644
 +            } else if (*animType == ANIM_TYPE_NO_TRANSLATION) {
 +                *animAttribute += 6;
 +                *animType = ANIM_TYPE_ROTATION;
-@@ -587,4 +950,25 @@ static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
+@@ -587,4 +950,4 @@ static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
 -    if (gCurAnimType == ANIM_TYPE_ROTATION) {
 -        rotation[0] = gCurAnimData[retrieve_animation_index(gCurrAnimFrame, &gCurrAnimAttribute)];
 -        rotation[1] = gCurAnimData[retrieve_animation_index(gCurrAnimFrame, &gCurrAnimAttribute)];
@@ -2011,7 +2011,7 @@ index 1f94b56..7acc668 100644
 +        rotation[0] = gCurAnimData[retrieve_animation_index(animFrame, animAttribute)];
 +        rotation[1] = gCurAnimData[retrieve_animation_index(animFrame, animAttribute)];
 +        rotation[2] = gCurAnimData[retrieve_animation_index(animFrame, animAttribute)];
-+    }
+@@ -591,0 +955,42 @@ static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
 +}
 +
 +/**
@@ -2032,7 +2032,7 @@ index 1f94b56..7acc668 100644
 +#ifndef TARGET_N64
 +    if (gCurGraphNodeHeldObject == NULL) {
 +        sJoint++;
-@@ -591,0 +976,21 @@ static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
++    }
 +#endif
 +    vec3s_copy(rotation, gVec3sZero);
 +    vec3f_set(translation, node->translation[0], node->translation[1], node->translation[2]);
@@ -2300,7 +2300,7 @@ index 1f94b56..7acc668 100644
 +    }
 +}
 +
-@@ -808,0 +1430,67 @@ static s32 obj_is_in_view(struct GraphNodeObject *node, Mat4 matrix) {
+@@ -808,0 +1430,83 @@ static s32 obj_is_in_view(struct GraphNodeObject *node, Mat4 matrix) {
 +#ifndef TARGET_N64
 +static void geo_process_object_as_is(struct Object *node);
 +
@@ -2343,32 +2343,48 @@ index 1f94b56..7acc668 100644
 +}
 +#endif
 +
++static s32 is_metallic_ball_model(const struct GraphNode *model) {
++    return model != NULL
++           && (model == gLoadedGraphNodes[MODEL_METALLIC_BALL]
++               || model == gLoadedGraphNodes[MODEL_BOWLING_BALL]
++               || model == gLoadedGraphNodes[MODEL_TRAJECTORY_MARKER_BALL]);
++}
++
 +/**
 + * The original Mr. I is a flat picture of a ball that turns to the camera, with the iris as an object of its own in
 + * front of it. The HD model is a whole eye around its center, so it looks where the iris would be.
++ * Metallic and bowling balls are also 2D billboards originally; when replaced by 3D spheres, draw them in world space.
 + */
 +static void geo_process_object(struct Object *node) {
 +    s32 isBall = node->behavior == segmented_to_virtual(bhvMrI), isIris = node->behavior == segmented_to_virtual(bhvMrIBody);
 +    struct GraphNode *ball = isBall || isIris ? gLoadedGraphNodes[MODEL_MR_I] : NULL;
 +
-+    if (ball == NULL || hd_models_resolve(ball) == ball) {
-+        geo_process_object_as_is(node);
-+    } else if (isBall) {
-+        f32 y = node->header.gfx.pos[1];
-+        s16 pitch = node->header.gfx.angle[0], flags = node->header.gfx.node.flags;
-+        node->header.gfx.pos[1] += 100.0f * node->header.gfx.scale[1];
-+        node->header.gfx.angle[0] = node->oMoveAnglePitch;
++    if (ball != NULL && hd_models_resolve(ball) != ball) {
++        if (isBall) {
++            f32 y = node->header.gfx.pos[1];
++            s16 pitch = node->header.gfx.angle[0], flags = node->header.gfx.node.flags;
++            node->header.gfx.pos[1] += 100.0f * node->header.gfx.scale[1];
++            node->header.gfx.angle[0] = node->oMoveAnglePitch;
++            node->header.gfx.node.flags &= ~GRAPH_RENDER_BILLBOARD;
++            geo_process_object_as_is(node);
++            node->header.gfx.pos[1] = y;
++            node->header.gfx.angle[0] = pitch;
++            node->header.gfx.node.flags = flags;
++        }
++    } else if (is_metallic_ball_model(node->header.gfx.sharedChild)
++               && hd_models_resolve(node->header.gfx.sharedChild) != node->header.gfx.sharedChild) {
++        s16 flags = node->header.gfx.node.flags;
 +        node->header.gfx.node.flags &= ~GRAPH_RENDER_BILLBOARD;
 +        geo_process_object_as_is(node);
-+        node->header.gfx.pos[1] = y;
-+        node->header.gfx.angle[0] = pitch;
 +        node->header.gfx.node.flags = flags;
++    } else {
++        geo_process_object_as_is(node);
 +    }
 +}
 +
 +static void geo_process_object_as_is(struct Object *node) {
 +#else
-@@ -809,0 +1498,12 @@ static void geo_process_object(struct Object *node) {
+@@ -809,0 +1514,12 @@ static void geo_process_object(struct Object *node) {
 +#endif
 +#ifndef TARGET_N64
 +    struct DisplayListNode *ends[GFX_NUM_MASTER_LISTS];
@@ -2381,9 +2397,9 @@ index 1f94b56..7acc668 100644
 +    sFadeOpacity = 255;
 +    sJoint = 0;
 +#endif
-@@ -811,0 +1512 @@ static void geo_process_object(struct Object *node) {
+@@ -811,0 +1528 @@ static void geo_process_object(struct Object *node) {
 +    Vec3f scaleInterpolated;
-@@ -816,0 +1518,11 @@ static void geo_process_object(struct Object *node) {
+@@ -816,0 +1534,11 @@ static void geo_process_object(struct Object *node) {
 +            if (gGlobalTimer == node->header.gfx.prevThrowMatrixTimestamp + 1 &&
 +                gGlobalTimer != node->header.gfx.skipInterpolationTimestamp) {
 +                interpolate_matrix(mtxf, *node->header.gfx.throwMatrix, node->header.gfx.prevThrowMatrix);
@@ -2395,7 +2411,7 @@ index 1f94b56..7acc668 100644
 +            }
 +            mtxf_copy(node->header.gfx.prevThrowMatrix, *node->header.gfx.throwMatrix);
 +            node->header.gfx.prevThrowMatrixTimestamp = gGlobalTimer;
-@@ -817,0 +1530,14 @@ static void geo_process_object(struct Object *node) {
+@@ -817,0 +1546,14 @@ static void geo_process_object(struct Object *node) {
 +            Vec3f posInterpolated;
 +            if (gGlobalTimer == node->header.gfx.prevTimestamp + 1 &&
 +                gGlobalTimer != node->header.gfx.skipInterpolationTimestamp) {
@@ -2410,10 +2426,10 @@ index 1f94b56..7acc668 100644
 +#endif
 +            vec3f_copy(node->header.gfx.prevPos, node->header.gfx.pos);
 +            node->header.gfx.prevTimestamp = gGlobalTimer;
-@@ -819,0 +1546,2 @@ static void geo_process_object(struct Object *node) {
+@@ -819,0 +1562,2 @@ static void geo_process_object(struct Object *node) {
 +            mtxf_billboard(gMatStackInterpolated[gMatStackIndex + 1], gMatStackInterpolated[gMatStackIndex],
 +                           posInterpolated, gCurGraphNodeCamera->roll);
-@@ -820,0 +1549,18 @@ static void geo_process_object(struct Object *node) {
+@@ -820,0 +1565,18 @@ static void geo_process_object(struct Object *node) {
 +            Vec3f posInterpolated;
 +            Vec3s angleInterpolated;
 +            if (gGlobalTimer == node->header.gfx.prevTimestamp + 1 &&
@@ -2432,10 +2448,10 @@ index 1f94b56..7acc668 100644
 +            vec3f_copy(node->header.gfx.prevPos, node->header.gfx.pos);
 +            vec3s_copy(node->header.gfx.prevAngle, node->header.gfx.angle);
 +            node->header.gfx.prevTimestamp = gGlobalTimer;
-@@ -822,0 +1569,2 @@ static void geo_process_object(struct Object *node) {
+@@ -822,0 +1585,2 @@ static void geo_process_object(struct Object *node) {
 +            mtxf_rotate_zxy_and_translate(mtxf, posInterpolated, angleInterpolated);
 +            mtxf_mul(gMatStackInterpolated[gMatStackIndex + 1], mtxf, gMatStackInterpolated[gMatStackIndex]);
-@@ -824,0 +1573,9 @@ static void geo_process_object(struct Object *node) {
+@@ -824,0 +1589,9 @@ static void geo_process_object(struct Object *node) {
 +        if (gGlobalTimer == node->header.gfx.prevScaleTimestamp + 1 &&
 +            gGlobalTimer != node->header.gfx.skipInterpolationTimestamp) {
 +            interpolate_vectors(scaleInterpolated, node->header.gfx.prevScale, node->header.gfx.scale);
@@ -2445,17 +2461,17 @@ index 1f94b56..7acc668 100644
 +        vec3f_copy(node->header.gfx.prevScale, node->header.gfx.scale);
 +        node->header.gfx.prevScaleTimestamp = gGlobalTimer;
 +
-@@ -826,0 +1584,2 @@ static void geo_process_object(struct Object *node) {
+@@ -826,0 +1600,2 @@ static void geo_process_object(struct Object *node) {
 +        mtxf_scale_vec3f(gMatStackInterpolated[gMatStackIndex + 1], gMatStackInterpolated[gMatStackIndex + 1],
 +                         scaleInterpolated);
-@@ -827,0 +1587 @@ static void geo_process_object(struct Object *node) {
+@@ -827,0 +1603 @@ static void geo_process_object(struct Object *node) {
 +        node->header.gfx.throwMatrixInterpolated = &gMatStackInterpolated[gMatStackIndex];
-@@ -837,0 +1598 @@ static void geo_process_object(struct Object *node) {
+@@ -837,0 +1614 @@ static void geo_process_object(struct Object *node) {
 +            Mtx *mtxInterpolated = alloc_display_list(sizeof(*mtxInterpolated));
-@@ -840,0 +1602,2 @@ static void geo_process_object(struct Object *node) {
+@@ -840,0 +1618,2 @@ static void geo_process_object(struct Object *node) {
 +            mtxf_to_mtx(mtxInterpolated, gMatStackInterpolated[gMatStackIndex]);
 +            gMatStackInterpolatedFixed[gMatStackIndex] = mtxInterpolated;
-@@ -841,0 +1605,30 @@ static void geo_process_object(struct Object *node) {
+@@ -841,0 +1621,32 @@ static void geo_process_object(struct Object *node) {
 +                struct GraphNode *model = node->header.gfx.sharedChild;
 +
 +#ifndef TARGET_N64
@@ -2475,6 +2491,7 @@ index 1f94b56..7acc668 100644
 +                    // Detail that can't be seen from far away would take most of the time
 +                    f32 radius = model->type == GRAPH_NODE_TYPE_CULLING_RADIUS ? ((struct GraphNodeCullingRadius *) model)->cullingRadius : 300.0f;
 +                    if (gCurGraphNodeCamFrustum == NULL || node->behavior == segmented_to_virtual(bhvMrI)
++                        || is_metallic_ball_model(model)
 +                        || -gMatStack[gMatStackIndex][3][2] * tanf(gCurGraphNodeCamFrustum->fov * 0.5f * 3.14159265f / 180.0f) < radius * HD_MODEL_DISTANCE) {
 +                        model = hd_models_resolve(model);
 +                    }
@@ -2482,23 +2499,24 @@ index 1f94b56..7acc668 100644
 +                sHasVolume = model != node->header.gfx.sharedChild;
 +                sTreasure = add_treasure(&node->header.gfx);
 +                if (gSceneEffects.valid && (node->header.gfx.sharedChild == gLoadedGraphNodes[MODEL_CANNON_BARREL]
-+                                            || node->header.gfx.sharedChild == gLoadedGraphNodes[MODEL_CANNON_BASE])) {
++                                            || node->header.gfx.sharedChild == gLoadedGraphNodes[MODEL_CANNON_BASE]
++                                            || (sHasVolume && is_metallic_ball_model(node->header.gfx.sharedChild)))) {
 +                    sTreasure = BODY_PART_PAINTED_METAL;
 +                }
 +#endif
-@@ -843,3 +1636,3 @@ static void geo_process_object(struct Object *node) {
+@@ -843,3 +1654,3 @@ static void geo_process_object(struct Object *node) {
 -                node->header.gfx.sharedChild->parent = &node->header.gfx.node;
 -                geo_process_node_and_siblings(node->header.gfx.sharedChild);
 -                node->header.gfx.sharedChild->parent = NULL;
 +                model->parent = &node->header.gfx.node;
 +                geo_process_node_and_siblings(model);
 +                model->parent = NULL;
-@@ -846,0 +1640,4 @@ static void geo_process_object(struct Object *node) {
+@@ -846,0 +1658,4 @@ static void geo_process_object(struct Object *node) {
 +#ifndef TARGET_N64
 +                sTreasure = BODY_PART_NONE;
 +            drawn:;
 +#endif
-@@ -850,0 +1648,9 @@ static void geo_process_object(struct Object *node) {
+@@ -850,0 +1666,9 @@ static void geo_process_object(struct Object *node) {
 +#ifndef TARGET_N64
 +            if (sFadeOpacity != 255) {
 +                geo_move_fading_object(ends);
@@ -2508,12 +2526,12 @@ index 1f94b56..7acc668 100644
 +            node->header.gfx.prevThrowMatrixTimestamp = 0;
 +            node->header.gfx.prevTimestamp = 0;
 +            node->header.gfx.prevScaleTimestamp = 0;
-@@ -855,0 +1662 @@ static void geo_process_object(struct Object *node) {
+@@ -855,0 +1680 @@ static void geo_process_object(struct Object *node) {
 +        node->header.gfx.throwMatrixInterpolated = NULL;
-@@ -881,0 +1689,2 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
+@@ -881,0 +1707,2 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
 +    Mtx *mtxInterpolated = alloc_display_list(sizeof(*mtxInterpolated));
 +    Vec3f scaleInterpolated;
-@@ -896,0 +1706,8 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
+@@ -896,0 +1724,8 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
 +        if (gGlobalTimer == node->objNode->header.gfx.prevScaleTimestamp + 1) {
 +            interpolate_vectors(scaleInterpolated, node->objNode->header.gfx.prevScale, node->objNode->header.gfx.scale);
 +        } else {
@@ -2522,7 +2540,7 @@ index 1f94b56..7acc668 100644
 +        vec3f_copy(node->objNode->header.gfx.prevScale, node->objNode->header.gfx.scale);
 +        node->objNode->header.gfx.prevScaleTimestamp = gGlobalTimer;
 +
-@@ -904,0 +1722,7 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
+@@ -904,0 +1740,7 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
 +        mtxf_copy(gMatStackInterpolated[gMatStackIndex + 1], (void *) gCurGraphNodeObject->throwMatrixInterpolated);
 +        gMatStackInterpolated[gMatStackIndex + 1][3][0] = gMatStackInterpolated[gMatStackIndex][3][0];
 +        gMatStackInterpolated[gMatStackIndex + 1][3][1] = gMatStackInterpolated[gMatStackIndex][3][1];
@@ -2530,28 +2548,28 @@ index 1f94b56..7acc668 100644
 +        mtxf_mul(gMatStackInterpolated[gMatStackIndex + 1], mat, gMatStackInterpolated[gMatStackIndex + 1]);
 +        mtxf_scale_vec3f(gMatStackInterpolated[gMatStackIndex + 1], gMatStackInterpolated[gMatStackIndex + 1],
 +                         scaleInterpolated);
-@@ -911,0 +1736,2 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
+@@ -911,0 +1754,2 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
 +        mtxf_to_mtx(mtxInterpolated, gMatStackInterpolated[gMatStackIndex]);
 +        gMatStackInterpolatedFixed[gMatStackIndex] = mtxInterpolated;
-@@ -917,0 +1744 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
+@@ -917,0 +1762 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
 +        gGeoTempState.prevFrame = gPrevAnimFrame;
-@@ -923,0 +1751,3 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
+@@ -923,0 +1769,3 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
 +#ifndef TARGET_N64
 +        geo_process_node_and_siblings(hd_models_resolve(node->objNode->header.gfx.sharedChild));
 +#else
-@@ -924,0 +1755 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
+@@ -924,0 +1773 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
 +#endif
-@@ -931,0 +1763 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
+@@ -931,0 +1781 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
 +        gPrevAnimFrame = gGeoTempState.prevFrame;
-@@ -965,0 +1798,3 @@ void geo_process_node_and_siblings(struct GraphNode *firstNode) {
+@@ -965,0 +1816,3 @@ void geo_process_node_and_siblings(struct GraphNode *firstNode) {
 +#ifndef TARGET_N64
 +        if ((curGraphNode->flags & GRAPH_RENDER_ACTIVE) || ((curGraphNode->flags & GRAPH_RENDER_FAR) && configFarView)) {
 +#else
-@@ -966,0 +1802 @@ void geo_process_node_and_siblings(struct GraphNode *firstNode) {
+@@ -966,0 +1820 @@ void geo_process_node_and_siblings(struct GraphNode *firstNode) {
 +#endif
-@@ -1052,0 +1889 @@ void geo_process_root(struct GraphNodeRoot *node, Vp *b, Vp *c, s32 clearColor)
+@@ -1052,0 +1907 @@ void geo_process_root(struct GraphNodeRoot *node, Vp *b, Vp *c, s32 clearColor)
 +        Vp *viewportInterpolated = viewport;
-@@ -1067 +1904,6 @@ void geo_process_root(struct GraphNodeRoot *node, Vp *b, Vp *c, s32 clearColor)
+@@ -1067 +1922,6 @@ void geo_process_root(struct GraphNodeRoot *node, Vp *b, Vp *c, s32 clearColor)
 -            make_viewport_clip_rect(b);
 +            viewportInterpolated = alloc_display_list(sizeof(*viewportInterpolated));
 +            interpolate_vectors_s16(viewportInterpolated->vp.vtrans, sPrevViewport.vp.vtrans, b->vp.vtrans);
@@ -2559,9 +2577,9 @@ index 1f94b56..7acc668 100644
 +
 +            sViewportPos = reserve_display_list(2);
 +            make_viewport_clip_rect(viewportInterpolated);
-@@ -1074,0 +1917 @@ void geo_process_root(struct GraphNodeRoot *node, Vp *b, Vp *c, s32 clearColor)
+@@ -1074,0 +1935 @@ void geo_process_root(struct GraphNodeRoot *node, Vp *b, Vp *c, s32 clearColor)
 +        sPrevViewport = *viewport;
-@@ -1079 +1922,5 @@ void geo_process_root(struct GraphNodeRoot *node, Vp *b, Vp *c, s32 clearColor)
+@@ -1079 +1940,5 @@ void geo_process_root(struct GraphNodeRoot *node, Vp *b, Vp *c, s32 clearColor)
 -        gSPViewport(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(viewport));
 +
 +        mtxf_identity(gMatStackInterpolated[gMatStackIndex]);

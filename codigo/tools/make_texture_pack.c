@@ -1274,7 +1274,9 @@ static void do_image(int i, void *data) {
     const char *name = p->names[i];
     const bool sky = strncmp(name, "textures/skyboxes/", 18) == 0;
     bool wanted = sky || strncmp(name, "modelos/", 8) == 0 || exists(path_of("%s.png", name, "", "").s);
-    for (int k = 0; k < p->jobs.count; k++) wanted = wanted && strcmp(p->jobs.line[k].f[0], name) != 0;
+    for (int k = 0; k < p->jobs.count; k++) {
+        if (strcmp(p->jobs.line[k].f[1], "detail") != 0 && strcmp(p->jobs.line[k].f[0], name) == 0) wanted = false;
+    }
     if (!wanted) return;
     const struct Path from = path_of("%s/%s.png", p->images, name, "");
     p->copied++;
