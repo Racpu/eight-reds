@@ -16,7 +16,7 @@ A free, unofficial fan project: a computer version of the 1996 platforming class
 | 60 FPS, fullscreen, options menu | Yes | Yes |
 | Graphics engine | Metal | DirectX 11, DirectX 12, OpenGL or Vulkan |
 | Rain, snow, wind and leaves, animated icons, longer view distance | Yes | Yes |
-| Realistic textures with relief and HD characters (optional) | Yes | No |
+| Realistic textures with relief and HD characters (optional) | Yes | Yes |
 | 3D grass, trees and grilles, realistic water, real shadows | Yes | No |
 | Day and night, puddles and mud, footprints, light and vivid colors | Yes | No |
 
@@ -42,12 +42,15 @@ To keep the original look, use the Terminal: `./compilar_mac.command --sem-textu
 
 ### Windows
 
-Requirements: 64-bit Windows 10 or 11, Internet, and about 3 GB free.
+Requirements: 64-bit Windows 10 or 11, Internet, and about 5 GB free while it builds.
 
 1. Install [MSYS2](https://www.msys2.org) in the suggested folder (`C:\msys64`).
 2. Drag your ROM onto `compilar_windows.bat`.
 3. MSYS2 lists the missing tools and asks for confirmation. Then wait a few minutes.
-4. The game is `jogo\Eight Reds.exe`.
+4. At the end, the HD textures and characters are downloaded and made (503 MB). They go in `%APPDATA%\Eight Reds`.
+5. The game is `jogo\Eight Reds.exe`.
+
+To keep the original look, run this in the UCRT64 window of MSYS2: `lancador/construir_windows.sh ROM --sem-texturas --sem-modelos`
 
 If it fails, look at `compilar_windows.log`.
 

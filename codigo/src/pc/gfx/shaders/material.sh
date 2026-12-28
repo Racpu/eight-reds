@@ -1,0 +1,624 @@
+// Surfaces made from photographs or HD images, with relief: the same as surface_source in gfx_metal.m, without what is not
+// drawn here yet: puddles, mud and bars.
+#include "game.sh"
+
+SAMPLER2D(s_color0, 2);
+SAMPLER2D(s_relief0, 3);
+SAMPLER2D(s_color1, 4);
+SAMPLER2D(s_relief1, 5);
+SAMPLER2D(s_height0, 6); // The same images as s_relief0 and s_relief1. Read many times, so with a simpler filter.
+SAMPLER2D(s_height1, 7);
+
+uniform vec4 u_parts[4];    // Twice: tint, size; depth, mapping, round, gloss
+uniform vec4 u_material[4]; // Repeat (2), mode, relief; wetness, time, metal, rust; cool, wrap (2); levels of color0, color1
+
+#define MODE      u_material[0].z
+#define RELIEF    u_material[0].w
+#define WETNESS   u_material[1].x
+#define TIME      u_material[1].y
+#define METAL     u_material[1].z
+#define RUST      u_material[1].w
+#define COOL      u_material[2].x
+#define WRAP      u_material[2].yz
+#define LEVELS    u_material[3].xy
+#define MAPPING0  u_parts[1].y
+#define ROUND0    u_parts[1].z
+#define GLOSS0    u_parts[1].w
+
+struct Layer
+{
+	vec3 color;
+	vec3 slope; // How the height changes along the surface
+	float height;
+	float hollow;
+	float shadow;
+};
+struct Surface
+{
+	vec3 color;
+	vec3 shine;
+};
+
+float wrapped_one(float x, float kind, out float direction)
+{
+	direction = 1.0;
+	if (kind > 1.5)
+	{
+		return clamp(x, 0.002, 0.998);
+	}
+	if (kind > 0.5)
+	{
+		float k = x - 2.0 * floor(x * 0.5);
+		direction = k > 1.0 ? -1.0 : 1.0;
+		return clamp(k > 1.0 ? 2.0 - k : k, 0.002, 0.998);
+	}
+	return x;
+}
+// Where to read a texture that is mirrored or ends. The direction is that of the slopes there.
+vec2 wrapped(vec2 uv, vec2 kind, out vec2 direction)
+{
+	float x, y;
+	vec2 at;
+	at.x = wrapped_one(uv.x, kind.x, x);
+	at.y = wrapped_one(uv.y, kind.y, y);
+	direction = vec2(x, y);
+	return at;
+}
+
+// Four hashes at once: of the corners of a cube with the same z
+vec4 hash4(vec4 x, vec4 y, float z)
+{
+	x = fract(x * 0.1031);
+	y = fract(y * 0.1030);
+	z = fract(z * 0.0973);
+	vec4 mixed = x * (y + vec4_splat(33.33)) + y * (x + vec4_splat(33.33)) + vec4_splat(z * (z + 33.33));
+	return fract((x + y + 2.0 * mixed) * (vec4_splat(z) + mixed));
+}
+float noise3(vec3 p)
+{
+	vec3 i = floor(p);
+	vec3 f = p - i;
+	f = f * f * (vec3_splat(3.0) - 2.0 * f);
+	vec4 x = i.xxxx + vec4(0.0, 1.0, 0.0, 1.0);
+	vec4 y = i.yyyy + vec4(0.0, 0.0, 1.0, 1.0);
+	vec4 c = mix(hash4(x, y, i.z), hash4(x, y, i.z + 1.0), f.z);
+	vec2 e = mix(c.xz, c.yw, f.x);
+	return mix(e.x, e.y, f.y);
+}
+
+float height_at(sampler2D heights, vec2 uv, vec2 kind, vec2 uvdx, vec2 uvdy)
+{
+	vec2 direction;
+	return texture2DGrad(heights, wrapped(uv, kind, direction), uvdx, uvdy).b;
+}
+
+// Moves uv to where the line of sight meets the relief, and returns how much light gets there.
+// gu and gv are how much uv changes per world unit in each direction.
+float find_relief(sampler2D heights, inout vec2 uv, vec3 gu, vec3 gv, vec3 dx, vec3 dy, vec3 n, vec3 view, vec3 sun, float depth, float strength, float near_by, vec2 kind)
+{
+	vec2 uvdx = vec2(dot(gu, dx), dot(gv, dx));
+	vec2 uvdy = vec2(dot(gu, dy), dot(gv, dy));
+	float world_depth = depth * strength / max(length(gu), 1e-6);
+	float shadow = 1.0;
+
+	BRANCH
+	if (near_by > 0.0 && strength > 0.0)
+	{
+		// Without anisotropy the relief would be flat where it's seen from the side
+		vec2 finer_x = uvdx * 0.6;
+		vec2 finer_y = uvdy * 0.6;
+		// Follow the line of sight down until it meets the relief
+		float facing = max(dot(n, view), 0.4);
+		vec3 along = view - n * dot(n, view);
+		vec2 across = -vec2(dot(gu, along), dot(gv, along)) / facing * world_depth * near_by;
+		int steps = int(mix(24.0, 8.0, facing) * (0.4 + 0.6 * near_by));
+		float one_step = 1.0 / float(steps);
+		float t = 0.0;
+		float last = 0.0;
+		float gap = 1.0;
+		LOOP
+		for (int i = 0; i <= steps; i++)
+		{
+			t = float(i) * one_step;
+			gap = 1.0 - t - height_at(heights, uv + across * t, kind, finer_x, finer_y);
+			if (gap <= 0.0)
+			{
+				break;
+			}
+			last = gap;
+		}
+		if (gap < 0.0 && t > 0.0)
+		{
+			// Closer to where the line really crosses
+			float above = t - one_step;
+			float below = t;
+			t -= one_step * gap / (gap - last);
+			LOOP
+			for (int j = 0; j < 3; j++)
+			{
+				gap = 1.0 - t - height_at(heights, uv + across * t, kind, finer_x, finer_y);
+				if (gap > 0.0)
+				{
+					above = t;
+				}
+				else
+				{
+					below = t;
+				}
+				t = 0.5 * (above + below);
+			}
+		}
+		uv += across * min(t, 1.0);
+
+		// And from there towards the sun, for the shadows of what sticks out
+		float up = dot(n, sun);
+		if (up > 0.0)
+		{
+			vec3 to_sun = sun - n * up;
+			float start = height_at(heights, uv, kind, finer_x, finer_y);
+			float covered = 0.0;
+			vec2 path = vec2(dot(gu, to_sun), dot(gv, to_sun)) / max(up, 0.35) * world_depth * (1.0 - start);
+			LOOP
+			for (int m = 1; m <= 6; m++)
+			{
+				float k = float(m) / 6.0;
+				covered = max(covered, (height_at(heights, uv + path * k, kind, finer_x, finer_y) - start - (1.0 - start) * k) * (1.3 - k));
+			}
+			shadow = 1.0 - 0.5 * near_by * smoothstep(0.02, 0.22, covered) * smoothstep(0.0, 0.2, up); // Not all at once when the sun moves
+		}
+	}
+	return shadow;
+}
+
+// One projection of the photo
+Layer sample_layer(sampler2D color, sampler2D relief, vec2 uv, vec3 gu, vec3 gv, vec3 dx, vec3 dy, float strength, float shadow, vec2 kind)
+{
+	Layer l;
+	vec2 direction;
+	vec2 uvdx = vec2(dot(gu, dx), dot(gv, dx));
+	vec2 uvdy = vec2(dot(gu, dy), dot(gv, dy));
+	l.shadow = shadow;
+	vec2 at = wrapped(uv, kind, direction);
+	vec4 r = texture2DGrad(relief, at, uvdx, uvdy);
+	vec2 slopes = (r.xy * 2.0 - vec2_splat(1.0)) * direction;
+	float up_z = sqrt(max(0.04, 1.0 - dot(slopes, slopes)));
+	l.slope = -(slopes.x * normalize(gu) + slopes.y * normalize(gv)) / up_z * strength;
+	l.height = r.b;
+	l.hollow = mix(1.0, saturate((r.a - 0.2) / 0.8), min(strength, 1.0));
+	l.color = texture2DGrad(color, at, uvdx, uvdy).rgb;
+	return l;
+}
+
+Layer mixed_layers(Layer a, Layer b, float k)
+{
+	Layer l;
+	l.color = mix(a.color, b.color, k);
+	l.slope = mix(a.slope, b.slope, k);
+	l.height = mix(a.height, b.height, k);
+	l.hollow = mix(a.hollow, b.hollow, k);
+	l.shadow = mix(a.shadow, b.shadow, k);
+	return l;
+}
+
+Layer no_layer()
+{
+	Layer l;
+	l.color = vec3_splat(0.0);
+	l.slope = vec3_splat(0.0);
+	l.height = 0.0;
+	l.hollow = 0.0;
+	l.shadow = 0.0;
+	return l;
+}
+
+Layer sample_part(vec4 tint_size, vec4 look, float levels, sampler2D color, sampler2D relief, sampler2D heights, vec2 uv, vec2 uvdx, vec2 uvdy,
+	vec3 p, vec3 dx, vec3 dy, vec3 n, vec3 view, vec3 sun, float strength, float near_by, float patches, vec2 kind)
+{
+	Layer sum = no_layer();
+	float s = 1.0 / tint_size.w;
+	bool natural = look.y > 1.5;
+	bool as_original = look.y < 0.5;
+	// What is the same for one projection and for three, as each time that a function is used makes the shader longer
+	vec3 one_u = vec3(s, 0.0, 0.0);
+	vec3 one_v = vec3(0.0, 0.0, s);
+	vec2 one_uv = vec2_splat(0.0);
+	float stretched = 0.0;
+	vec3 weights = vec3(1.0, 0.0, 0.0);
+
+	if (as_original)
+	{
+		// Like the original texture. The directions follow from how uv changes on the screen.
+		vec2 repeat = u_material[0].xy;
+		vec3 a = cross(dy, n);
+		vec3 b = cross(n, dx);
+		float det = dot(dx, a);
+		det = abs(det) < 1e-9 ? 1e-9 : det;
+		one_u = (a * uvdx.x + b * uvdy.x) / det * repeat.x + vec3_splat(1e-7);
+		one_v = (a * uvdx.y + b * uvdy.y) / det * repeat.y + vec3_splat(1e-7);
+		one_uv = uv * repeat;
+		// In some places, such as beside doors, the original is stretched a lot or changes in one direction only. Just its colors
+		// make sense there, with the relief laid over the surface.
+		float sizes = dot(one_u, one_u) + dot(one_v, one_v);
+		float across = length(cross(one_u, one_v));
+		stretched = smoothstep(3.5, 6.0, (sizes + sqrt(max(sizes * sizes - 4.0 * across * across, 0.0))) / max(2.0 * across, 1e-12));
+	}
+	else if (natural)
+	{
+		// From three sides, so that slopes are not stretched
+		weights = pow(abs(n), vec3_splat(5.0));
+		weights /= weights.x + weights.y + weights.z;
+		weights = max(weights - vec3_splat(0.06), vec3_splat(0.0));
+		weights /= weights.x + weights.y + weights.z;
+	}
+	else
+	{
+		// Rows of stones are level on walls
+		if (abs(n.y) < 0.75)
+		{
+			one_u = normalize(vec3(n.z, 0.0, -n.x)) * s;
+			one_v = vec3(0.0, -s, 0.0);
+		}
+		one_uv = vec2(dot(p, one_u), dot(p, one_v));
+	}
+
+	LOOP
+	for (int i = 0; i < 3; i++)
+	{
+		float weight = i == 0 ? weights.x : i == 1 ? weights.y : weights.z;
+		BRANCH
+		if (weight > 0.0)
+		{
+			vec3 gu = one_u;
+			vec3 gv = one_v;
+			vec2 at = one_uv;
+			if (natural)
+			{
+				gu = i == 0 ? vec3(0.0, 0.0, s) : vec3(s, 0.0, 0.0);
+				gv = i == 1 ? vec3(0.0, 0.0, s) : vec3(0.0, -s, 0.0);
+				at = vec2(dot(p, gu), dot(p, gv));
+			}
+			float shadow = find_relief(heights, at, gu, gv, dx, dy, n, view, sun, look.x, strength * (1.0 - stretched), near_by * (1.0 - stretched), kind);
+			Layer l = sample_layer(color, relief, at, gu, gv, dx, dy, strength * (1.0 - stretched), shadow, kind);
+			BRANCH
+			if (natural || stretched > 0.0)
+			{
+				vec3 gu2;
+				vec3 gv2;
+				vec2 at2;
+				if (natural)
+				{
+					// Mixed with a larger and turned copy, so that the repetition doesn't show
+					gu2 = (gu * 0.8 - gv * 0.6) * 0.37;
+					gv2 = (gu * 0.6 + gv * 0.8) * 0.37;
+					at2 = vec2(dot(p, gu2), dot(p, gv2)) + vec2_splat(0.37);
+				}
+				else
+				{
+					// Rounded, as it must not change from pixel to pixel
+					float k = exp2(floor(log2(max(length(gu), length(gv))) + 0.5));
+					gu2 = abs(n.y) < 0.98 ? normalize(vec3(n.z, 0.0, -n.x)) : vec3(1.0, 0.0, 0.0);
+					gv2 = cross(gu2, n) * k;
+					gu2 *= k;
+					at2 = vec2(dot(p, gu2), dot(p, gv2));
+				}
+				Layer other = sample_layer(color, relief, at2, gu2, gv2, dx, dy, natural ? strength : strength * 0.7, 1.0, vec2_splat(0.0));
+				if (natural)
+				{
+					float mixing = saturate(patches + (other.height - l.height) * 0.6);
+					l.color = mix(l.color, other.color, mixing);
+					l.slope = mix(l.slope, other.slope, mixing * 0.7);
+					l.hollow = mix(l.hollow, other.hollow, mixing);
+				}
+				else
+				{
+					vec2 direction;
+					other.color = texture2DLod(color, wrapped(at, kind, direction), max(levels - 4.0, 0.0)).rgb;
+					l = mixed_layers(l, other, stretched);
+				}
+			}
+			sum.color += l.color * weight;
+			sum.slope += l.slope * weight;
+			sum.height += l.height * weight;
+			sum.hollow += l.hollow * weight;
+			sum.shadow += l.shadow * weight;
+		}
+	}
+	sum.color *= tint_size.rgb;
+	return sum;
+}
+
+// Bends a normal towards that of the surface behind an edge
+vec3 bent(vec3 r, vec3 n, vec3 neighbor, float edge, float width)
+{
+	if (dot(neighbor, neighbor) > 0.5)
+	{
+		float w = saturate(1.0 - edge / width);
+		r = normalize(mix(r, normalize(n + neighbor), w * w));
+	}
+	return r;
+}
+
+// Makes sand look like quicksand: dark, wet and smooth, with folds that flow. The kinds are those of quicksand.h.
+Layer sunk(int kind, Layer l, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx, vec3 dy)
+{
+	float phase;
+	float change;
+	float deep = 1.0;
+	if (kind == 2)
+	{
+		float r = length(p.xz);
+		vec2 outwards = p.xz / max(r, 1.0);
+		phase = r / 125.0 + TIME * 0.42 + 1.5 * noise3(p / 260.0);
+		change = (abs(dot(dx.xz, outwards)) + abs(dot(dy.xz, outwards))) / 125.0;
+		deep = smoothstep(0.0, 430.0, r);
+	}
+	else if (kind == 1)
+	{
+		phase = 2.6 * noise3(vec3(p.x / 420.0, TIME * 0.08, p.z / 420.0)) + 1.0 * noise3(vec3(p.x / 170.0, TIME * 0.14 + 40.0, p.z / 170.0));
+		change = max(length(dx), length(dy)) / 150.0;
+	}
+	else
+	{
+		phase = uv.x * 6.0 + 1.5 * noise3(p / 260.0);
+		change = (abs(uvdx.x) + abs(uvdy.x)) * 6.0;
+	}
+	// Rough lines, stronger in some places than in others, so that they look like sand and not like wood
+	phase += 0.30 * noise3(p / 52.0) + 0.14 * noise3(p / 17.0);
+	float seen = saturate(1.6 - change * 3.0) * smoothstep(0.15, 0.75, noise3(p / 330.0 + vec3_splat(21.0)));
+	float wave = sin(phase * 6.2831853);
+	float fold = 0.11 * wave + 0.05 * wave * abs(wave);
+	if (kind == 4)
+	{
+		l.color *= 1.0 + 0.8 * fold * seen;
+		return l;
+	}
+	l.color *= vec3(0.56, 0.51, 0.47) * mix(0.60, 1.0, deep) * (1.0 + fold * seen);
+	l.slope *= 0.4;
+	l.hollow = mix(l.hollow, 1.0, 0.6);
+	l.shadow = mix(l.shadow, 1.0, 0.6);
+	return l;
+}
+
+// Scratches, dents and rust. bare is how much of it is bare metal. The photo called metal is in the place of the second one.
+Layer worn_metal(Layer l, vec3 p, vec3 n, vec3 dx, vec3 dy, out float bare)
+{
+	float k = METAL;
+	if (COOL > 0.5)
+	{
+		k *= 1.0 - smoothstep(0.12, 0.30, (l.color.r - l.color.b) / max(max(max(l.color.r, l.color.g), l.color.b), 0.05));
+	}
+	vec3 a = abs(n);
+	vec3 gu = a.x > max(a.y, a.z) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+	vec3 gv = a.y > max(a.x, a.z) ? vec3(0.0, 0.0, 1.0) : vec3(0.0, -1.0, 0.0);
+	float s = 1.0 / 260.0;
+	vec2 at = vec2(dot(p, gu), dot(p, gv)) * s;
+	vec2 atdx = vec2(dot(dx, gu), dot(dx, gv)) * s;
+	vec2 atdy = vec2(dot(dy, gu), dot(dy, gv)) * s;
+	vec3 w = texture2DGrad(s_color1, at, atdx, atdy).rgb;
+	vec2 d = texture2DGrad(s_relief1, at, atdx, atdy).xy * 2.0 - vec2_splat(1.0);
+	// Rust begins where water stays: in hollows and at the bottom of stains
+	float edge = 1.10 - 0.55 * RUST;
+	float rust = saturate(k * 1.5) * smoothstep(edge - 0.12, edge + 0.16, w.g + 0.16 * (1.0 - l.hollow) + 0.08 * w.b);
+	l.color *= mix(1.0, 0.62 + 0.76 * w.r, k);
+	l.slope -= (d.x * gu + d.y * gv) * 0.6 * k * min(RELIEF, 1.0);
+	// As dark as the metal it covers
+	l.color = mix(l.color, mix(vec3(0.30, 0.15, 0.08), vec3(0.62, 0.36, 0.19), w.r) * (0.45 + 0.9 * dot(l.color, vec3(0.3, 0.59, 0.11))), 0.72 * rust);
+	bare = k * (1.0 - 0.85 * rust);
+	return l;
+}
+
+// How much brighter each color is behind an edge. Must match pack_seam in smooth_edges.c.
+vec3 seam_ratio(float seam)
+{
+	float s = floor(seam + 0.5);
+	vec3 parts = vec3(mod(floor(s / 16384.0), 128.0), mod(floor(s / 128.0), 128.0), mod(s, 128.0));
+	return exp2((parts / 127.0 - vec3_splat(0.5)) * 4.0);
+}
+// Narrow strips end before the change does, and what comes after them doesn't know about it
+float seam_depth(float seam)
+{
+	float i = mod(floor(floor(seam + 0.5) / 2097152.0), 8.0);
+	return i < 0.5 ? 3.0 : i < 1.5 ? 6.0 : i < 2.5 ? 12.0 : i < 3.5 ? 20.0 : i < 4.5 ? 28.0 : i < 5.5 ? 40.0 : i < 6.5 ? 56.0 : 1000.0;
+}
+
+// Where two materials meet there would be a straight line. Both sides take on the color in between, up to an uneven distance, and
+// end in the same crumbs of stone and earth. All of that follows from the place alone, so it goes on across the edge.
+Layer hidden_seams(Layer l, vec3 average, vec4 edges, vec4 seams, vec3 p, float seen, float width, out float most)
+{
+	vec3 grey = vec3(0.30, 0.59, 0.11);
+	float crumbs = 0.0;
+	float uneven = noise3(p / 38.0);
+	float small = noise3(p / 9.0 + vec3_splat(31.0));
+	vec3 own = max(average, vec3_splat(0.02));
+	vec3 between = own;
+	bool grass = own.g > 1.15 * max(own.r, own.b);
+	most = 0.0;
+	UNROLL
+	for (int i = 0; i < 4; i++)
+	{
+		float seam = i == 0 ? seams.x : i == 1 ? seams.y : i == 2 ? seams.z : seams.w;
+		float edge = i == 0 ? edges.x : i == 1 ? edges.y : i == 2 ? edges.z : edges.w;
+		if (seam > 0.0)
+		{
+			vec3 other = own * seam_ratio(seam);
+			vec3 middle = 0.5 * (own + other);
+			// Between green and grey there is no bright green, but earth and moss
+			float differs = smoothstep(0.05, 0.26, length(own / (own.r + own.g + own.b) - other / (other.r + other.g + other.b)));
+			middle = mix(middle, dot(middle, grey) * vec3(1.12, 1.0, 0.74), 0.55 * differs) * (1.0 - 0.45 * differs);
+			float away = edge + (l.height - 0.5) * 9.0;
+			float most_wide = seam_depth(seam);
+			float w = 1.0 - smoothstep(0.0, min(width * mix(0.45 + 1.1 * uneven, 0.10 + 0.55 * uneven * uneven + 0.25 * small, differs), max(most_wide - 4.5, 1.0)), away);
+			between = mix(between, middle, w);
+			most = max(most, w);
+			float end = min(2.5 + 15.0 * uneven * uneven + 4.0 * small, 0.7 * most_wide);
+			crumbs = max(crumbs, (1.0 - smoothstep(0.35 * end, end, away)) * (grass ? differs : 1.0));
+		}
+	}
+	if (most > 0.0)
+	{
+		// With the details of this side
+		vec3 mixed = between * clamp(dot(l.color, grey) / dot(own, grey), 0.0, 2.5);
+		l.color = mix(l.color, mixed, smoothstep(0.0, 0.35, most));
+		crumbs *= saturate(2.0 - seen / 4.0);
+		if (crumbs > 0.0)
+		{
+			vec3 q = p / 6.5;
+			float at = noise3(q);
+			float fine = noise3(p / 2.3 + vec3_splat(5.0));
+			float rough = 0.62 * at + 0.38 * mix(0.5, fine, saturate(2.0 - seen / 1.2));
+			vec3 bumps = vec3(noise3(q + vec3(0.15, 0.0, 0.0)), noise3(q + vec3(0.0, 0.15, 0.0)), noise3(q + vec3(0.0, 0.0, 0.15))) - vec3_splat(at);
+			l.color = mix(l.color, between * (0.62 + 0.70 * rough), 0.88 * crumbs);
+			l.slope = mix(l.slope, -bumps * 3.2, 0.85 * crumbs);
+			l.hollow = mix(l.hollow, 0.62 + 0.5 * rough, crumbs);
+			l.shadow = mix(l.shadow, 1.0, 0.8 * crumbs);
+		}
+	}
+	return l;
+}
+
+float near_seam(float near_by, float seam, float edge)
+{
+	return seam > 0.0 ? near_by * smoothstep(0.0, min(46.0, seam_depth(seam)), edge) : near_by;
+}
+
+// flat0 to flat6 are the normal, the camera, the sun, the normals of four neighbors and the seams, one after the other
+Surface surface_at(vec4 original, vec2 uv, vec4 place, vec3 smooth_normal, vec4 edges, vec4 flat0, vec4 flat1, vec4 flat2, vec4 flat3, vec4 flat4, vec4 flat5, vec4 flat6)
+{
+	vec3 p = place.xyz;
+	vec3 n = flat0.xyz;
+	vec3 camera = vec3(flat0.w, flat1.xy);
+	vec3 sun = vec3(flat1.zw, flat2.x);
+	vec3 neighbor0 = flat2.yzw;
+	vec3 neighbor1 = flat3.xyz;
+	vec3 neighbor2 = vec3(flat3.w, flat4.xy);
+	vec3 neighbor3 = vec3(flat4.zw, flat5.x);
+	vec4 seams = vec4(flat5.yzw, flat6.x);
+	vec2 uvdx = dFdx(uv);
+	vec2 uvdy = dFdy(uv);
+	vec3 dx = dFdx(p);
+	vec3 dy = dFdy(p);
+	bool natural = MAPPING0 > 1.5;
+
+	int quicksand = int(length(n) + 0.5) - 1;
+	n = normalize(n);
+	vec3 smoothed = dot(smooth_normal, smooth_normal) > 0.01 ? normalize(smooth_normal) : n;
+	vec3 lit = place.w > 0.5 ? smoothed : n; // What the original light is made with
+	float width = ROUND0 > 0.0 ? ROUND0 : natural ? 34.0 : 13.0;
+	vec3 rounded = bent(smoothed, n, neighbor0, edges.x, width);
+	rounded = bent(rounded, n, neighbor1, edges.y, width);
+	rounded = bent(rounded, n, neighbor2, edges.z, width);
+	rounded = bent(rounded, n, neighbor3, edges.w, width);
+
+	vec3 view = camera - p;
+	float away = length(view);
+	view /= max(away, 0.001);
+	if (dot(n, view) < 0.0)
+	{
+		n = -n;
+		rounded = -rounded;
+		lit = -lit;
+	}
+	// Walls are seen from further away than the ground
+	float near_by = saturate(1.6 - away / mix(3000.0, 1800.0, abs(n.y)));
+	if (MODE > 3.5)
+	{
+		near_by = 0.0; // Would not fit the shape that is cut out
+	}
+	if (quicksand > 0 && quicksand < 4)
+	{
+		near_by *= 0.3;
+	}
+	// Most of the ground is far from any edge
+	float seam_width = natural ? 62.0 : 34.0;
+	float reach = seam_width * 1.55 + 5.0;
+	bool joins = MODE < 2.5 && ((seams.x > 0.0 && edges.x < reach) || (seams.y > 0.0 && edges.y < reach) || (seams.z > 0.0 && edges.z < reach) || (seams.w > 0.0 && edges.w < reach));
+	if (joins)
+	{
+		// The relief would be cut off along a line
+		near_by = near_seam(near_by, seams.x, edges.x);
+		near_by = near_seam(near_by, seams.y, edges.y);
+		near_by = near_seam(near_by, seams.z, edges.z);
+		near_by = near_seam(near_by, seams.w, edges.w);
+	}
+	float large = noise3(p / 1100.0);
+	float small = noise3(p / 310.0 + vec3_splat(7.0));
+	float patches = 0.2 + 0.45 * smoothstep(0.3, 0.7, small) + 0.2 * saturate(away / 6000.0);
+
+	bool two = MODE > 1.5 && MODE < 2.5;
+	float green = two ? (original.g - original.r * 1.15) * 7.0 + 0.5 : 2.0;
+	Layer l = no_layer();
+	BRANCH
+	if (green > -0.6)
+	{
+		l = sample_part(u_parts[0], u_parts[1], LEVELS.x, s_color0, s_relief0, s_height0, uv, uvdx, uvdy, p, dx, dy, n, view, sun, RELIEF, near_by, patches, WRAP);
+	}
+	BRANCH
+	if (green < 1.6)
+	{
+		Layer other = sample_part(u_parts[2], u_parts[3], LEVELS.y, s_color1, s_relief1, s_height1, uv, uvdx, uvdy, p, dx, dy, n, view, sun, RELIEF, near_by, patches, vec2_splat(0.0));
+		// The relief decides where the grass ends
+		float k = green > -0.6 ? smoothstep(0.35, 0.65, green + (l.height - other.height) * 0.9) : 0.0;
+		l = mixed_layers(other, l, k);
+	}
+
+	float metal = 0.0;
+	if (METAL > 0.0)
+	{
+		l = worn_metal(l, p, n, dx, dy, metal);
+	}
+	if (quicksand > 0)
+	{
+		l = sunk(quicksand, l, uv, uvdx, uvdy, p, dx, dy);
+	}
+	if (joins)
+	{
+		float most;
+		vec3 average = green < 0.5 ? texture2DLod(s_color1, vec2_splat(0.5), LEVELS.y - 2.0).rgb * u_parts[2].rgb : texture2DLod(s_color0, vec2_splat(0.5), LEVELS.x - 2.0).rgb * u_parts[0].rgb;
+		l = hidden_seams(l, average, edges, seams, p, max(length(dx), length(dy)), seam_width, most);
+		lit = normalize(mix(lit, rounded, most)); // The change of color contains that of the light already
+	}
+
+	Surface made;
+	made.color = l.color;
+	if (MODE > 0.5 && MODE < 1.5)
+	{
+		made.color *= original.rgb;
+	}
+	// Images already have the right light and dark places
+	made.color *= MODE > 2.5 ? 1.0 : natural ? 0.82 + 0.24 * large + 0.12 * small : 0.9 + 0.13 * large + 0.07 * small;
+
+	// The levels have their own light, so only the difference that the relief makes is added
+	vec3 slope = l.slope - rounded * dot(l.slope, rounded);
+	vec3 bumped = normalize(rounded - slope);
+	float flat_light = 0.5 + 0.5 * dot(lit, sun);
+	float light = 0.5 + 0.5 * dot(bumped, sun);
+	float relative = clamp((0.12 + light * light) / (0.12 + flat_light * flat_light), 0.35, 1.5);
+	made.color *= relative * mix(0.45, 1.06, l.hollow) * l.shadow;
+
+	made.shine = vec3_splat(0.0);
+	vec3 halfway = normalize(view + sun);
+	float facing = saturate(dot(bumped, halfway));
+	float glancing = pow(1.0 - saturate(dot(bumped, view)), 4.0);
+	if (metal > 0.0)
+	{
+		// Dark ground, a bright horizon and the sky, as blurred as rough metal shows them
+		vec3 mirrored = reflect(-view, bumped);
+		float up = mirrored.y + 0.30 * (noise3(mirrored * 2.6 + p / 700.0) - 0.5);
+		float around = 0.26 + 0.34 * smoothstep(-0.7, -0.08, up) + 0.62 * smoothstep(-0.10, 0.14, up) - 0.34 * smoothstep(0.25, 0.95, up);
+		vec3 own = made.color / max(max(max(made.color.r, made.color.g), made.color.b), 0.1);
+		made.color *= mix(1.0, 0.42 + 0.95 * around, metal);
+		made.shine = metal * l.hollow * (0.42 * pow(facing, 70.0) + 0.12 * pow(facing, 12.0) + 0.20 * glancing * around) * mix(vec3_splat(1.0), own, 0.55);
+	}
+	if (GLOSS0 > 0.0)
+	{
+		made.shine = GLOSS0 * l.hollow * (0.5 * pow(facing, 50.0) + 0.22 * glancing) * vec3(1.0, 0.98, 0.94);
+	}
+	if (WETNESS > 0.0)
+	{
+		// Rain makes the ground darker and shiny
+		float wet = WETNESS * smoothstep(0.2, 0.8, n.y);
+		made.color *= 1.0 - 0.16 * wet;
+		made.shine += wet * (0.35 * pow(facing, 40.0) + 0.22 * glancing * (1.0 - 0.7 * l.height)) * vec3(0.85, 0.92, 1.0);
+	}
+	return made;
+}

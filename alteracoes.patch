@@ -1,5 +1,5 @@
 diff --git a/Makefile b/Makefile
-index cfac1e8..e501f14 100644
+index cfac1e8..639027a 100644
 --- a/Makefile
 +++ b/Makefile
 @@ -4,0 +5,5 @@ include util.mk
@@ -35,9 +35,11 @@ index cfac1e8..e501f14 100644
 @@ -274,0 +297,2 @@ else ifeq ($(TARGET_WEB),1)
 +else ifeq ($(ENABLE_METAL),1)
 +  BUILD_DIR := $(BUILD_DIR_BASE)/$(VERSION)_metal
-@@ -361,0 +386,9 @@ O_FILES := $(foreach file,$(C_FILES),$(BUILD_DIR)/$(file:.c=.o)) \
+@@ -361,0 +386,11 @@ O_FILES := $(foreach file,$(C_FILES),$(BUILD_DIR)/$(file:.c=.o)) \
 +ifeq ($(ENABLE_METAL),1)
 +  O_FILES += $(BUILD_DIR)/src/pc/gfx/gfx_metal.o $(BUILD_DIR)/src/pc/gfx/hd_textures.o
++endif
++ifneq ($(filter 1,$(ENABLE_METAL))$(BGFX_DIR),)
 +  # Generated from the textures that are compiled into the other files
 +  $(BUILD_DIR)/src/pc/gfx/texture_names.c: $(O_FILES) $(TOOLS_DIR)/gen_texture_names.py
 +	@$(PRINT) "$(GREEN)Generating texture names $(NO_COL)\n"
@@ -45,21 +47,21 @@ index cfac1e8..e501f14 100644
 +  O_FILES += $(BUILD_DIR)/src/pc/gfx/texture_names.o
 +endif
 +
-@@ -461 +494,2 @@ ifneq ($(TARGET_WEB),1)
+@@ -461 +496,2 @@ ifneq ($(TARGET_WEB),1)
 -  CC := gcc
 +  # Newer compilers have a stricter default
 +  CC := gcc -std=gnu11 -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion
-@@ -465,0 +500,4 @@ endif
+@@ -465,0 +502,4 @@ endif
 +ifeq ($(TARGET_MACOS),1)
 +  CC := clang
 +  CXX := clang++
 +endif
-@@ -470,0 +509,4 @@ endif
+@@ -470,0 +511,4 @@ endif
 +ifeq ($(TARGET_MACOS),1)
 +  # The C++ sources are Windows-only, so there is no need for the C++ runtime
 +  LD := $(CC)
 +endif
-@@ -483,0 +526,12 @@ endif
+@@ -483,0 +528,12 @@ endif
 +ifeq ($(TARGET_MACOS),1)
 +  SDL2_CONFIG ?= sdl2-config
 +  ifeq ($(filter clean distclean print-%,$(MAKECMDGOALS)),)
@@ -72,21 +74,21 @@ index cfac1e8..e501f14 100644
 +  PLATFORM_CFLAGS  := -DTARGET_MACOS -D_FORTIFY_SOURCE=0 -mmacosx-version-min=$(MACOS_MIN_VERSION)
 +  PLATFORM_LDFLAGS := -mmacosx-version-min=$(MACOS_MIN_VERSION)
 +endif
-@@ -498,0 +553,6 @@ ifeq ($(ENABLE_OPENGL),1)
+@@ -498,0 +555,6 @@ ifeq ($(ENABLE_OPENGL),1)
 +  # With BGFX_DIR, the folder with bgfx, bx and bimg, also DirectX 11, DirectX 12, newer OpenGL and Vulkan
 +  ifneq ($(and $(BGFX_DIR),$(filter 1,$(TARGET_WINDOWS))),)
 +    BGFX_LIB_DIR ?= $(BGFX_DIR)/bgfx/.build/win64_mingw-gcc/bin
 +    GFX_CFLAGS  += -DENABLE_BGFX -DBX_CONFIG_DEBUG=0 -I$(BGFX_DIR)/bgfx/include -I$(BGFX_DIR)/bx/include
 +    GFX_LDFLAGS += -L$(BGFX_LIB_DIR) -lbgfxRelease -lbimgRelease -lbxRelease -lgdi32 -lpsapi -luuid
 +  endif
-@@ -502,0 +563,6 @@ ifeq ($(ENABLE_OPENGL),1)
+@@ -502,0 +565,6 @@ ifeq ($(ENABLE_OPENGL),1)
 +  ifeq ($(TARGET_MACOS),1)
 +    SDL2_PREFIX := $(shell $(SDL2_CONFIG) --prefix)
 +    # The sources include both <SDL2/SDL.h> and "SDL.h"
 +    GFX_CFLAGS  += $(shell $(SDL2_CONFIG) --cflags) -idirafter $(SDL2_PREFIX)/include
 +    GFX_LDFLAGS += $(shell $(SDL2_CONFIG) --libs) -Wl,-rpath,$(SDL2_PREFIX)/lib -framework OpenGL
 +  endif
-@@ -507,0 +574,8 @@ endif
+@@ -507,0 +576,8 @@ endif
 +ifeq ($(ENABLE_METAL),1)
 +  # Apple silicon only
 +  PLATFORM_CFLAGS  += -arch arm64 -mcpu=native
@@ -95,33 +97,33 @@ index cfac1e8..e501f14 100644
 +  GFX_CFLAGS  := -DENABLE_METAL $(shell $(SDL2_CONFIG) --cflags) -idirafter $(SDL2_PREFIX)/include
 +  GFX_LDFLAGS := $(shell $(SDL2_CONFIG) --libs) -Wl,-rpath,$(SDL2_PREFIX)/lib -framework Metal -framework QuartzCore -framework Foundation -framework CoreGraphics -framework ImageIO -framework Accelerate -framework MetalPerformanceShaders -weak_framework MetalFX
 +endif
-@@ -520 +594,4 @@ CC_CHECK := $(CC) -fsyntax-only -fsigned-char -Wall -Wextra -Wno-format-security
+@@ -520 +596,4 @@ CC_CHECK := $(CC) -fsyntax-only -fsigned-char -Wall -Wextra -Wno-format-security
 -CFLAGS := $(OPT_FLAGS) -D_LANGUAGE_C $(DEF_INC_CFLAGS) $(PLATFORM_CFLAGS) $(GFX_CFLAGS) -fno-strict-aliasing -fwrapv -march=native
 +CFLAGS := $(OPT_FLAGS) -D_LANGUAGE_C $(DEF_INC_CFLAGS) $(PLATFORM_CFLAGS) $(GFX_CFLAGS) -fno-strict-aliasing -fwrapv
 +ifneq ($(TARGET_MACOS),1)
 +  CFLAGS += -march=native
 +endif
-@@ -772,0 +850,3 @@ $(SOUND_BIN_DIR)/%.m64: $(SOUND_BIN_DIR)/%.o
+@@ -772,0 +852,3 @@ $(SOUND_BIN_DIR)/%.m64: $(SOUND_BIN_DIR)/%.o
 +ifeq ($(TARGET_MACOS),1)
 +	$(V)$(PYTHON) $(TOOLS_DIR)/extract_elf_section.py .rodata $< $@
 +else
-@@ -773,0 +854 @@ $(SOUND_BIN_DIR)/%.m64: $(SOUND_BIN_DIR)/%.o
+@@ -773,0 +856 @@ $(SOUND_BIN_DIR)/%.m64: $(SOUND_BIN_DIR)/%.o
 +endif
-@@ -844,0 +926,5 @@ $(BUILD_DIR)/%.o: $(BUILD_DIR)/%.c
+@@ -844,0 +928,5 @@ $(BUILD_DIR)/%.o: $(BUILD_DIR)/%.c
 +# Objective-C. The game's include directories are left out as they clash with Apple's headers.
 +$(BUILD_DIR)/%.o: %.m
 +	$(call print,Compiling:,$<,$@)
 +	$(V)$(CC) -c -fobjc-arc -Wall -Wextra $(OPT_FLAGS) $(PLATFORM_CFLAGS) $(GFX_CFLAGS) -MMD -MP -MT $@ -MF $(BUILD_DIR)/$*.d -o $@ $<
 +
-@@ -902,0 +989,5 @@ $(BUILD_DIR)/%.o: %.s
+@@ -902,0 +991,5 @@ $(BUILD_DIR)/%.o: %.s
 +ifeq ($(TARGET_MACOS),1)
 +	@# Only sequence data is assembled for ports, so any little-endian ELF target will do
 +	$(V)$(CPP) $(CPPFLAGS) -MMD -MP -MT $@ -MF $(BUILD_DIR)/$*.d $< -o $@.s
 +	$(V)$(CC) -c -x assembler --target=x86_64-linux-gnu -I include -I $(BUILD_DIR) $(foreach d,$(DEFINES),-Wa,--defsym,$(d)) -o $@ $@.s
 +else
-@@ -903,0 +995 @@ $(BUILD_DIR)/%.o: %.s
+@@ -903,0 +997 @@ $(BUILD_DIR)/%.o: %.s
 +endif
-@@ -943,0 +1036,8 @@ $(EXE): $(O_FILES) $(MIO0_FILES:.mio0=.o) $(ULTRA_O_FILES) $(GODDARD_O_FILES)
+@@ -943,0 +1038,8 @@ $(EXE): $(O_FILES) $(MIO0_FILES:.mio0=.o) $(ULTRA_O_FILES) $(GODDARD_O_FILES)
 +
 +ifeq ($(TARGET_MACOS),1)
 +APP := $(BUILD_DIR)/Eight\ Reds.app
@@ -130,7 +132,7 @@ index cfac1e8..e501f14 100644
 +app: $(EXE)
 +	bash $(TOOLS_DIR)/make_macos_app.sh $(EXE) $(APP) $(SDL2_PREFIX)/lib $(MACOS_MIN_VERSION)
 +endif
-@@ -948 +1048 @@ endif
+@@ -948 +1050 @@ endif
 -.PHONY: all clean distclean default diff test load libultra
 +.PHONY: all app clean distclean default diff test load libultra
 diff --git a/include/types.h b/include/types.h
@@ -3756,7 +3758,7 @@ index 4fd5c43..247656a 100644
 +#endif
 +
 diff --git a/src/pc/pc_main.c b/src/pc/pc_main.c
-index 89aa1fa..a7a90f6 100644
+index 89aa1fa..8327b2e 100644
 --- a/src/pc/pc_main.c
 +++ b/src/pc/pc_main.c
 @@ -14,0 +15,2 @@
@@ -3837,10 +3839,15 @@ index 89aa1fa..a7a90f6 100644
 +        rendering_api = &gfx_bgfx_api;
 +    }
 +    #endif
-@@ -179 +247 @@ void main_func(void) {
+@@ -179 +247,6 @@ void main_func(void) {
 -    gfx_init(wm_api, rendering_api, "Super Mario 64 PC-Port", configFullscreen);
 +    gfx_init(wm_api, rendering_api, "Eight Reds", configFullscreen);
-@@ -199 +267 @@ void main_func(void) {
++#ifdef ENABLE_BGFX
++    if (gfx_bgfx_current() != RENDERER_CLASSIC) { // That one can't show their textures
++        hd_models_init();
++    }
++#endif
+@@ -199 +272 @@ void main_func(void) {
 -#ifdef TARGET_WEB
 +#if defined(TARGET_WEB) || defined(__APPLE__)
 diff --git a/tools/Makefile b/tools/Makefile

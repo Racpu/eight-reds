@@ -15,10 +15,9 @@ float random3(vec3 value)
 	return fract(sin(dot(sin(value), vec3(12.9898, 78.233, 37.719))) * 143758.5453);
 }
 
-vec4 game_color(vec2 tex, vec4 fog, vec4 in1, vec4 in2, vec4 in3, vec4 in4, vec2 pixel)
+// Shine is light that comes on top, or less than 0 for what has none
+vec4 combined(vec4 tex0, vec4 tex1, vec3 shine, vec4 fog, vec4 in1, vec4 in2, vec4 in3, vec4 in4, vec2 pixel)
 {
-	vec4 tex0 = texture2D(s_tex0, tex);
-	vec4 tex1 = texture2D(s_tex1, tex);
 	vec4 texel;
 
 	vec4 items[8];
@@ -42,6 +41,11 @@ vec4 game_color(vec2 tex, vec4 fog, vec4 in1, vec4 in2, vec4 in3, vec4 in4, vec2
 			texel.a = 1.0;
 		}
 	}
+	if (shine.x >= 0.0)
+	{
+		texel.rgb = saturate(texel.rgb);
+		texel.rgb += shine * (vec3_splat(1.0) - texel.rgb);
+	}
 	if (u_options.y > 0.5)
 	{
 		texel.rgb = mix(texel.rgb, fog.rgb, fog.a);
@@ -51,4 +55,16 @@ vec4 game_color(vec2 tex, vec4 fog, vec4 in1, vec4 in2, vec4 in3, vec4 in4, vec2
 		texel.a *= floor(random3(vec3(floor(pixel * (240.0 / u_frame.y)), u_frame.x)) + 0.5);
 	}
 	return texel;
+}
+
+vec4 game_color(vec2 tex, vec4 fog, vec4 in1, vec4 in2, vec4 in3, vec4 in4, vec2 pixel)
+{
+	return combined(texture2D(s_tex0, tex), texture2D(s_tex1, tex), vec3_splat(-1.0), fog, in1, in2, in3, in4, pixel);
+}
+
+// The depth of what lies on another surface. Like glPolygonOffset(-2, -2), which bgfx does not have.
+float decal_depth(float z)
+{
+	float slope = max(abs(dFdx(z)), abs(dFdy(z)));
+	return clamp(z - 2.0 * slope - 2.0 / 8388608.0, 0.0, 1.0);
 }

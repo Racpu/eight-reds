@@ -1,6 +1,7 @@
 // Draws with DirectX 11, DirectX 12, OpenGL 4.3 or Vulkan, through bgfx (https://github.com/bkaradzic/bgfx)
 #ifdef ENABLE_BGFX
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,6 +25,7 @@
 #include "gfx_cc.h"
 #include "gfx_pc.h"
 #include "gfx_sdl.h"
+#include "texture_packs.h"
 
 #define MAX_TEXTURES 4096
 #define MAX_PROGRAMS 128
@@ -39,6 +41,20 @@ struct Vertex {
     float inputs[4][4];
 };
 
+// What gfx_pc.c adds to each vertex: its position, its smooth normal, and for the whole triangle the normal, the camera, the
+// sun and the normals of 4 neighbors. Then the distances to 4 edges and the seams there.
+#define SURFACE_FLOATS 35
+#define SURFACE_OF_TRIANGLE 21 // From the normal to the last neighbor
+
+// For surfaces with relief. In the order of the attributes in create_resources.
+struct MaterialVertex {
+    struct Vertex vertex;
+    float surface[3], lit; // Lit: 1 if the light of the game is smooth already
+    float smooth[4];
+    float edges[4];
+    float of_triangle[SURFACE_OF_TRIANGLE], seams[4], unused[3];
+};
+
 struct ShaderProgram {
     uint32_t shader_id;
     struct CCFeatures cc;
@@ -49,6 +65,11 @@ struct Texture {
     bgfx_texture_handle_t handle;
     uint32_t sampler;
     bool valid;
+    // From the texture pack
+    struct HdImage *image;                    // Used instead, or NULL
+    struct HdMaterial *material, *overgrown;  // Used instead, or NULL. The other one is for places that are green.
+    float average[3];
+    int wrap[2];                              // 0 = repeat, 1 = mirror, 2 = clamp
 };
 
 static const struct {
@@ -80,10 +101,13 @@ static bool sDepthTest, sDepthMask, sDecal, sUseAlpha;
 static struct { int x, y, width, height; } sViewport, sScissor;
 static int sView;           // Each change of the viewport needs another one. 0 only clears the window.
 static bool sViewportChanged;
+static bool sInScene;       // Until the HUD begins
+static float sTime;         // In seconds
 
-static bgfx_vertex_layout_t sLayout;
-static bgfx_program_handle_t sGameProgram, sDecalProgram;
+static bgfx_vertex_layout_t sLayout, sMaterialLayout;
+static bgfx_program_handle_t sGameProgram, sDecalProgram, sMaterialProgram;
 static bgfx_uniform_handle_t sTexUniforms[2], sColorUniform, sAlphaUniform, sOptionsUniform, sFrameUniform;
+static bgfx_uniform_handle_t sMaterialTextures[6], sPartsUniform, sMaterialUniform;
 
 /* What bgfx asks of us */
 
@@ -155,7 +179,7 @@ static bgfx_callback_interface_t sCallback = { &sCallbackFunctions };
 static uint32_t sResetToggle; // Changes nothing in Vulkan, but without a difference bgfx ignores a reset
 
 static uint32_t reset_flags(void) {
-    return BGFX_RESET_VSYNC | sResetToggle;
+    return BGFX_RESET_VSYNC | BGFX_RESET_MAXANISOTROPY | sResetToggle;
 }
 
 static bgfx_swap_chain_t swap_chain(const bgfx_swap_chain_t *defaults) {
@@ -220,16 +244,34 @@ static bool start_renderer(enum Renderer renderer) {
 static void create_resources(enum Renderer renderer) {
     static const uint8_t white[4] = { 255, 255, 255, 255 };
 
-    bgfx_vertex_layout_begin(&sLayout, bgfx_get_renderer_type());
-    bgfx_vertex_layout_add(&sLayout, BGFX_ATTRIB_POSITION, 4, BGFX_ATTRIB_TYPE_FLOAT, false, false);
-    bgfx_vertex_layout_add(&sLayout, BGFX_ATTRIB_TEXCOORD0, 2, BGFX_ATTRIB_TYPE_FLOAT, false, false);
-    for (int i = 0; i < 5; i++) {
-        bgfx_vertex_layout_add(&sLayout, BGFX_ATTRIB_TEXCOORD1 + i, 4, BGFX_ATTRIB_TYPE_FLOAT, false, false);
+    static const bgfx_attrib_t surface[10] = {
+        BGFX_ATTRIB_TEXCOORD6, BGFX_ATTRIB_TEXCOORD7, BGFX_ATTRIB_NORMAL, BGFX_ATTRIB_TANGENT, BGFX_ATTRIB_BITANGENT,
+        BGFX_ATTRIB_COLOR0, BGFX_ATTRIB_COLOR1, BGFX_ATTRIB_COLOR2, BGFX_ATTRIB_COLOR3, BGFX_ATTRIB_WEIGHT,
+    };
+    static const char *const names[6] = { "s_color0", "s_relief0", "s_color1", "s_relief1", "s_height0", "s_height1" };
+
+    for (int i = 0; i < 2; i++) {
+        bgfx_vertex_layout_t *layout = i == 0 ? &sLayout : &sMaterialLayout;
+        bgfx_vertex_layout_begin(layout, bgfx_get_renderer_type());
+        bgfx_vertex_layout_add(layout, BGFX_ATTRIB_POSITION, 4, BGFX_ATTRIB_TYPE_FLOAT, false, false);
+        bgfx_vertex_layout_add(layout, BGFX_ATTRIB_TEXCOORD0, 2, BGFX_ATTRIB_TYPE_FLOAT, false, false);
+        for (int j = 0; j < 5; j++) {
+            bgfx_vertex_layout_add(layout, BGFX_ATTRIB_TEXCOORD1 + j, 4, BGFX_ATTRIB_TYPE_FLOAT, false, false);
+        }
+        for (int j = 0; j < 10 && i == 1; j++) {
+            bgfx_vertex_layout_add(layout, surface[j], 4, BGFX_ATTRIB_TYPE_FLOAT, false, false);
+        }
+        bgfx_vertex_layout_end(layout);
     }
-    bgfx_vertex_layout_end(&sLayout);
 
     sGameProgram = bgfx_create_program(bgfx_create_shader(SHADER(vs_game)), bgfx_create_shader(SHADER(fs_game)), true);
     sDecalProgram = bgfx_create_program(bgfx_create_shader(SHADER(vs_game)), bgfx_create_shader(SHADER(fs_game_decal)), true);
+    sMaterialProgram = bgfx_create_program(bgfx_create_shader(SHADER(vs_material)), bgfx_create_shader(SHADER(fs_material)), true);
+    for (int i = 0; i < 6; i++) {
+        sMaterialTextures[i] = bgfx_create_uniform(names[i], BGFX_UNIFORM_TYPE_SAMPLER, 1);
+    }
+    sPartsUniform = bgfx_create_uniform("u_parts", BGFX_UNIFORM_TYPE_VEC4, 4);
+    sMaterialUniform = bgfx_create_uniform("u_material", BGFX_UNIFORM_TYPE_VEC4, 4);
     sTexUniforms[0] = bgfx_create_uniform("s_tex0", BGFX_UNIFORM_TYPE_SAMPLER, 1);
     sTexUniforms[1] = bgfx_create_uniform("s_tex1", BGFX_UNIFORM_TYPE_SAMPLER, 1);
     sColorUniform = bgfx_create_uniform("u_color", BGFX_UNIFORM_TYPE_VEC4, 1);
@@ -264,6 +306,7 @@ static void gfx_bgfx_init(void) {
     }
     sHomogeneousDepth = bgfx_get_caps()->homogeneousDepth;
     create_resources(sCurrent);
+    hd_textures_init();
 
     char title[64];
     snprintf(title, sizeof(title), "Eight Reds (%s)", sRenderers[sCurrent].name);
@@ -350,6 +393,53 @@ static void gfx_bgfx_upload_texture(const uint8_t *rgba32_buf, int width, int he
     }
     texture->handle = bgfx_create_texture_2d(width, height, false, 1, BGFX_TEXTURE_FORMAT_RGBA8, 0, bgfx_copy(rgba32_buf, 4 * width * height), 0);
     texture->valid = true;
+    texture->image = NULL;
+    texture->material = texture->overgrown = NULL;
+    if (width * height <= 64 * 64) {
+        unsigned int sum[3] = { 0, 0, 0 };
+        for (int i = 0; i < 4 * width * height; i++) {
+            if (i % 4 < 3) {
+                sum[i % 4] += rgba32_buf[i];
+            }
+        }
+        for (int i = 0; i < 3; i++) {
+            texture->average[i] = sum[i] / (255.0f * width * height);
+        }
+    }
+}
+
+// Right after the upload of the original texture
+static void gfx_bgfx_set_texture_source(int tile, const uint8_t *data, size_t size) {
+    struct Texture *texture = &sTextures[sSelected[tile]];
+
+    texture->material = hd_textures_material(data, size, false);
+    // There is no 3D grass yet, so lawns stay green, and what a railing has instead is for its solid shape
+    if (hd_textures_lawn(data, size) == 0 && !hd_textures_railing(data, size)) {
+        texture->overgrown = hd_textures_material(data, size, true);
+    }
+    if (texture->material == NULL || texture->material->mode >= 3) {
+        texture->image = hd_textures_find(data, size);
+        if (texture->image != NULL) {
+            hd_image_ready(texture->image); // Starts to load it
+        }
+    }
+}
+
+static bool gfx_bgfx_texture_reload_needed(void) {
+    static char current[TEXTURE_PACK_NAME_SIZE];
+    const bool changed = strcmp(current, configTexturePack) != 0;
+    snprintf(current, sizeof(current), "%s", configTexturePack);
+    return changed;
+}
+
+static bool gfx_bgfx_seam_color(uint32_t texture_id, float color[3]) {
+    const struct Texture *t = &sTextures[texture_id];
+    // Photos of ground, rock and walls. Not roofs, wood, marble or images, which end where something else begins.
+    if (t->material == NULL || t->material->mode > 2 || t->material->parts[0].mapping == 0 || t->material->parts[0].gloss > 0.0f) {
+        return false;
+    }
+    memcpy(color, t->average, sizeof(t->average));
+    return true;
 }
 
 static uint32_t wrap_mode(uint32_t val, uint32_t clamp, uint32_t mirror) {
@@ -357,7 +447,10 @@ static uint32_t wrap_mode(uint32_t val, uint32_t clamp, uint32_t mirror) {
 }
 
 static void gfx_bgfx_set_sampler_parameters(int tile, bool linear_filter, uint32_t cms, uint32_t cmt) {
-    sTextures[sSelected[tile]].sampler = wrap_mode(cms, BGFX_SAMPLER_U_CLAMP, BGFX_SAMPLER_U_MIRROR) | wrap_mode(cmt, BGFX_SAMPLER_V_CLAMP, BGFX_SAMPLER_V_MIRROR)
+    struct Texture *texture = &sTextures[sSelected[tile]];
+    texture->wrap[0] = wrap_mode(cms, 2, 1);
+    texture->wrap[1] = wrap_mode(cmt, 2, 1);
+    texture->sampler = wrap_mode(cms, BGFX_SAMPLER_U_CLAMP, BGFX_SAMPLER_U_MIRROR) | wrap_mode(cmt, BGFX_SAMPLER_V_CLAMP, BGFX_SAMPLER_V_MIRROR)
         | (linear_filter ? 0 : BGFX_SAMPLER_MIN_POINT | BGFX_SAMPLER_MAG_POINT) | BGFX_SAMPLER_MIP_POINT;
 }
 
@@ -402,6 +495,94 @@ static int clamp(int value, int low, int high) {
     return value < low ? low : value > high ? high : value;
 }
 
+#define SMOOTH_FILTER (BGFX_SAMPLER_MIN_ANISOTROPIC | BGFX_SAMPLER_MAG_ANISOTROPIC)
+#define WRAP_FLAGS (BGFX_SAMPLER_U_MASK | BGFX_SAMPLER_V_MASK)
+
+// Whether the first corner of what is drawn has a green color
+static bool is_green(const float *vertex) {
+    const float *color = vertex + (sProgram->cc.opt_fog ? 10 : 6);
+    return sProgram->cc.num_inputs > 0 && color[1] > color[0] * 1.15f && color[1] > color[2] * 1.15f;
+}
+
+// The material that a surface is drawn with now, or NULL
+static struct HdMaterial *current_material(const float *vertices) {
+    const struct Texture *texture = &sTextures[sSelected[0]];
+    if (!sProgram->cc.used_textures[0] || !sInScene || !gSceneEffects.valid) {
+        return NULL;
+    }
+    struct HdMaterial *material = texture->material;
+    if (material != NULL && texture->overgrown != NULL && is_green(vertices) && hd_material_ready(texture->overgrown)) {
+        material = texture->overgrown;
+    }
+    return material != NULL && hd_material_ready(material) ? material : NULL;
+}
+
+static void set_material(const struct HdMaterial *material) {
+    static const float strengths[] = { 0.0f, 1.0f, 1.4f };
+    const struct Texture *texture = &sTextures[sSelected[0]];
+    struct HdMaterial *wear = material->metal > 0.0f ? hd_textures_photo("metal") : NULL;
+    const struct HdImage *images[4];
+    float parts[4][4], values[4][4] = { { 0 } };
+
+    if (wear != NULL && !hd_material_ready(wear)) {
+        wear = NULL;
+    }
+    for (int i = 0; i < 2; i++) {
+        const struct HdMaterialPart *part = &material->parts[i];
+        const int source = material->mode == 2 ? i : 0;
+        memcpy(parts[2 * i], part->tint, sizeof(part->tint));
+        parts[2 * i][3] = part->size;
+        parts[2 * i + 1][0] = part->depth;
+        parts[2 * i + 1][1] = part->mapping;
+        parts[2 * i + 1][2] = part->round;
+        parts[2 * i + 1][3] = part->gloss;
+        images[2 * i] = i == 1 && wear != NULL ? wear->colors[0] : material->colors[source];
+        images[2 * i + 1] = i == 1 && wear != NULL ? wear->reliefs[0] : material->reliefs[source];
+        values[3][i] = images[2 * i]->mips;
+    }
+    values[0][0] = material->repeat[0];
+    values[0][1] = material->repeat[1];
+    values[0][2] = material->mode;
+    values[0][3] = strengths[configRelief <= 2 ? configRelief : 1];
+    values[1][0] = gSceneEffects.wetness;
+    values[1][1] = sTime;
+    if (wear != NULL) {
+        values[1][2] = material->metal;
+        values[1][3] = material->rust;
+        values[2][0] = material->cool;
+    }
+    if (material->mode >= 3) {
+        values[2][1] = texture->wrap[0];
+        values[2][2] = texture->wrap[1];
+    }
+    bgfx_set_uniform(sPartsUniform, parts, 4);
+    bgfx_set_uniform(sMaterialUniform, values, 4);
+    for (int i = 0; i < 4; i++) {
+        bgfx_set_texture(2 + i, sMaterialTextures[i], images[i]->handle, SMOOTH_FILTER);
+    }
+    bgfx_set_texture(6, sMaterialTextures[4], images[1]->handle, 0);
+    bgfx_set_texture(7, sMaterialTextures[5], images[3]->handle, 0);
+}
+
+// Brings triangles that lie on another surface a little closer. Like glPolygonOffset(-2, -2), for the shader of materials,
+// which would be slow if it changed the depth itself.
+static void lift_triangle(float *a, float *b, float *c) {
+    // Depth is x * slope[0] + y * slope[1] + a constant on the whole triangle, also when a corner is behind the camera
+    const double ax = a[0], ay = a[1], aw = a[3], bx = b[0], by = b[1], bw = b[3], cx = c[0], cy = c[1], cw = c[3];
+    const double det = ax * (by * cw - bw * cy) - ay * (bx * cw - bw * cx) + aw * (bx * cy - by * cx);
+    float offset = 0.0f;
+    if (det > 1e-12 || det < -1e-12) {
+        const double x = (a[2] * (by * cw - bw * cy) - ay * (b[2] * cw - bw * c[2]) + aw * (b[2] * cy - by * c[2])) / det;
+        const double y = (ax * (b[2] * cw - bw * c[2]) - a[2] * (bx * cw - bw * cx) + aw * (bx * c[2] - b[2] * cx)) / det;
+        const double slope = fmax(fabs(x) * 2 / sViewport.width, fabs(y) * 2 / sViewport.height);
+        offset = 2.0f * fmin(slope, 0.05);
+    }
+    offset += (sHomogeneousDepth ? 4.0f : 2.0f) / 8388608.0f;
+    a[2] -= offset * a[3];
+    b[2] -= offset * b[3];
+    c[2] -= offset * c[3];
+}
+
 static void gfx_bgfx_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t buf_vbo_num_tris) {
     const struct CCFeatures *cc = &sProgram->cc;
     const bool has_tex = cc->used_textures[0] || cc->used_textures[1];
@@ -426,12 +607,14 @@ static void gfx_bgfx_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t 
         sViewportChanged = false;
     }
 
+    const struct HdMaterial *material = current_material(buf_vbo);
+    const size_t stride = material != NULL ? sizeof(struct MaterialVertex) : sizeof(struct Vertex);
     bgfx_transient_vertex_buffer_t buffer;
-    bgfx_alloc_transient_vertex_buffer(&buffer, count, &sLayout);
-    struct Vertex *out = (struct Vertex *) buffer.data;
+    bgfx_alloc_transient_vertex_buffer(&buffer, count, material != NULL ? &sMaterialLayout : &sLayout);
     const float *in = buf_vbo;
-    for (uint32_t i = 0; i < count; i++, out++) {
-        memset(out, 0, sizeof(*out));
+    for (uint32_t i = 0; i < count; i++) {
+        struct Vertex *out = (struct Vertex *) (buffer.data + i * stride);
+        memset(out, 0, stride);
         memcpy(out->position, in, sizeof(out->position));
         in += 4;
         if (has_tex) {
@@ -447,6 +630,19 @@ static void gfx_bgfx_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t 
             memcpy(out->inputs[j], in, input_size * sizeof(float));
             in += input_size;
         }
+        if (material != NULL) {
+            struct MaterialVertex *m = (struct MaterialVertex *) out;
+            memcpy(m->surface, in, sizeof(m->surface));
+            memcpy(m->smooth, in + 3, 3 * sizeof(float));
+            m->lit = in[3] * in[3] + in[4] * in[4] + in[5] * in[5] > 2.0f ? 1.0f : 0.0f;
+            memcpy(m->of_triangle, in + 6, sizeof(m->of_triangle));
+            memcpy(m->edges, in + 27, sizeof(m->edges));
+            memcpy(m->seams, in + 31, sizeof(m->seams));
+            if (sDecal && i % 3 == 2) {
+                lift_triangle((float *) (buffer.data + (i - 2) * stride), (float *) (buffer.data + (i - 1) * stride), out->position);
+            }
+        }
+        in += SURFACE_FLOATS;
     }
     if ((size_t) (in - buf_vbo) != buf_vbo_len) {
         abort(); // The layout isn't that of gfx_pc.c
@@ -457,12 +653,19 @@ static void gfx_bgfx_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t 
         if (!texture->valid) {
             texture = &sTextures[0];
         }
-        bgfx_set_texture(i, sTexUniforms[i], texture->handle, texture->sampler);
+        if (texture->image != NULL && hd_image_ready(texture->image)) {
+            bgfx_set_texture(i, sTexUniforms[i], texture->image->handle, (texture->sampler & WRAP_FLAGS) | SMOOTH_FILTER);
+        } else {
+            bgfx_set_texture(i, sTexUniforms[i], texture->handle, texture->sampler);
+        }
     }
     bgfx_set_uniform(sColorUniform, sProgram->color, 1);
     bgfx_set_uniform(sAlphaUniform, sProgram->alpha, 1);
     bgfx_set_uniform(sOptionsUniform, sProgram->options, 1);
     bgfx_set_uniform(sFrameUniform, frame, 1);
+    if (material != NULL) {
+        set_material(material);
+    }
 
     uint64_t state = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A;
     if (sDepthTest) { // Without the test OpenGL doesn't write the depth either
@@ -474,7 +677,12 @@ static void gfx_bgfx_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t 
     bgfx_set_state(state, 0);
     bgfx_set_scissor(left, top, right - left, bottom - top);
     bgfx_set_transient_vertex_buffer(0, &buffer, 0, count);
-    bgfx_submit(sView, sDecal ? sDecalProgram : sGameProgram, 0, BGFX_DISCARD_ALL);
+    bgfx_submit(sView, material != NULL ? sMaterialProgram : sDecal ? sDecalProgram : sGameProgram, 0, BGFX_DISCARD_ALL);
+}
+
+// What comes after this is the HUD
+static void gfx_bgfx_scene_end(void) {
+    sInScene = false;
 }
 
 static void on_parallel_for(bgfx_callback_interface_t *self, uint32_t num, uint32_t grain, bgfx_job_fn_t fn, void *data) {
@@ -504,7 +712,10 @@ static void gfx_bgfx_start_frame(void) {
         bgfx_swap_chain_t chain = swap_chain(NULL);
         bgfx_reset(reset_flags(), &chain);
     }
+    hd_textures_poll();
     sFrame++;
+    sTime = fmodf(sTime + 1.0f / (30 * gFramesPerUpdate), 3600.0f);
+    sInScene = true;
     sView = 0;
     sViewportChanged = true;
     bgfx_set_view_mode(0, BGFX_VIEW_MODE_SEQUENTIAL);
@@ -551,6 +762,11 @@ struct GfxRenderingAPI gfx_bgfx_api = {
     .start_frame = gfx_bgfx_start_frame,
     .end_frame = gfx_bgfx_end_frame,
     .finish_render = gfx_bgfx_finish_render,
+    .set_texture_source = gfx_bgfx_set_texture_source,
+    .texture_reload_needed = gfx_bgfx_texture_reload_needed,
+    .scene_end = gfx_bgfx_scene_end,
+    .seam_color = gfx_bgfx_seam_color,
+    .wants_surface = true,
 };
 
 #endif

@@ -59,7 +59,7 @@ static const char *const sResolutionHelp[] = {
 #endif
 static const char *const sRelief[] = { "Nao", "Normal", "Forte" };
 
-#ifndef ENABLE_METAL
+#if !defined(ENABLE_METAL) && !defined(ENABLE_BGFX)
 // Only the weather works with the other renderers
 int texture_packs_count(void) {
     return 1;
@@ -86,6 +86,8 @@ static const struct {
     [PAGE_SCREEN] = { PAGE_GRAPHICS, "Mais: ecra", "Filtro, contornos e o que se mostra" },
 #ifdef ENABLE_METAL
     [PAGE_SCENERY] = { PAGE_GRAPHICS, "Mais: cenario", "Texturas, modelos, sombras e agua" },
+#elif defined(ENABLE_BGFX)
+    [PAGE_SCENERY] = { PAGE_GRAPHICS, "Mais: cenario", "Texturas, modelos e relevo" },
 #endif
     [PAGE_EFFECTS] = { PAGE_GRAPHICS, "Mais: tempo e efeitos", "Chuva, vento, luz e cores" },
     [PAGE_KEYS] = { PAGE_CONTROLS, "Teclado e rato", "Escolher cada tecla" },
@@ -197,10 +199,12 @@ static const struct {
     { PAGE_SCREEN, "Ver mais longe", OPTION_BOOL, &configFarView, sOffOn, 2, "Objectos e cenario a toda a distancia" },
     { PAGE_SCREEN, "Icones animados", OPTION_BOOL, &configHudModels, sOffOn, 2, "Cabeca, moeda e estrela em 3D no ecra" },
     { PAGE_SCREEN, "Menu ao abrir", OPTION_BOOL, &configStartMenu, sOffOn, 2, "Mostra o menu antes do jogo" },
-#ifdef ENABLE_METAL
+#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
     { PAGE_SCENERY, "Texturas", OPTION_PACK, configTexturePack, NULL, 0, "Superficies feitas com fotografias" },
     { PAGE_SCENERY, "Personagens", OPTION_PACK, configModelPack, NULL, 0, "Modelos em alta definicao" },
     { PAGE_SCENERY, "Relevo", OPTION_LIST, &configRelief, sRelief, 3, "Profundidade das pedras e do chao" },
+#endif
+#ifdef ENABLE_METAL
     { PAGE_SCENERY, "Relva em 3D", OPTION_LIST, &configGrass, sGrass, 3, "Mexe com o vento e com os passos" },
     { PAGE_SCENERY, "Arvores reais", OPTION_BOOL, &configTrees, sOffOn, 2, "Com folhas, vento, chuva e neve" },
     { PAGE_SCENERY, "Sombras reais", OPTION_BOOL, &configShadows, sOffOn, 2, "Com a forma das personagens" },
@@ -248,6 +252,11 @@ static s32 page_rows(s8 *rows) {
         }
     }
     for (s32 i = PAGE_MAIN + 1; i < PAGE_LEAVE; i++) {
+#ifdef ENABLE_BGFX
+        if (i == PAGE_SCENERY && gfx_bgfx_current() == RENDERER_CLASSIC) {
+            continue; // It can't show any of that
+        }
+#endif
         if (sPages[i].name != NULL && sPages[i].parent == (enum Page) sPage) {
             rows[n++] = ROW_PAGE + i;
         }

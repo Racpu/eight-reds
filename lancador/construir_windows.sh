@@ -1,9 +1,11 @@
 #!/bin/bash
 # Compila o jogo no Windows, dentro do MSYS2, a partir da ROM de quem o usa. E chamado por compilar_windows.bat:
-#   construir_windows.sh ROM [--guardar]
+#   construir_windows.sh ROM [--sem-texturas] [--sem-modelos] [--guardar]
 #
-#   --guardar  nao apaga o codigo no fim
-#   --pasta P  compila o codigo que esta em P, sem ROM (usado por codigo.sh)
+#   --sem-texturas  fica com as texturas originais
+#   --sem-modelos   fica com as personagens originais
+#   --guardar       nao apaga o codigo e as transferencias no fim
+#   --pasta P       compila so o codigo que esta em P, sem ROM (usado por codigo.sh)
 #
 # Usa SDL e o bgfx (DirectX 11, DirectX 12, OpenGL e Vulkan). O jogo fica na pasta "jogo", ao lado do compilar_windows.bat.
 set -uo pipefail
@@ -21,12 +23,14 @@ falha() {
     exit 1
 }
 
-ROM= GUARDAR=0 PASTA=
+ROM= GUARDAR=0 PASTA= TEXTURAS=1 MODELOS=1
 while [ $# -gt 0 ]; do
     a=$1
     shift
     case "$a" in
         --pasta) PASTA=${1:-}; shift; [ -d "$PASTA" ] || falha "Não encontro a pasta: $PASTA" ;;
+        --sem-texturas) TEXTURAS=0 ;;
+        --sem-modelos) MODELOS=0 ;;
         --guardar) GUARDAR=1 ;;
         -*) falha "Opção desconhecida: $a" ;;
         *) ROM=$a ;;
@@ -40,9 +44,10 @@ case "$ROM" in *\\* | ?:*) ROM=$(cygpath -u "$ROM") ;; esac
 [ -f "$ROM" ] || falha "Não encontro a ROM: $ROM"
 [ -n "$VERSAO_DO_CODIGO" ] || falha "O ficheiro construir.sh não está completo. Descarrega o projeto outra vez."
 
-etapa "1/4 Ferramentas de compilação"
+etapa "1/5 Ferramentas de compilação"
 . "$AQUI/ferramentas_windows.sh"
 . "$AQUI/bgfx_windows.sh"
+. "$AQUI/texturas_windows.sh"
 
 if [ -n "$PASTA" ]; then
     TRABALHO=$PASTA GUARDAR=1
@@ -56,7 +61,7 @@ FONTE=$TRABALHO/codigo
 BGFX=${ER_BGFX:-$TRABALHO/bgfx}
 mkdir -p "$TRABALHO" || falha "Não foi possível criar $TRABALHO"
 
-etapa "2/4 Código do jogo"
+etapa "2/5 Código do jogo"
 if [ ! -d "$TRABALHO/codigo.git" ]; then
     git init -q --bare "$TRABALHO/codigo.git" || falha "Não foi possível preparar o git."
 fi
@@ -71,7 +76,7 @@ GIT_CEILING_DIRECTORIES=$TRABALHO git -c core.autocrlf=false apply --unidiff-zer
 python3 -I "$AQUI/preparar_rom.py" "$ROM" baserom.us.z64 || falha "Sem a ROM certa não é possível compilar."
 fi
 
-etapa "3/4 Compilar com a tua ROM (demora alguns minutos)"
+etapa "3/5 Compilar com a tua ROM (demora alguns minutos)"
 preparar_bgfx "$BGFX" || falha "Falta o bgfx, que desenha o jogo."
 registo=$NOSSO/compilar_windows.log
 opcoes=(VERSION=us ENABLE_OPENGL=1 "BGFX_DIR=$BGFX")
@@ -88,7 +93,7 @@ exe=build/us_pc/sm64.us
 [ -f "$exe.exe" ] && exe=$exe.exe
 [ -f "$exe" ] || falha "A compilação acabou, mas falta o programa. O registo está em compilar_windows.log"
 
-etapa "4/4 Preparar a pasta do jogo"
+etapa "4/5 Preparar a pasta do jogo"
 mkdir -p "$JOGO" && strip -o "$JOGO/Eight Reds.exe" "$exe" || falha "Não foi possível escrever em $JOGO. O jogo está aberto?"
 # As bibliotecas do MSYS2 de que o programa precisa. O SDL2 pode ser o sdl2-compat, que so abre o SDL3 ao arrancar: o ldd nao o mostra
 programas=("$exe")
@@ -100,9 +105,21 @@ for programa in "${programas[@]}"; do ldd "$programa"; done | awk -v p="$MINGW_P
     cp "$dll" "$JOGO/" || exit 1
 done || falha "Não foi possível copiar as bibliotecas."
 
+# O jogo ja funciona sem isto, por isso uma falha aqui nao o estraga
+conjuntos=1
+if [ -z "$PASTA" ] && [ "$TEXTURAS$MODELOS" != 00 ]; then
+    etapa "5/5 Texturas e personagens em HD"
+    preparar_conjuntos "$TRABALHO" "$FONTE" "$TEXTURAS" "$MODELOS" || conjuntos=0
+fi
+
 cd "$TRABALHO" || exit 1
 # O codigo tem uma copia da ROM e o que saiu dela, por isso nunca fica guardado sem ser pedido
 [ "$GUARDAR" = 1 ] || rm -rf "$FONTE"
+[ "$GUARDAR" = 1 ] || [ "$conjuntos" = 0 ] || rm -rf "$TRABALHO/transferencias"
 echo
 echo "Pronto: jogo\\Eight Reds.exe"
 echo "Tem dados da tua ROM: é só para ti, não o partilhes."
+if [ "$conjuntos" = 0 ]; then
+    echo
+    echo "[AVISO] O jogo está pronto, mas sem as texturas e personagens em HD. Tenta outra vez para as ter."
+fi

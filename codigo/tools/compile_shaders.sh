@@ -26,7 +26,7 @@ done
 for pid in "${pids[@]}"; do wait "$pid"; done
 {
     echo "// Made by tools/compile_shaders.sh from src/pc/gfx/shaders. Not to be changed by hand."
-    for file in "$temp"/*.h; do tr -d '\r' <"$file" | grep -v '^$'; done
+    for file in "$temp"/*.h; do tr -d '\r' <"$file" | sed -E 's|[[:space:]]*//.*$||; s/^[[:space:]]+//; s/, +/,/g' | grep -v '^$'; done
 } >"$temp/out"
 mv "$temp/out" "$out"
 echo "$out: $(wc -c <"$out") bytes"

@@ -12,3 +12,26 @@ vec4 a_texcoord2 : TEXCOORD2;
 vec4 a_texcoord3 : TEXCOORD3;
 vec4 a_texcoord4 : TEXCOORD4;
 vec4 a_texcoord5 : TEXCOORD5;
+
+// Only for surfaces with relief. The names of these say nothing about what they are, see vs_material.sc
+vec4 a_texcoord6 : TEXCOORD6;
+vec4 a_texcoord7 : TEXCOORD7;
+vec4 a_normal    : NORMAL;
+vec4 a_tangent   : TANGENT;
+vec4 a_bitangent : BITANGENT;
+vec4 a_color0    : COLOR0;
+vec4 a_color1    : COLOR1;
+vec4 a_color2    : COLOR2;
+vec4 a_color3    : COLOR3;
+vec4 a_weight    : BLENDWEIGHT;
+
+vec4 v_surface   : TEXCOORD6 = vec4(0.0, 0.0, 0.0, 0.0);
+vec4 v_smooth    : TEXCOORD7 = vec4(0.0, 0.0, 0.0, 0.0);
+vec4 v_edges     : TEXCOORD8 = vec4(0.0, 0.0, 0.0, 0.0);
+flat vec4 v_flat0 : TEXCOORD9 = vec4(0.0, 0.0, 0.0, 0.0);
+flat vec4 v_flat1 : TEXCOORD10 = vec4(0.0, 0.0, 0.0, 0.0);
+flat vec4 v_flat2 : TEXCOORD11 = vec4(0.0, 0.0, 0.0, 0.0);
+flat vec4 v_flat3 : TEXCOORD12 = vec4(0.0, 0.0, 0.0, 0.0);
+flat vec4 v_flat4 : TEXCOORD13 = vec4(0.0, 0.0, 0.0, 0.0);
+flat vec4 v_flat5 : TEXCOORD14 = vec4(0.0, 0.0, 0.0, 0.0);
+flat vec4 v_flat6 : TEXCOORD15 = vec4(0.0, 0.0, 0.0, 0.0);
