@@ -42,7 +42,8 @@ No Mac, a pasta de trabalho tem scripts próprios que geram este repositório e 
 ## Código
 
 - `src/pc/`: a parte de PC. `gfx/gfx_pc.c` traduz os gráficos da N64, `gfx/gfx_rendering_api.h` é o que cada motor gráfico implementa, `gfx/gfx_bgfx.c` é o motor único para Mac, Windows e Linux (via bgfx), e `gfx/texture_packs.c` gere as texturas e materiais HD em todas as plataformas.
-- `gfx/gfx_sdl2.c` (janela, rato, 60 FPS), `controls.c` (teclas, rato, comando), `options_menu.c` (menu), `configfile.c` (definições), `weather.c` (tempo). A câmara livre está em `src/game/camera.c`.
+- `gfx/gfx_sdl2.c` (janela, rato, 60 FPS), `controls.c` (teclas, rato, comando, rumble e hotkeys), `options_menu.c` (menu, `Visuals` Classic/Enhanced e `F2`), `photo_mode.c` (Modo Fotografia `F3`), `configfile.c` (definições), `weather.c` (tempo, relâmpagos/trovões e áudio ambiente), `player_weather.c` (água/neve/lama, animações de limpeza, bafo no frio e gotas). A câmara livre e recentragem estão em `src/game/camera.c`.
+- CI automático em `.github/workflows/ci.yml` (verifica limpeza, sintaxe dos scripts, aplicação de `alteracoes.patch` sobre o `sm64-port`, compilação do launcher macOS e de `make_texture_pack.c`, sem precisar de ROM).
 - Definições e jogo gravado: Mac `~/Library/Application Support/sm64-port`, Windows `%APPDATA%\Eight Reds`, Linux `~/.local/share/Eight Reds`.
 - Não usar `atan2` nem `atan2f` no código C de `src/pc`.
 - Os `gCan...` dizem o que o motor sabe fazer (o "Old OpenGL" não ativa os efeitos).

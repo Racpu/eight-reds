@@ -11,6 +11,7 @@
 #include "game/level_update.h"
 #include "game/mario.h"
 #include "game/object_list_processor.h"
+#include "controls.h"
 #include "graphics_options.h"
 #include "ground.h"
 #include "particles.h"
@@ -60,6 +61,10 @@ static enum CleanKind sCleanKind;
 static int sCleanFrame, sCleanDuration;
 static int sIdleFrames, sCleanCooldown;
 static s16 sJointOffset[2][PLAYER_JOINTS][3]; // [0] = previous update, [1] = current update
+static s16 sPrevHealth;
+static u32 sPrevAction;
+static bool sPrevInWater;
+static int sBreathTimer, sDripTimer;
 
 static float approach(float x, float target, float step) {
     return x < target ? fminf(x + step, target) : fmaxf(x - step, target);
@@ -203,6 +208,7 @@ static void update_clean(struct MarioState *m, const struct WeatherHere *here) {
         }
         if (f == 6 || f == 16 || f == 24) {
             play_sound(snow ? SOUND_ACTION_PAT_BACK : SOUND_ACTION_SWIM, m->marioObj->header.gfx.cameraToObject);
+            controls_rumble(0.10f, 0.25f, 65);
         }
     } else if (sCleanKind == CLEAN_MUD) {
         // Two-phase brushing motion:
@@ -328,6 +334,7 @@ void player_weather_step(struct MarioState *m, float strength) {
 
 // He falls on his behind in it
 void player_weather_pound(struct MarioState *m) {
+    controls_rumble(0.75f, 0.35f, 160);
     float mud = puddles_mud_under(m), water = puddles_water_under(m);
     if (!configPlayerWeather) {
         return;
@@ -441,6 +448,59 @@ static void push(struct MarioState *m, const float wind[3]) {
     m->floorHeight = height;
 }
 
+static void update_micro_details(struct MarioState *m, const struct WeatherHere *here) {
+    bool swims = (m->action & ACT_GROUP_MASK) == ACT_GROUP_SUBMERGED;
+    bool in_water = swims || (m->waterLevel - m->pos[1] >= 15.0f);
+
+    // Tactile rumble feedback for damage, water entry, and heavy impacts
+    if (sPrevHealth > 0 && m->health < sPrevHealth && (sPrevHealth - m->health) >= 0x80) {
+        controls_rumble(0.65f, 0.55f, 180);
+    }
+    if (!sPrevInWater && in_water && sPrevAction != 0) {
+        controls_rumble(0.28f, 0.18f, 120);
+    }
+    if (m->action != sPrevAction) {
+        if (m->action == ACT_GROUND_POUND_LAND || m->action == ACT_HARD_BACKWARD_GROUND_KB || m->action == ACT_HARD_FORWARD_GROUND_KB) {
+            controls_rumble(0.55f, 0.25f, 130);
+        } else if (m->action == ACT_AIR_HIT_WALL || m->action == ACT_GROUND_BONK || m->action == ACT_SOFT_BONK) {
+            controls_rumble(0.32f, 0.22f, 90);
+        }
+    }
+    sPrevHealth = m->health;
+    sPrevAction = m->action;
+    sPrevInWater = in_water;
+
+    if (!configPlayerWeather || gTimeStopState != 0 || in_water) {
+        return;
+    }
+
+    // Cold breath puffs when standing or moving slowly in snowy places
+    bool cold = gCurrLevelNum == LEVEL_CCM || gCurrLevelNum == LEVEL_SL || here->snow > 0.05f
+                || (m->floor != NULL && ground_at(m->pos[0], m->floorHeight, m->pos[2]) == GROUND_SNOW);
+    if (cold && m->forwardVel < 8.0f && (m->action & ACT_GROUP_MASK) == ACT_GROUP_STATIONARY) {
+        if (++sBreathTimer == 68 || sBreathTimer == 72) {
+            spawn_clean_burst(m, BURST_SNOW, 20.0f, 0.0f, 118.0f, 0.16f);
+        } else if (sBreathTimer >= 76) {
+            sBreathTimer = 0;
+        }
+    } else {
+        sBreathTimer = 45;
+    }
+
+    // Water droplets dripping off his clothes while soaked
+    if (sWet[1] > 0.45f && sCleanKind != CLEAN_WATER && here->rain < 0.15f) {
+        if (++sDripTimer >= 11) {
+            sDripTimer = 0;
+            float fwd = (float) ((gGlobalTimer * 7) % 18) - 9.0f;
+            float side = (float) ((gGlobalTimer * 13) % 28) - 14.0f;
+            float height = 45.0f + (float) ((gGlobalTimer * 11) % 55);
+            spawn_clean_burst(m, BURST_WATER, fwd, side, height, 0.14f);
+        }
+    } else {
+        sDripTimer = 0;
+    }
+}
+
 void player_weather_update(struct MarioState *m) {
     struct WeatherHere here;
 
@@ -458,6 +518,7 @@ void player_weather_update(struct MarioState *m) {
         update_clean(m, &here);
         update_cap(m, &here);
     }
+    update_micro_details(m, &here);
     memcpy(gSceneEffects.player_wet, sWet, sizeof(sWet));
     memcpy(gSceneEffects.player_mud, sMud, sizeof(sMud));
     gSceneEffects.player_snow = sSnow;

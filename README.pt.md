@@ -42,6 +42,8 @@ Um projeto de fãs, gratuito e não oficial: uma versão para computador do clá
 | Água realista, sombras reais, poças, lama, pegadas | Sim | Sim | Sim |
 | Dia e noite, neblina, sombras de contacto, brilho, cores vivas | Sim | Sim | Sim |
 | Escolha do filtro das texturas e da resolução 3D | Sim | Sim | Sim |
+| Modo `Classic` / `Enhanced` (atalho `F2`) e Modo Fotografia (`F3`) | Sim | Sim | Sim |
+| Relâmpagos e trovões, áudio ambiente adaptativo, vibração de comando e QoL | Sim | Sim | Sim |
 
 > [!NOTE]
 > **Estado das plataformas:** o motor unificado `bgfx` substituiu o código duplicado antigo. Windows e Linux ainda são experimentais — se encontrares algum erro, abre um *Issue* com o ficheiro de log e o modelo da tua placa gráfica.
@@ -187,18 +189,25 @@ Tudo pode ser alterado em **Controls** (cada ação aceita até duas teclas/bot�
 | Agachar | `Shift` ou `Ctrl` esquerdo | `LT` ou `LB` |
 | Rodar a câmara | Rato ou setas | Manípulo direito |
 | Afastar/modo da câmara | `R` ou botão do meio | `RT` ou `RB` |
+| Recentragem rápida da câmara | `Tab` ou duplo toque em `R` | `R3` ou duplo toque em `RT` |
 | Pausa | `Enter` ou `Esc` | `Start` |
 | Abrir menu (na pausa) | `R` | `RT` |
+| Alternar Classic / Enhanced | `F2` | Menu > Visuals |
+| Modo Fotografia (câmara livre) | `F3` (`WASD` voar, roda zoom, `Esc` sair) | Menu pausa > Photo mode |
 | Ecrã inteiro | `Cmd + F` (Mac) / `F10` (Windows e Linux) | Menu > Graphics |
 
 > O esquema **Original** em **Controls > Scheme** repõe as teclas clássicas do `sm64-port` e a câmara de 1996.
 
-### Menu de opções gráficas
+### Menu de opções
 
+- **Visuals**: alterna todas as melhorias de uma vez entre **Classic** (aspeto original de 1996) e **Enhanced** (todas as melhorias ligadas) — ou em tempo real com `F2`. Podes continuar a personalizar cada opção individualmente (`Custom`).
 - **Graphics**: escolhe o nível geral (**Quality**: `Low` / `Medium` / `High` / `Maximum`), **Full screen**, **Graphics engine** (requer reiniciar o jogo), **FPS** (`30` ou `60`), **3D resolution** (`100%`, `75%`, `60%` ou `50%` — mantém o HUD e o texto sempre nítidos), **Weather** e **Day and night**.
-- **More: screen**: **Texture filter** (`Pixels`, `Smooth`, `Sharp 4x/8x/16x`), **Smooth edges** (anti-aliasing 1x/2x/4x), **See farther**, **Animated icons** e contador de FPS/resolução.
-- **More: scenery**: ativa/desativa **Textures** (`Realistic` / `original`), **Characters** (`Render96` / `original`), relevo (**Relief**), relva 3D, árvores reais, sombras reais, pegadas, poças e lama, brilho nas estrelas/moedas e água realista.
-- **More: weather and effects**: chuva, nuvens em movimento, vento, partículas, neblina distante, sombras de contacto (AO), brilho (bloom) e cores vivas.
+- **Controls**: **Scheme**, **Free camera**, **Camera speed**, **Invert up and down**, **Rumble** (vibração háptica do comando) e remapeamento completo de teclado/rato e comando.
+- **Gameplay**: opções opcionais de conforto — **Stay in level** (continuar no nível depois de apanhar uma estrela), **No Game Over** (as vidas nunca descem abaixo de 1) e **Wall slide** (deslizamento suave em paredes para facilitar *wall kicks*).
+- **Photo mode** (menu de pausa ou `F3`): congela o jogo, esconde o HUD e permite voar livremente com a câmara e ajustar o zoom/FOV.
+- **More: screen**: **Texture filter** (`Pixels`, `Smooth`, `Sharp 4x/8x/16x`), **Smooth edges** (anti-aliasing 1x/2x/4x), **See farther**, **Animated icons**, **Auto-hide HUD** (esconde o HUD automaticamente) e contador de FPS/resolução.
+- **More: scenery**: ativa/desativa **Textures** (`Realistic` / `original`), **Characters** (`Render96` / `original`), relevo (**Relief**), relva 3D (com cache de CPU), árvores reais, sombras reais, pegadas, poças e lama, brilho nas estrelas/moedas, **Player and weather** (sacudir água/neve, limpar lama, bafo no frio e gotas) e água realista.
+- **More: weather and effects**: chuva, nuvens em movimento, vento, **Ambient audio** (relâmpagos e trovões, pássaros de dia, grilos de noite, crepitar vulcânico e som abafado debaixo de água), partículas, neblina distante, sombras de contacto (AO), brilho (bloom) e cores vivas.
 
 ---
 

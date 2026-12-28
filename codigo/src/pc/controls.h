@@ -17,8 +17,24 @@ enum Action {
 
 // Keys are PC scancodes, with 0x100 for the extended ones. 0 = none.
 #define KEY_ESCAPE 0x01     // Always pauses, and goes back in the menu
-#define KEY_MOUSE 0x200     // + 1 left, 2 middle, 3 right, 4 and 5 on the side
-#define NUM_KEYS 0x208
+#define KEY_Q      0x10
+#define KEY_W      0x11
+#define KEY_E      0x12
+#define KEY_R      0x13
+#define KEY_A      0x1E
+#define KEY_S      0x1F
+#define KEY_D      0x20
+#define KEY_LSHIFT 0x2A
+#define KEY_RSHIFT 0x36
+#define KEY_SPACE  0x39
+#define KEY_F2     0x3C
+#define KEY_F3     0x3D
+#define KEY_UP     0x148
+#define KEY_LEFT   0x14B
+#define KEY_RIGHT  0x14D
+#define KEY_DOWN   0x150
+#define KEY_MOUSE  0x200    // + 1 left, 2 middle, 3 right, 4 and 5 on the side
+#define NUM_KEYS   0x208
 
 enum PadButton {
     PAD_NONE, PAD_A, PAD_B, PAD_X, PAD_Y, PAD_LB, PAD_RB, PAD_LT, PAD_RT, PAD_START, PAD_BACK, PAD_L3, PAD_R3,
@@ -60,5 +76,13 @@ int controls_listened(void); // 0 = nothing yet, -1 = given up, otherwise the ke
 
 // The turning since the last call, for the free camera
 void controls_take_camera(float *yaw, float *pitch);
+
+// Global hotkeys, photo mode input helpers, and cross-platform gamepad rumble
+bool controls_take_hotkey(int code);
+bool controls_key_down(int code);
+int controls_take_wheel(void);
+void controls_get_pad_state(float *lx, float *ly, float *rx, float *ry, uint32_t *buttons);
+void controls_set_photo_mode(bool active);
+void controls_rumble(float low, float high, uint32_t ms);
 
 #endif

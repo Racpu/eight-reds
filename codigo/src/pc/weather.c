@@ -14,6 +14,7 @@
 #include "game/level_update.h"
 #include "game/object_list_processor.h"
 
+#include "controls.h"
 #include "daytime.h"
 #include "graphics_options.h"
 #include "particles.h"
@@ -96,6 +97,10 @@ static s16 sActiveLevel, sActiveArea;
 static u32 sTime; // In frames
 static f32 sIntensity;
 static volatile f32 sRainVolume, sWindVolume;
+static volatile f32 sBirdsVolume, sCricketsVolume, sEmbersVolume, sUnderwaterTarget;
+static volatile f32 sThunderTrigger;
+static s32 sLightningCooldown, sFlashTimer, sThunderDelay;
+static f32 sThunderStrength;
 
 // The game's random numbers must not be disturbed, so use separate ones
 static u32 sSeed = 0x12345678;
@@ -665,6 +670,9 @@ Gfx *weather_render(Vec3f camPos, Vec3f camFocus) {
         sIntensity = target_intensity(w);
         memset(sSplashes, 0, sizeof(sSplashes));
         memset(sLeaves, 0, sizeof(sLeaves));
+        sLightningCooldown = 180 + (s32) (rnd() * 240.0f);
+        sFlashTimer = 0;
+        sThunderDelay = 0;
     }
     target = target_intensity(w);
     sIntensity += target > sIntensity ? 0.006f : -0.006f;
@@ -673,11 +681,52 @@ Gfx *weather_render(Vec3f camPos, Vec3f camFocus) {
     }
     update_puddles(w, arrives, paused);
 
+    // Lightning flashes and delayed thunder during heavy rain storms
+    bool cameraUnderwater = camPos[1] < find_water_level(camPos[0], camPos[2]);
+    sUnderwaterTarget = configAmbientAudio && (cameraUnderwater || gSceneEffects.underwater) ? 1.0f : 0.0f;
+    bool heavyStorm = configAmbientAudio && configRain && configWeather != WEATHER_OFF
+                      && w != NULL && kind == WEATHER_RAIN && sOutside > 0.25f && sIntensity > 0.62f;
+    if (!paused) {
+        if (sFlashTimer > 0) {
+            sFlashTimer--;
+        }
+        if (sThunderDelay > 0) {
+            if (--sThunderDelay == 0 && configAmbientAudio) {
+                sThunderTrigger = sThunderStrength;
+                controls_rumble(0.45f * sThunderStrength, 0.12f * sThunderStrength, 420);
+            }
+        }
+        if (heavyStorm) {
+            if (sLightningCooldown > 0) {
+                sLightningCooldown--;
+            } else {
+                sFlashTimer = 11;
+                sThunderDelay = 24 + (s32) (rnd() * 48.0f);
+                sThunderStrength = 0.55f + 0.45f * (1.0f - (f32) (sThunderDelay - 24) / 48.0f);
+                sLightningCooldown = 240 + (s32) (rnd() * 420.0f);
+            }
+        } else {
+            sLightningCooldown = 180 + (s32) (rnd() * 240.0f);
+        }
+    }
+    if (sFlashTimer > 0 && !cameraUnderwater) {
+        // Realistic double-peak bolt flash profile
+        static const f32 flashCurve[12] = { 0.0f, 0.08f, 0.16f, 0.28f, 0.44f, 0.72f, 0.92f, 0.65f, 0.24f, 0.85f, 1.00f, 0.55f };
+        f32 flash = flashCurve[sFlashTimer < 12 ? sFlashTimer : 11] * sOutside;
+        static const f32 boltTint[3] = { 0.88f, 0.94f, 1.15f };
+        for (s32 c = 0; c < 3; c++) {
+            gSceneEffects.day.light[c] = MIN(gSceneEffects.day.light[c] + flash * 0.78f * boltTint[c], 2.2f);
+            gSceneEffects.day.cloud[c] = MIN(gSceneEffects.day.cloud[c] + flash * 0.85f * boltTint[c], 1.8f);
+            gSceneEffects.day.under[c] = MIN(gSceneEffects.day.under[c] + flash * 0.70f * boltTint[c], 1.6f);
+            gSceneEffects.haze_color[c] = MIN(gSceneEffects.haze_color[c] + flash * 0.52f * boltTint[c], 1.0f);
+        }
+    }
+
     if (gCanDrawParticles) {
         draw_with_gpu(w, camPos, camFocus);
     }
-    if (w == NULL || configWeather == WEATHER_OFF || camPos[1] < find_water_level(camPos[0], camPos[2])) {
-        sRainVolume = sWindVolume = 0.0f;
+    if (w == NULL || configWeather == WEATHER_OFF || cameraUnderwater) {
+        sRainVolume = sWindVolume = sBirdsVolume = sCricketsVolume = sEmbersVolume = 0.0f;
         return NULL;
     }
     wind = current_wind(w);
@@ -686,6 +735,19 @@ Gfx *weather_render(Vec3f camPos, Vec3f camFocus) {
         f32 open = landing_height(camPos[0], camPos[1] + 1400.0f, camPos[2]) > camPos[1] || sOutside == 0.0f ? 0.35f : 1.0f;
         sRainVolume = kind == WEATHER_RAIN ? sIntensity * w->amount / 100.0f * open : 0.0f;
         sWindVolume = configWind ? clamp01(wind / 40.0f) * open : 0.0f;
+        if (configAmbientAudio && sOutside > 0.3f) {
+            bool grassyOutdoor = gCurrLevelNum == LEVEL_CASTLE_GROUNDS || gCurrLevelNum == LEVEL_BOB
+                                 || gCurrLevelNum == LEVEL_WF || gCurrLevelNum == LEVEL_THI || gCurrLevelNum == LEVEL_TTM;
+            f32 dry = clamp01(1.0f - sRainVolume * 4.0f);
+            sBirdsVolume = grassyOutdoor && gSceneEffects.day.night < 0.35f
+                           ? dry * (1.0f - gSceneEffects.day.night / 0.35f) * open : 0.0f;
+            f32 nightAmt = gCurrLevelNum == LEVEL_BBH ? 0.85f : clamp01((gSceneEffects.day.night - 0.40f) / 0.35f);
+            sCricketsVolume = (gSceneEffects.day.active || gCurrLevelNum == LEVEL_BBH)
+                              ? nightAmt * clamp01(1.0f - sRainVolume * 2.0f) * open : 0.0f;
+            sEmbersVolume = kind == WEATHER_EMBERS ? (0.45f + 0.55f * sIntensity) : 0.0f;
+        } else {
+            sBirdsVolume = sCricketsVolume = sEmbersVolume = 0.0f;
+        }
     }
     if (gCanDrawParticles || sOutside == 0.0f) {
         return NULL;
@@ -860,32 +922,146 @@ Gfx *weather_render(Vec3f camPos, Vec3f camFocus) {
 
 void weather_mix_audio(s16 *samples, s32 numFrames) {
     static f32 rainVol, windVol, windPhase;
+    static f32 birdsVol, cricketsVol, embersVol, underwaterAmt;
     static f32 rainLow[2], rainHigh[2], windLow[2], windLow2[2];
+    static f32 thunderLow[2], thunderLow2[2], uwLow[2];
+    static f32 thunderEnv, thunderCrack, thunderModPhase;
+    static f32 birdPhase, birdPan, birdBaseFreq, birdSweep;
+    static s32 birdCooldown = 48000, birdSamplesLeft, birdTotalSamples, birdNotesLeft;
+    static f32 cricketPhase, cricketLfoPhase, cricketGatePhase;
+    static f32 emberRumble[2], emberPop[2];
     static u32 seed = 0x9E3779B9;
     // Fade out while paused
     f32 on = gMenuMode != MENU_MODE_NONE ? 0.3f : 1.0f;
 
+    f32 trig = sThunderTrigger;
+    if (trig > 0.0f) {
+        sThunderTrigger = 0.0f;
+        thunderEnv = MAX(thunderEnv, trig);
+        thunderCrack = MAX(thunderCrack, trig);
+        thunderModPhase = 0.0f;
+    }
+
     for (s32 i = 0; i < numFrames; i++) {
         rainVol += (sRainVolume * on - rainVol) * 0.0002f;
         windVol += (sWindVolume * on - windVol) * 0.0002f;
-        if (rainVol < 0.0005f && windVol < 0.0005f) {
+        birdsVol += (sBirdsVolume * on - birdsVol) * 0.00015f;
+        cricketsVol += (sCricketsVolume * on - cricketsVol) * 0.00015f;
+        embersVol += (sEmbersVolume * on - embersVol) * 0.0002f;
+        underwaterAmt += (sUnderwaterTarget - underwaterAmt) * 0.0012f;
+
+        if (rainVol < 0.0005f && windVol < 0.0005f && thunderEnv < 0.0005f
+            && birdsVol < 0.0005f && cricketsVol < 0.0005f && embersVol < 0.0005f
+            && underwaterAmt < 0.0005f) {
             continue;
         }
+
         windPhase += 0.00003f;
         if (windPhase > 628.3185f) {
             windPhase -= 628.3185f;
         }
         f32 gust = 0.6f + 0.25f * sinf(windPhase) + 0.15f * sinf(windPhase * 2.7f);
+
+        // Rolling thunder envelope (~3.2s tail with distant echo swells)
+        f32 thunderGain = 0.0f;
+        if (thunderEnv > 0.0005f) {
+            thunderEnv *= 0.999962f;
+            thunderCrack *= 0.99945f;
+            thunderModPhase += 0.00055f;
+            f32 roll = 0.65f + 0.25f * sinf(thunderModPhase) + 0.18f * sinf(thunderModPhase * 2.3f + 0.8f);
+            thunderGain = thunderEnv * roll;
+        } else {
+            thunderEnv = thunderCrack = 0.0f;
+        }
+
+        // Gentle daytime birdsong chirps (2-3 soft melodic notes every few seconds)
+        f32 birdSampleL = 0.0f, birdSampleR = 0.0f;
+        if (birdsVol > 0.002f) {
+            if (birdSamplesLeft > 0) {
+                f32 t = 1.0f - (f32) birdSamplesLeft / (f32) birdTotalSamples;
+                f32 env = sinf(t * 3.14159265f);
+                f32 freq = birdBaseFreq + birdSweep * sinf(t * 3.14159265f * 1.4f);
+                birdPhase += freq * (6.2831853f / 32000.0f);
+                if (birdPhase > 628.3185f) birdPhase -= 628.3185f;
+                f32 s = sinf(birdPhase) * env * env * birdsVol * 620.0f;
+                birdSampleL = s * (1.0f - birdPan);
+                birdSampleR = s * birdPan;
+                if (--birdSamplesLeft == 0) {
+                    if (birdNotesLeft > 0) {
+                        birdNotesLeft--;
+                        birdCooldown = 2600 + (s32) ((seed >> 16) % 2400);
+                    } else {
+                        birdCooldown = 75000 + (s32) ((seed >> 12) % 130000);
+                    }
+                }
+            } else if (--birdCooldown <= 0) {
+                seed = seed * 1664525 + 1013904223;
+                if (birdNotesLeft == 0) {
+                    birdNotesLeft = 1 + (s32) ((seed >> 24) & 1);
+                    birdPan = 0.25f + 0.5f * ((seed & 0xFFFF) / 65535.0f);
+                }
+                birdBaseFreq = 2500.0f + ((seed >> 8) & 0x3FF) * 1.4f;
+                birdSweep = ((seed >> 20) & 1) ? 850.0f : -650.0f;
+                birdTotalSamples = 2600 + (s32) ((seed >> 14) % 2200);
+                birdSamplesLeft = birdTotalSamples;
+                birdPhase = 0.0f;
+            }
+        }
+
+        // Soft night crickets (rhythmic pulsing trills with quiet pauses)
+        f32 cricketSample = 0.0f;
+        if (cricketsVol > 0.002f) {
+            cricketPhase += 4180.0f * (6.2831853f / 32000.0f);
+            cricketLfoPhase += 27.0f * (6.2831853f / 32000.0f);
+            cricketGatePhase += 0.42f * (6.2831853f / 32000.0f);
+            if (cricketPhase > 628.3185f) cricketPhase -= 628.3185f;
+            if (cricketLfoPhase > 628.3185f) cricketLfoPhase -= 628.3185f;
+            if (cricketGatePhase > 628.3185f) cricketGatePhase -= 628.3185f;
+            f32 gate = sinf(cricketGatePhase);
+            if (gate > 0.15f) {
+                f32 pulse = 0.5f + 0.5f * sinf(cricketLfoPhase);
+                cricketSample = sinf(cricketPhase) * pulse * pulse * (gate - 0.15f) * cricketsVol * 420.0f;
+            }
+        }
+
         for (s32 c = 0; c < 2; c++) {
             seed = seed * 1664525 + 1013904223;
             f32 noise = (s32) seed / 2147483648.0f;
-            // Rain: noise without the lowest and highest frequencies
-            rainLow[c] += (noise - rainLow[c]) * 0.45f;
-            rainHigh[c] += (rainLow[c] - rainHigh[c]) * 0.06f;
-            // Wind: only the lowest ones, moving with the gusts
-            windLow[c] += (noise - windLow[c]) * (0.012f + 0.03f * gust);
-            windLow2[c] += (windLow[c] - windLow2[c]) * 0.04f;
-            s32 v = samples[2 * i + c] + (rainLow[c] - rainHigh[c]) * rainVol * 3200.0f + windLow2[c] * windVol * gust * 26000.0f;
+            f32 add = 0.0f;
+
+            if (rainVol > 0.0005f || windVol > 0.0005f) {
+                // Rain: noise without the lowest and highest frequencies
+                rainLow[c] += (noise - rainLow[c]) * 0.45f;
+                rainHigh[c] += (rainLow[c] - rainHigh[c]) * 0.06f;
+                // Wind: only the lowest ones, moving with the gusts
+                windLow[c] += (noise - windLow[c]) * (0.012f + 0.03f * gust);
+                windLow2[c] += (windLow[c] - windLow2[c]) * 0.04f;
+                add += (rainLow[c] - rainHigh[c]) * rainVol * 3200.0f + windLow2[c] * windVol * gust * 26000.0f;
+            }
+            if (thunderGain > 0.0005f) {
+                // Deep low-pass rolling thunder + brief sharper crack at onset
+                thunderLow[c] += (noise - thunderLow[c]) * 0.022f;
+                thunderLow2[c] += (thunderLow[c] - thunderLow2[c]) * 0.028f;
+                add += thunderLow2[c] * thunderGain * 42000.0f + thunderLow[c] * thunderCrack * 9000.0f;
+            }
+            if (embersVol > 0.001f) {
+                emberRumble[c] += (noise - emberRumble[c]) * 0.018f;
+                if ((seed & 0x3FFFu) < 3u) {
+                    emberPop[c] = noise * 2800.0f;
+                }
+                emberPop[c] *= 0.94f;
+                add += (emberRumble[c] * 3800.0f + emberPop[c]) * embersVol;
+            }
+            add += (c == 0 ? birdSampleL : birdSampleR) + cricketSample * (c == 0 ? 0.75f : 1.0f);
+
+            f32 mixed = (f32) samples[2 * i + c] + add;
+            if (underwaterAmt > 0.0005f) {
+                uwLow[c] += (mixed - uwLow[c]) * 0.11f;
+                mixed = mixed + (uwLow[c] - mixed) * underwaterAmt;
+            } else {
+                uwLow[c] = mixed;
+            }
+            s32 v = (s32) mixed;
             samples[2 * i + c] = v > 32767 ? 32767 : v < -32768 ? -32768 : v;
         }
     }

@@ -1,11 +1,33 @@
 #include <math.h>
 #include <stdbool.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "grass.h"
 #include "../graphics_options.h"
 
 #define BLOCK 16 // Cells along the side of a block. Those out of sight are skipped at once.
+#define CACHE_SLOTS 2048
+#define CACHE_POOL_SIZE 163840
+#define CACHE_MAX_PER_TRI 1536
+
+struct GrassCacheEntry {
+    uint32_t gen;
+    float p[3][3];
+    float shades[3][4];
+    float center[3];
+    float radius;
+    float steepness;
+    float min_xz[2], max_xz[2];
+    uint32_t offset;
+    uint16_t count;
+};
+
+static struct GrassCacheEntry sCache[CACHE_SLOTS];
+static struct GrassTuft *sCachePool;
+static uint32_t sCacheUsed;
+static uint32_t sCacheGen = 1;
+static float sCacheCell;
 
 static struct {
     float camera[3];
@@ -32,6 +54,14 @@ void grass_begin(float aspect, float spacing) {
         view.length[i] = sqrtf(1.0f + view.slope[i] * view.slope[i]);
     }
     view.cell = spacing;
+    if (spacing != sCacheCell) {
+        sCacheCell = spacing;
+        sCacheUsed = 0;
+        if (++sCacheGen == 0) {
+            memset(sCache, 0, sizeof(sCache));
+            sCacheGen = 1;
+        }
+    }
 }
 
 // The part of the tufts that is left at a distance. The same as in the shader.
@@ -105,8 +135,76 @@ static void apply_shadows(struct GrassTuft *t, const struct SceneShadow *const *
     }
 }
 
+static uint32_t hash_triangle(const float p[3][3], const float shades[3][4]) {
+    uint32_t h = 2166136261u;
+    const uint32_t *w1 = (const uint32_t *) p;
+    const uint32_t *w2 = (const uint32_t *) shades;
+    for (int i = 0; i < 9; i++) {
+        h = (h ^ w1[i]) * 16777619u;
+    }
+    for (int i = 0; i < 12; i++) {
+        h = (h ^ w2[i]) * 16777619u;
+    }
+    return h;
+}
+
+static const struct GrassTuft *emit_cached_tufts(const struct GrassCacheEntry *e, size_t *count) {
+    if (e->count == 0) {
+        return tufts;
+    }
+    float dx = e->center[0] - view.camera[0];
+    float dy = e->center[1] - view.camera[1];
+    float dz = e->center[2] - view.camera[2];
+    float dist = sqrtf(dx * dx + dy * dy + dz * dz);
+    if (dist - e->radius > GRASS_RANGE || !in_view(e->center, e->radius)) {
+        return tufts;
+    }
+    float nearest = dist - e->radius;
+    uint32_t kept = (uint32_t) (density(nearest > 0.0f ? nearest : 0.0f) * 65535.0f);
+    if (kept == 0) {
+        return tufts;
+    }
+    const struct SceneShadow *shadows[MAX_SCENE_SHADOWS];
+    int num_shadows = 0;
+    for (int i = 0; i < gSceneEffects.num_shadows; i++) {
+        const struct SceneShadow *s = &gSceneEffects.shadows[i];
+        if (s->position[0] + s->radius >= e->min_xz[0] && s->position[0] - s->radius <= e->max_xz[0]
+            && s->position[2] + s->radius >= e->min_xz[1] && s->position[2] - s->radius <= e->max_xz[1]
+            && fabsf(s->position[1] - e->center[1]) < 60.0f + (s->radius + e->radius) * (1.0f + e->steepness)) {
+            shadows[num_shadows++] = s;
+        }
+    }
+    const struct GrassTuft *src = &sCachePool[e->offset];
+    for (uint16_t i = 0; i < e->count; i++) {
+        if (src[i].rank >= kept) {
+            continue;
+        }
+        struct GrassTuft *t = new_tuft();
+        if (t == NULL) {
+            break;
+        }
+        *t = src[i];
+        if (num_shadows > 0) {
+            apply_shadows(t, shadows, num_shadows);
+        }
+    }
+    *count = num_tufts;
+    return tufts;
+}
+
 const struct GrassTuft *grass_on_triangle(const float origin[3], const float turn[2], const float p[3][3], const float shades[3][4], size_t *count) {
     num_tufts = *count = 0;
+
+    bool is_static = origin[0] == 0.0f && origin[1] == 0.0f && origin[2] == 0.0f
+                     && turn[0] == 1.0f && turn[1] == 0.0f;
+    uint32_t slot = 0;
+    if (is_static) {
+        slot = hash_triangle(p, shades) & (CACHE_SLOTS - 1);
+        struct GrassCacheEntry *e = &sCache[slot];
+        if (e->gen == sCacheGen && memcmp(e->p, p, sizeof(e->p)) == 0 && memcmp(e->shades, shades, sizeof(e->shades)) == 0) {
+            return emit_cached_tufts(e, count);
+        }
+    }
 
     float a[3], b[3], n[3];
     for (int i = 0; i < 3; i++) {
@@ -144,6 +242,90 @@ const struct GrassTuft *grass_on_triangle(const float origin[3], const float tur
     }
 
     const float cell = view.cell, side = cell * BLOCK;
+
+    // Populate CPU cache for static world triangles that fit comfortably in the pool
+    if (is_static) {
+        float min_x = fminf(p[0][0], fminf(p[1][0], p[2][0])), max_x = fmaxf(p[0][0], fmaxf(p[1][0], p[2][0]));
+        float min_y = fminf(p[0][1], fminf(p[1][1], p[2][1])), max_y = fmaxf(p[0][1], fmaxf(p[1][1], p[2][1]));
+        float min_z = fminf(p[0][2], fminf(p[1][2], p[2][2])), max_z = fmaxf(p[0][2], fmaxf(p[1][2], p[2][2]));
+        float cx0 = 0.5f * (min_x + max_x), cy0 = 0.5f * (min_y + max_y), cz0 = 0.5f * (min_z + max_z);
+        float rx = 0.5f * (max_x - min_x), ry = 0.5f * (max_y - min_y), rz = 0.5f * (max_z - min_z);
+        float tri_radius = sqrtf(rx * rx + ry * ry + rz * rz) + 30.0f;
+        float tri_center[3] = { cx0, cy0, cz0 };
+        float cdx = cx0 - view.camera[0], cdy = cy0 - view.camera[1], cdz = cz0 - view.camera[2];
+        if (sqrtf(cdx * cdx + cdy * cdy + cdz * cdz) - tri_radius > GRASS_RANGE || !in_view(tri_center, tri_radius)) {
+            return tufts;
+        }
+        int ix0 = (int) floorf(min_x / cell), ix1 = (int) floorf(max_x / cell);
+        int iz0 = (int) floorf(min_z / cell), iz1 = (int) floorf(max_z / cell);
+        if ((ix1 - ix0 + 1) <= 128 && (iz1 - iz0 + 1) <= 128 && (ix1 - ix0 + 1) * (iz1 - iz0 + 1) <= 4096) {
+            if (sCachePool == NULL) {
+                sCachePool = malloc(CACHE_POOL_SIZE * sizeof(*sCachePool));
+            }
+            if (sCachePool != NULL) {
+                if (sCacheUsed + CACHE_MAX_PER_TRI > CACHE_POOL_SIZE) {
+                    sCacheUsed = 0;
+                    if (++sCacheGen == 0) {
+                        memset(sCache, 0, sizeof(sCache));
+                        sCacheGen = 1;
+                    }
+                }
+                uint32_t offset = sCacheUsed;
+                uint16_t generated = 0;
+                bool overflow = false;
+                for (int cz = iz0; cz <= iz1 && !overflow; cz++) {
+                    uint32_t row = scramble((uint32_t) cz * 0x9E3779B1u);
+                    for (int cx = ix0; cx <= ix1; cx++) {
+                        uint32_t random = scramble(row + (uint32_t) cx * 0x85EBCA77u);
+                        uint32_t place = scramble(random + 0x5BD1E995u);
+                        float x = (cx + (place & 0xFFFF) / 65536.0f) * cell;
+                        float z = (cz + (place >> 16) / 65536.0f) * cell;
+                        float w[3];
+                        for (int i = 0; i < 3; i++) {
+                            w[i] = weight[i][0] * x + weight[i][1] * z + weight[i][2];
+                        }
+                        if (w[0] < 0.0f || w[1] < 0.0f || w[2] < 0.0f) {
+                            continue;
+                        }
+                        if (generated >= CACHE_MAX_PER_TRI) {
+                            overflow = true;
+                            break;
+                        }
+                        struct GrassTuft *t = &sCachePool[offset + generated++];
+                        t->position[0] = x;
+                        t->position[1] = p[0][1] + slope_x * (x - p[0][0]) + slope_z * (z - p[0][2]);
+                        t->position[2] = z;
+                        t->rank = random & 0xFFFF;
+                        t->random = random >> 16;
+                        for (int i = 0; i < 4; i++) {
+                            t->shade[i] = to_byte(w[0] * shades[0][i] + w[1] * shades[1][i] + w[2] * shades[2][i]);
+                        }
+                        t->lean[0] = (int8_t) (n[0] * up / length * 127.0f);
+                        t->lean[1] = (int8_t) (n[2] * up / length * 127.0f);
+                        t->lean[2] = t->lean[3] = 0;
+                    }
+                }
+                if (!overflow) {
+                    struct GrassCacheEntry *e = &sCache[slot];
+                    e->gen = sCacheGen;
+                    memcpy(e->p, p, sizeof(e->p));
+                    memcpy(e->shades, shades, sizeof(e->shades));
+                    memcpy(e->center, tri_center, sizeof(e->center));
+                    e->radius = tri_radius;
+                    e->steepness = steepness;
+                    e->min_xz[0] = min_x;
+                    e->min_xz[1] = min_z;
+                    e->max_xz[0] = max_x;
+                    e->max_xz[1] = max_z;
+                    e->offset = offset;
+                    e->count = generated;
+                    sCacheUsed += generated;
+                    return emit_cached_tufts(e, count);
+                }
+            }
+        }
+    }
+
     int first[2], last[2];
     for (int i = 0; i < 2; i++) {
         float lo = fminf(flat[0][i], fminf(flat[1][i], flat[2][i])), hi = fmaxf(flat[0][i], fmaxf(flat[1][i], flat[2][i]));

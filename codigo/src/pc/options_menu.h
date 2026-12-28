@@ -11,6 +11,10 @@ s32 options_menu_is_open(void);
 // Frames per second and so on, on top of everything
 void render_performance(void);
 
+// Global hotkeys (F2 Classic/Enhanced toggle) and brief on-screen toast
+void options_menu_poll_hotkeys(void);
+void options_menu_show_toast(const char *text);
+
 // Whether going to the start menu was chosen, and once the level has faded out
 s32 options_menu_wants_title(void);
 void start_menu_show_again(void);

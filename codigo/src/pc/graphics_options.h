@@ -32,6 +32,12 @@ extern bool configPuddles;              // Puddles and mud
 extern bool configTrees;                    // With branches and leaves instead of flat images
 extern bool configFarView;                 // Objects and scenery that the original leaves out far away
 extern unsigned int configParticles;        // In the air and in the water: 0 = few, 1 = normal, 2 = many
+extern bool configAmbientAudio;             // Thunder, birds, crickets, embers and underwater audio
+extern bool configDynamicHud;               // Hide HUD counters when nothing changes
+extern bool configRumble;                   // Gamepad vibration on impacts and thunder
+extern bool configStayInLevel;              // Keep playing after collecting a course star
+extern bool configNoGameOver;               // Lives never drop below 1
+extern bool configWallSlide;                // Gentle wall-slide for easier wall kicks
 extern bool configStartMenu;                // Show the settings before the game starts
 extern unsigned int configAntialiasing;     // Samples per pixel: 1, 2 or 4
 extern unsigned int configRenderer;         // enum Renderer in gfx_bgfx.h. Used when the game starts
