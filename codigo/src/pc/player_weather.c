@@ -14,6 +14,7 @@
 #include "controls.h"
 #include "graphics_options.h"
 #include "ground.h"
+#include "leaves.h"
 #include "particles.h"
 #include "player_weather.h"
 #include "puddles.h"
@@ -462,8 +463,23 @@ static void update_micro_details(struct MarioState *m, const struct WeatherHere 
     if (m->action != sPrevAction) {
         if (m->action == ACT_GROUND_POUND_LAND || m->action == ACT_HARD_BACKWARD_GROUND_KB || m->action == ACT_HARD_FORWARD_GROUND_KB) {
             controls_rumble(0.55f, 0.25f, 130);
-        } else if (m->action == ACT_AIR_HIT_WALL || m->action == ACT_GROUND_BONK || m->action == ACT_SOFT_BONK) {
+            if (m->action == ACT_GROUND_POUND_LAND) {
+                leaves_shake_trees(m->pos[0], m->pos[1], m->pos[2], 320.0f, 16);
+            }
+        } else if (m->action == ACT_AIR_HIT_WALL || m->action == ACT_GROUND_BONK || m->action == ACT_SOFT_BONK
+                   || m->action == ACT_BACKWARD_AIR_KB || m->action == ACT_BACKWARD_GROUND_KB) {
             controls_rumble(0.32f, 0.22f, 90);
+            leaves_shake_trees(m->pos[0], m->pos[1], m->pos[2], 150.0f, 12);
+        } else if (m->action == ACT_GRAB_POLE_SLOW || m->action == ACT_GRAB_POLE_FAST) {
+            leaves_shake_trees(m->pos[0], m->pos[1], m->pos[2], 120.0f, 10);
+        }
+    }
+    if (m->action == ACT_CLIMBING_POLE || m->action == ACT_TOP_OF_POLE_TRANSITION
+        || (m->action == ACT_HOLDING_POLE && (gGlobalTimer % 28) == 0)) {
+        static int sTreeClimbTimer;
+        if (++sTreeClimbTimer >= 14) {
+            sTreeClimbTimer = 0;
+            leaves_shake_trees(m->pos[0], m->pos[1], m->pos[2], 120.0f, 5);
         }
     }
     sPrevHealth = m->health;

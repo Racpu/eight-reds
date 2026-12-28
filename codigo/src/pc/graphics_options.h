@@ -145,6 +145,7 @@ struct SceneParticles {
     int weather;                    // enum SceneWeatherKind
     float amount;                   // 0 to 1
     float leaves;                   // 0 to about 1
+    float gust;                     // 0 to 1: strength of current wind gust sweeping leaves
     float time, seconds_per_update;
     float wind[3];                  // Units per update, like the steps
     float travel[PARTICLE_GROUPS][3], step[PARTICLE_GROUPS][3];

@@ -167,6 +167,9 @@ static void draw_particles(void) {
     if (air->num_leaves > 0 && !scene->underwater) {
         draw_particle_layer(LAYER_LEAVES, air->num_leaves, 4096, 1024, 1.0f);
     }
+    if (configWind && air->leaves > 0.0f && air->gust > 0.08f && !scene->underwater && air->weather != SCENE_WEATHER_SKY) {
+        draw_particle_layer(LAYER_WIND, 55.0f * air->gust, 2600, 900, fminf(air->gust * 0.85f, 0.85f));
+    }
     if (air->leaves > 0.0f) {
         draw_particle_layer(LAYER_POLLEN, 700, 2048, 1024, (1.0f - scene->wetness) * fminf(air->leaves * 2.0f, 1.0f));
     }

@@ -460,12 +460,34 @@ bool other_at(inout Particle o, uint n, vec4 r, vec4 q)
 	else if (layer == LAYER_WIND)
 	{
 		// Long thin threads of air
-		o.p = in_box(r.xyz, travel);
 		float life = fract(NOW * (0.5 + 0.4 * q.x) + q.y);
-		o.streak = velocity * (0.22 + 0.16 * q.z);
-		o.width = 1.0 + 0.9 * r.w;
-		o.alpha = 0.50 * sin(life * 3.1416);
-		o.shape = SHAPE_STREAK;
+		if (AMOUNT < 0.99)
+		{
+			// Subtle translucent breeze threads accompanying leaf wind gusts in outdoor levels
+			float speed = length(WIND_SPEED.xz);
+			if (speed < 1.0)
+			{
+				return false;
+			}
+			vec3 dir = vec3(WIND_SPEED.x, 0.0, WIND_SPEED.z) / speed;
+			vec3 b_vel = dir * (250.0 + 170.0 * q.z);
+			o.p = in_box(r.xyz, dir * (NOW * (230.0 + 130.0 * q.x)));
+			o.p.y += sin(NOW * (2.2 + 1.5 * q.w) + r.w * 6.28) * 18.0;
+			o.streak = b_vel * (0.28 + 0.18 * q.z);
+			o.width = 0.85 + 0.70 * r.w;
+			o.color = vec3(0.92, 0.96, 1.0) * LIGHT;
+			o.alpha = 0.20 * AMOUNT * sin(life * 3.1416);
+			o.shape = SHAPE_STREAK;
+			o.lands = true;
+		}
+		else
+		{
+			o.p = in_box(r.xyz, travel);
+			o.streak = velocity * (0.22 + 0.16 * q.z);
+			o.width = 1.0 + 0.9 * r.w;
+			o.alpha = 0.50 * sin(life * 3.1416);
+			o.shape = SHAPE_STREAK;
+		}
 	}
 	else if (layer == LAYER_POLLEN)
 	{

@@ -381,7 +381,7 @@ static void add_sharp_edge(struct SmoothTriangle *out, int *count, const int16_t
     if (e != NULL) {
         int16_t in = inside - sTable;
         for (int i = 0; i < e->num_faces; i++) {
-            if (e->faces[i].opposite != in && e->faces[i].normal[1] >= 0.972f && dot(e->faces[i].normal, normal) > 0.96f
+            if (e->faces[i].opposite != in && e->faces[i].normal[1] >= 0.952f && dot(e->faces[i].normal, normal) > 0.94f
                 && distance_along(away, a->position, sTable[e->faces[i].opposite].position) < 0) {
                 flat_continuation = true;
                 break;
@@ -390,7 +390,7 @@ static void add_sharp_edge(struct SmoothTriangle *out, int *count, const int16_t
         if (!flat_continuation && e->num_faces == 1) {
             const struct Edge *beside = edge_beside(e, a, b);
             for (int i = 0; beside != NULL && i < beside->num_faces; i++) {
-                if (beside->faces[i].normal[1] >= 0.972f && dot(beside->faces[i].normal, normal) > 0.96f
+                if (beside->faces[i].normal[1] >= 0.952f && dot(beside->faces[i].normal, normal) > 0.94f
                     && distance_along(away, a->position, sTable[beside->faces[i].opposite].position) < 0) {
                     flat_continuation = true;
                     break;

@@ -56,7 +56,7 @@ float puddles_water_under(struct MarioState *m) {
         return 0.0f;
     }
     float edge = 1.06f - 0.40f * gSceneEffects.puddles;
-    return smooth_step(edge - 0.02f, edge + 0.02f, hollows(m->pos[0], m->pos[2])) * smooth_step(0.972f, 0.988f, m->floor->normal.y) * smooth_step(0.0f, 0.06f, gSceneEffects.puddles);
+    return smooth_step(edge - 0.02f, edge + 0.02f, hollows(m->pos[0], m->pos[2])) * smooth_step(0.952f, 0.972f, m->floor->normal.y) * smooth_step(0.0f, 0.06f, gSceneEffects.puddles);
 }
 
 float puddles_mud_under(struct MarioState *m) {
@@ -68,5 +68,5 @@ float puddles_mud_under(struct MarioState *m) {
         return 0.0f;
     }
     float edge = 1.06f - 0.44f * gSceneEffects.mud;
-    return smooth_step(edge - 0.04f, edge + 0.04f, hollows(m->pos[0], m->pos[2])) * smooth_step(0.925f, 0.965f, m->floor->normal.y) * smooth_step(0.0f, 0.06f, gSceneEffects.mud);
+    return smooth_step(edge - 0.04f, edge + 0.04f, hollows(m->pos[0], m->pos[2])) * smooth_step(0.905f, 0.950f, m->floor->normal.y) * smooth_step(0.0f, 0.06f, gSceneEffects.mud);
 }
