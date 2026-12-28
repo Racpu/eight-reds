@@ -9,6 +9,7 @@ Port de fãs do SM64 para Mac (Metal) e Windows (bgfx, experimental), feito sobr
 - Não pôr nomes, emails nem caminhos pessoais nos ficheiros.
 - Nomes novos sem "mario" (usar `player`). Ficam os nomes do código original, os avisos e os créditos.
 - Cores vivas e fiéis ao original, efeitos sem exagero, texto e HUD nítidos.
+- O menu do jogo, os launchers e os scripts que compilam falam **inglês**: manter textos novos em inglês, curtos e só com letras sem acento no menu (`print_ascii` não tem apóstrofo). Ficam em português os guias, os comentários e os scripts de alterar o código (`codigo.sh`). O conjunto de texturas chama-se "Realista" no disco e "Realistic" só no ecrã.
 - Dizer com clareza o que foi testado e o que não foi.
 
 ## Como está organizado
@@ -18,7 +19,7 @@ Este repositório não tem o jogo completo, só o que é nosso:
 - `codigo/`: ficheiros novos. `alteracoes.patch`: linhas mudadas nos ficheiros do sm64-port. **Não editar estes dois à mão:** são gerados.
 - `lancador/`: scripts que descarregam o sm64-port, aplicam as alterações e compilam. Estes editam-se aqui.
 
-- `Eight Reds Launcher.bat` e `.command`: abrem a janela que compila. A do Windows é `lancador/launcher_windows.cs` (o próprio Windows compila-a ao abrir: só C# 5) e a do Mac é `lancador/lancador.m`. Ambas correm os scripts de sempre e lêem as linhas `@parte`, `@erro`, `@passo`, `== ` e `[ERRO]`.
+- `Eight Reds Launcher.bat` e `.command`: abrem a janela que compila. A do Windows é `lancador/launcher_windows.cs` (o próprio Windows compila-a ao abrir: só C# 5) e a do Mac é `lancador/lancador.m`. Ambas correm os scripts de sempre e lêem as linhas `@parte`, `@erro`, `@passo`, `== `, `[ERROR]` e `[WARNING]`.
 
 O código completo, para ler e alterar, fica noutra pasta: `C:\eight-reds-codigo` no Windows.
 
@@ -49,15 +50,15 @@ No Mac, a pasta de trabalho tem scripts próprios que geram este repositório e 
 ## Estado
 
 - Mac: completo e testado.
-- Windows: SDL + bgfx (`gfx/gfx_bgfx.c`), com DirectX 11, DirectX 12, OpenGL e Vulkan, e "Motor grafico" no menu. "OpenGL antigo" usa o `gfx_opengl.c`. Feito e testado num PC com Windows 11 e placa AMD.
+- Windows: SDL + bgfx (`gfx/gfx_bgfx.c`), com DirectX 11, DirectX 12, OpenGL e Vulkan, e "Graphics engine" no menu. "Old OpenGL" usa o `gfx_opengl.c`. Feito e testado num PC com Windows 11 e placa AMD.
 - O bgfx é descarregado e compilado por `lancador/bgfx_windows.sh`, em `C:\eight-reds-bgfx`. Os shaders estão em `gfx/shaders`; depois de os mudar, correr `tools/compile_shaders.sh`.
-- Texturas, modelos HD e relevo no Windows: `gfx/texture_packs.c` (igual ao `hd_textures.m` do Mac: uma mudança num pede a mesma no outro) e `gfx/shaders/material.sh`. Os conjuntos são feitos por `tools/make_texture_pack.c` e `lancador/texturas_windows.sh` e ficam em `%APPDATA%\Eight Reds`. O "OpenGL antigo" não os mostra.
+- Texturas, modelos HD e relevo no Windows: `gfx/texture_packs.c` (igual ao `hd_textures.m` do Mac: uma mudança num pede a mesma no outro) e `gfx/shaders/material.sh`. Os conjuntos são feitos por `tools/make_texture_pack.c` e `lancador/texturas_windows.sh` e ficam em `%APPDATA%\Eight Reds`. O "Old OpenGL" não os mostra.
 - Relva, árvores, corrimões, água e sombras no Windows: `gfx/gfx_bgfx_plants.h` e `gfx/gfx_bgfx_scene.h`, incluídos por `gfx_bgfx.c`. A cena é desenhada num alvo próprio (com 1, 2 ou 4 amostras) e só no fim vai para a janela, com as sombras; o HUD vem depois. No alfa da cena, 0 é o que faz sombra e 1 é o resto. Os dados de cada cópia (`i_data0`...) têm de ficar em TEXCOORD31, 30, 29, ou os DirectX não os lêem.
 - Os efeitos no Windows, incluídos por `gfx_bgfx.c`: `gfx_bgfx_sky.h` (céu, dia e noite, candeeiros), `gfx_bgfx_effects.h` (pegadas, sombras de contacto, brilho), `gfx_bgfx_particles.h`, `gfx_bgfx_objects.h` (personagem com o tempo, moedas, canhões, transparências) e `gfx_bgfx_bars.h` (grades e correntes). Poças e lama estão em `gfx/shaders/puddles.sh`; neblina, cores vivas e a junção de tudo em `fs_final.sc`.
 - No bgfx, o fragment shader tem de declarar exactamente as mesmas variáveis que saem do vertex shader, mesmo as que não usa, ou não desenha e não avisa.
 - Cada vértice é enviado à placa em cada imagem, por isso o tamanho de `struct Vertex` pesa muito: as cores vão em 8 bits.
 - `smooth_edges.c` (arestas suavizadas e mistura entre texturas vizinhas) só trata o que faz parte do próprio programa. `smooth_edges_wanted` tem uma versão para cada sistema: se devolver sempre `false`, o efeito desaparece sem aviso.
-- A janela do bgfx tem 4 amostras quando a suavização e os "Icones animados" estão ligados, para os contornos dos ícones 3D do HUD (`sSmoothHud`).
+- A janela do bgfx tem 4 amostras quando a suavização e os "Animated icons" estão ligados, para os contornos dos ícones 3D do HUD (`sSmoothHud`).
 - No Windows, quem limita a velocidade é quase sempre o processador, não a placa: o trabalho por triângulo está em `gfx_sp_tri1` (`gfx_pc.c`) e na relva (`grass.c`).
 - `clear_all_surfaces` (`src/engine/surface_load.c`), comum ao Mac, evita que o jogo feche ao sair do deserto.
 - Não há no Windows: escolha do filtro das texturas e da resolução 3D.

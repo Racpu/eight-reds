@@ -31,7 +31,7 @@ for a in "$@"; do
         --sem-texturas) TEXTURAS=0 ;;
         --sem-modelos) MODELOS=0 ;;
         --guardar) GUARDAR=1 ;;
-        -*) falha "Opção desconhecida: $a" ;;
+        -*) falha "Unknown option: $a" ;;
         *) ROM=$a ;;
     esac
 done
@@ -55,34 +55,34 @@ TRANSF=$TRABALHO/transferencias
 FONTE=$TRABALHO/codigo
 
 # --- Verificar
-etapa "A verificar o Mac e a ROM"
-[ "$(uname -s)" = Darwin ] || falha "Isto só funciona no macOS."
-[ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] || falha "É preciso um Mac com Apple silicon (M1 ou mais recente)."
-[ -f "$ROM" ] || falha "Escolhe primeiro a tua ROM."
-[ "$(/usr/bin/shasum -a 1 <"$ROM" | cut -d' ' -f1)" = "$ROM_SHA1" ] || falha "Esta ROM não é a versão US original (.z64). O código SHA-1 não corresponde."
-xcode-select -p >/dev/null 2>&1 || falha "Faltam as ferramentas de programação da Apple. Instala-as com: xcode-select --install"
-teste=$(mktemp -d) || falha "Não foi possível criar uma pasta temporária."
+etapa "Checking the Mac and the ROM"
+[ "$(uname -s)" = Darwin ] || falha "This only works on macOS."
+[ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] || falha "A Mac with Apple silicon (M1 or newer) is needed."
+[ -f "$ROM" ] || falha "Choose your ROM first."
+[ "$(/usr/bin/shasum -a 1 <"$ROM" | cut -d' ' -f1)" = "$ROM_SHA1" ] || falha "This ROM is not the original US version (.z64). The SHA-1 code doesn't match."
+xcode-select -p >/dev/null 2>&1 || falha "Apple's developer tools are missing. Install them with: xcode-select --install"
+teste=$(mktemp -d) || falha "Could not create a temporary folder."
 echo 'int main(void) { return 0; }' >"$teste/a.c"
 if ! saida=$(clang "$teste/a.c" -o "$teste/a" 2>&1); then
     rm -r "$teste"
     echo "$saida"
     case "$saida" in
-        *license*) falha "Falta aceitar a licença do Xcode. Abre o Xcode uma vez, aceita, e tenta de novo." ;;
-        *) falha "As ferramentas de programação da Apple não funcionam. Reinstala-as com: xcode-select --install" ;;
+        *license*) falha "The Xcode license hasn't been accepted. Open Xcode once, accept it, and try again." ;;
+        *) falha "Apple's developer tools don't work. Reinstall them with: xcode-select --install" ;;
     esac
 fi
 rm -r "$teste"
 
 app="$APPS/$NOME"
 if [ -e "$app" ] && [ "$(defaults read "$app/Contents/Info" CFBundleIdentifier 2>/dev/null)" != io.github.eight-reds ]; then
-    falha "Já existe outra aplicação em $app. Muda-lhe o nome e tenta de novo."
+    falha "There is another application at $app. Rename it and try again."
 fi
 
-mkdir -p "$TRABALHO" "$TRANSF" "$FERRAMENTAS" "$APPS" "$DADOS" || falha "Não foi possível criar as pastas."
+mkdir -p "$TRABALHO" "$TRANSF" "$FERRAMENTAS" "$APPS" "$DADOS" || falha "Could not create the folders."
 if ! mkdir "$TRABALHO/em-uso" 2>/dev/null; then
     outro=$(cat "$TRABALHO/em-uso/pid" 2>/dev/null)
     if [ -n "$outro" ] && kill -0 "$outro" 2>/dev/null; then
-        falha "O jogo já está a ser compilado noutra janela."
+        falha "The game is already being built in another window."
     fi
 fi
 echo $$ >"$TRABALHO/em-uso/pid"
@@ -92,40 +92,40 @@ trap 'kill $(jobs -p) 2>/dev/null; exit 130' INT TERM
 livre=$(df -k "$TRABALHO" | awk 'NR == 2 { print int($4 / 1024) }')
 precisa=1200
 [ "$TEXTURAS" = 1 ] && precisa=3000
-[ "$livre" -ge "$precisa" ] || falha "Falta espaço no disco: são precisos cerca de $((precisa / 1000)) GB livres."
+[ "$livre" -ge "$precisa" ] || falha "Not enough disk space: about $((precisa / 1000)) GB free are needed."
 
 # --- Descarregar
-descarregar() { python3 -I "$AQUI/transferir.py" "$AQUI/transferencias.txt" "$TRANSF" "$@" || falha "Uma transferência falhou. Verifica a Internet e tenta de novo: o que já veio não se perde."; }
-etapa "A descarregar as ferramentas de compilação"
+descarregar() { python3 -I "$AQUI/transferir.py" "$AQUI/transferencias.txt" "$TRANSF" "$@" || falha "A download failed. Check your Internet connection and try again: what was already downloaded is kept."; }
+etapa "Downloading the build tools"
 descarregar ferramentas
 if [ "$MODELOS" = 1 ]; then
-    etapa "A descarregar as personagens em HD (Render96)"
+    etapa "Downloading the HD characters (Render96)"
     descarregar modelos
 fi
 if [ "$TEXTURAS" = 1 ]; then
-    etapa "A descarregar as texturas (Poly Haven e SM64 Reloaded)"
+    etapa "Downloading the textures (Poly Haven and SM64 Reloaded)"
     descarregar fotos imagens
 fi
 
 # --- Ferramentas
-etapa "A preparar as ferramentas"
+etapa "Preparing the tools"
 MAKE=$FERRAMENTAS/make/gmake
 if [ ! -x "$MAKE" ]; then
     rm -rf "$FERRAMENTAS/make" && mkdir -p "$FERRAMENTAS/make"
-    tar -xzf "$TRANSF/ferramentas/make-4.4.1.tar.gz" -C "$FERRAMENTAS/make" --strip-components 1 || falha "Não foi possível abrir o GNU Make."
-    (cd "$FERRAMENTAS/make" && ./configure --disable-dependency-tracking --disable-nls && sh build.sh && mv make gmake) || falha "Não foi possível compilar o GNU Make."
+    tar -xzf "$TRANSF/ferramentas/make-4.4.1.tar.gz" -C "$FERRAMENTAS/make" --strip-components 1 || falha "Could not open GNU Make."
+    (cd "$FERRAMENTAS/make" && ./configure --disable-dependency-tracking --disable-nls && sh build.sh && mv make gmake) || falha "Could not build GNU Make."
 fi
 echo "@parte 0.7"
 SDL=$FERRAMENTAS/sdl
 if [ ! -x "$SDL/bin/sdl2-config" ]; then
     rm -rf "$SDL" && mkdir -p "$SDL/bin" "$SDL/lib" "$SDL/include" "$SDL/disco"
-    hdiutil attach -quiet -nobrowse -readonly -mountpoint "$SDL/disco" "$TRANSF/ferramentas/SDL2-2.32.10.dmg" || falha "Não foi possível abrir o SDL."
+    hdiutil attach -quiet -nobrowse -readonly -mountpoint "$SDL/disco" "$TRANSF/ferramentas/SDL2-2.32.10.dmg" || falha "Could not open SDL."
     cp -RL "$SDL/disco/SDL2.framework/Headers" "$SDL/include/SDL2" && cp -L "$SDL/disco/SDL2.framework/SDL2" "$SDL/lib/libSDL2-2.0.0.dylib"
     copiado=$?
     hdiutil detach -quiet "$SDL/disco" || hdiutil detach -quiet -force "$SDL/disco"
-    [ "$copiado" = 0 ] || falha "Não foi possível copiar o SDL."
+    [ "$copiado" = 0 ] || falha "Could not copy SDL."
     chmod u+w "$SDL/lib/libSDL2-2.0.0.dylib"
-    install_name_tool -id @rpath/libSDL2-2.0.0.dylib "$SDL/lib/libSDL2-2.0.0.dylib" && codesign --force --sign - "$SDL/lib/libSDL2-2.0.0.dylib" || falha "Não foi possível preparar o SDL."
+    install_name_tool -id @rpath/libSDL2-2.0.0.dylib "$SDL/lib/libSDL2-2.0.0.dylib" && codesign --force --sign - "$SDL/lib/libSDL2-2.0.0.dylib" || falha "Could not prepare SDL."
     ln -s libSDL2-2.0.0.dylib "$SDL/lib/libSDL2.dylib"
     cat >"$SDL/bin/sdl2-config" <<FIM
 #!/bin/sh
@@ -142,24 +142,24 @@ FIM
 fi
 
 # --- Codigo
-etapa "A descarregar o código do jogo e a aplicar as alterações"
-rm -rf "$FONTE" && mkdir -p "$FONTE" || falha "Não foi possível preparar a pasta do código."
+etapa "Downloading the game code and applying the changes"
+rm -rf "$FONTE" && mkdir -p "$FONTE" || falha "Could not set up the code folder."
 if [ ! -d "$TRANSF/codigo.git" ]; then
-    git init -q --bare "$TRANSF/codigo.git" || falha "Não foi possível preparar o git."
+    git init -q --bare "$TRANSF/codigo.git" || falha "Could not set up git."
 fi
 if ! git -C "$TRANSF/codigo.git" cat-file -e "$VERSAO_DO_CODIGO^{tree}" 2>/dev/null; then
-    git -C "$TRANSF/codigo.git" fetch -q --depth 1 "$CODIGO" "$VERSAO_DO_CODIGO" || falha "Não foi possível descarregar o código de github.com/sm64-port. Verifica a Internet e tenta de novo."
+    git -C "$TRANSF/codigo.git" fetch -q --depth 1 "$CODIGO" "$VERSAO_DO_CODIGO" || falha "Could not download the code from github.com/sm64-port. Check your Internet connection and try again."
 fi
 echo "@parte 0.6"
-git -C "$TRANSF/codigo.git" archive "$VERSAO_DO_CODIGO" | tar -x -C "$FONTE" || falha "Não foi possível copiar o código."
-cd "$FONTE" || falha "Falta a pasta do código."
-cp -R "$NOSSO/codigo/." . || falha "Não foi possível copiar o código do Eight Reds."
-GIT_CEILING_DIRECTORIES=$TRABALHO git apply --unidiff-zero --whitespace=nowarn "$NOSSO/alteracoes.patch" || falha "Não foi possível aplicar as alterações ao código."
-[ -f src/pc/gfx/gfx_metal.m ] || falha "As alterações não ficaram aplicadas."
-cp "$ROM" baserom.us.z64 && chmod u+w baserom.us.z64 || falha "Não foi possível copiar a ROM."
+git -C "$TRANSF/codigo.git" archive "$VERSAO_DO_CODIGO" | tar -x -C "$FONTE" || falha "Could not copy the code."
+cd "$FONTE" || falha "The code folder is missing."
+cp -R "$NOSSO/codigo/." . || falha "Could not copy the Eight Reds code."
+GIT_CEILING_DIRECTORIES=$TRABALHO git apply --unidiff-zero --whitespace=nowarn "$NOSSO/alteracoes.patch" || falha "Could not apply the changes to the code."
+[ -f src/pc/gfx/gfx_metal.m ] || falha "The changes were not applied."
+cp "$ROM" baserom.us.z64 && chmod u+w baserom.us.z64 || falha "Could not copy the ROM."
 
 # --- Compilar
-etapa "A compilar o jogo com a tua ROM"
+etapa "Building the game with your ROM"
 objetos=330
 "$MAKE" -j"$(sysctl -n hw.ncpu)" COLOR=0 VERSION=us SDL2_CONFIG="$SDL/bin/sdl2-config" app &
 compilador=$!
@@ -167,34 +167,34 @@ while kill -0 "$compilador" 2>/dev/null; do
     sleep 1
     find build/us_metal -name '*.o' 2>/dev/null | awk -v t="$objetos" 'END { p = NR / t; if (p > 0.99) p = 0.99; printf "@parte %.3f\n", p }'
 done
-wait "$compilador" || falha "A compilação falhou. Vê o registo."
-codesign --verify --deep "build/us_metal/$NOME" || falha "O jogo compilado não ficou bem assinado."
+wait "$compilador" || falha "The build failed. See the log."
+codesign --verify --deep "build/us_metal/$NOME" || falha "The game was not signed correctly."
 
 # --- Texturas
 if [ "$TEXTURAS" = 1 ] || [ "$MODELOS" = 1 ]; then
-    etapa "A fazer as texturas realistas"
+    etapa "Making the realistic textures"
     rm -rf "$TRABALHO/modelos" "$TRABALHO/texturas"
 fi
 if [ "$MODELOS" = 1 ]; then
     mkdir -p "$TRABALHO/modelos"
-    tar -xf "$TRANSF/modelos/Render96_DynOs_v3.2.7z" -C "$TRABALHO/modelos" --strip-components 1 || falha "Não foi possível abrir as personagens."
+    tar -xf "$TRANSF/modelos/Render96_DynOs_v3.2.7z" -C "$TRABALHO/modelos" --strip-components 1 || falha "Could not open the characters."
 fi
 if [ "$TEXTURAS" = 1 ]; then
     receita=tools/realista.txt
     rm -rf "$TRANSF/imagens/gfx/modelos"
     if [ "$MODELOS" = 1 ]; then
-        python3 -I "$AQUI/imagens_dos_modelos.py" "$TRABALHO/modelos" "$TRANSF/imagens/gfx/modelos" || falha "As personagens não são as esperadas."
+        python3 -I "$AQUI/imagens_dos_modelos.py" "$TRABALHO/modelos" "$TRANSF/imagens/gfx/modelos" || falha "The characters are not the expected ones."
     else
         grep -v '^modelos/' tools/realista.txt >"$TRABALHO/receita.txt"
         receita=$TRABALHO/receita.txt
     fi
     clang -O2 -fobjc-arc -framework Foundation -framework CoreGraphics -framework ImageIO tools/make_texture_pack.m -o "$FERRAMENTAS/make_texture_pack" &&
-        "$FERRAMENTAS/make_texture_pack" "$receita" "$TRANSF/fotos" "$TRABALHO/texturas" "$TRANSF/imagens/gfx" || falha "Não foi possível fazer as texturas."
-    [ -f "$TRABALHO/texturas/materiais.txt" ] || falha "As texturas ficaram incompletas."
+        "$FERRAMENTAS/make_texture_pack" "$receita" "$TRANSF/fotos" "$TRABALHO/texturas" "$TRANSF/imagens/gfx" || falha "Could not make the textures."
+    [ -f "$TRABALHO/texturas/materiais.txt" ] || falha "The textures are incomplete."
 fi
 
 # --- Instalar
-etapa "A instalar"
+etapa "Installing"
 # Troca uma pasta por outra. A anterior so e apagada depois de a nova estar no lugar.
 trocar() {
     local nova=$1 lugar=$2
@@ -206,9 +206,9 @@ trocar() {
     fi
     rm -rf "$lugar.anterior"
 }
-if [ "$TEXTURAS" = 1 ]; then trocar "$TRABALHO/texturas" "$DADOS/texturas/Realista" || falha "Não foi possível instalar as texturas."; fi
-if [ "$MODELOS" = 1 ]; then trocar "$TRABALHO/modelos" "$DADOS/personagens/Render96" || falha "Não foi possível instalar as personagens."; fi
-trocar "build/us_metal/$NOME" "$app" || falha "Não foi possível instalar o jogo em $APPS."
+if [ "$TEXTURAS" = 1 ]; then trocar "$TRABALHO/texturas" "$DADOS/texturas/Realista" || falha "Could not install the textures."; fi
+if [ "$MODELOS" = 1 ]; then trocar "$TRABALHO/modelos" "$DADOS/personagens/Render96" || falha "Could not install the characters."; fi
+trocar "build/us_metal/$NOME" "$app" || falha "Could not install the game in $APPS."
 # So da primeira vez, para nao mudar o que a pessoa ja escolheu no menu
 if [ ! -e "$DADOS/sm64config.txt" ]; then
     {

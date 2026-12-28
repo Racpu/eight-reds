@@ -103,7 +103,7 @@ public class Launcher : Form {
         bool first;
         using (Mutex mutex = new Mutex(true, "Eight Reds Launcher", out first)) {
             if (!first) {
-                MessageBox.Show("O launcher já está aberto.", "Eight Reds Launcher");
+                MessageBox.Show("The launcher is already open.", "Eight Reds Launcher");
                 return;
             }
             SetProcessDPIAware();
@@ -178,12 +178,12 @@ public class Launcher : Form {
         AutoSize = true;
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
-        chooseButton = NewButton("Escolher ROM…", delegate { ChooseRom(); });
-        romLabel = NewLabel("Nenhuma ROM escolhida. Também a podes arrastar para esta janela.", 9.75f, FontStyle.Regular, Soft, 6);
+        chooseButton = NewButton("Choose ROM…", delegate { ChooseRom(); });
+        romLabel = NewLabel("No ROM chosen. You can also drag it onto this window.", 9.75f, FontStyle.Regular, Soft, 6);
         romLabel.MaximumSize = new Size(Px(410), 0);
-        textures = Option("Texturas realistas (440 MB, Poly Haven e SM64 Reloaded)");
-        models = Option("Personagens em HD (64 MB, Render96)");
-        cleanUp = Option("Apagar os ficheiros temporários no fim");
+        textures = Option("Realistic textures (440 MB, Poly Haven and SM64 Reloaded)");
+        models = Option("HD characters (64 MB, Render96)");
+        cleanUp = Option("Delete the temporary files at the end");
         progress = new ProgressBar();
         progress.Size = new Size(Px(560), Px(18));
         progress.Maximum = 1000;
@@ -192,10 +192,10 @@ public class Launcher : Form {
         status = NewLabel("", 9.75f, FontStyle.Regular, Color.Black, 8);
         status.AutoSize = false;
         status.Size = new Size(Px(560), Px(58));
-        mainButton = NewButton("Compilar", delegate { MainAction(); });
-        playButton = NewButton("Jogar", delegate { Play(); });
-        logButton = NewButton("Ver registo", delegate { OpenText(logPath); });
-        Button credits = NewButton("Créditos e licenças", delegate { OpenText(Path.Combine(folder, "CREDITOS.txt")); });
+        mainButton = NewButton("Build", delegate { MainAction(); });
+        playButton = NewButton("Play", delegate { Play(); });
+        logButton = NewButton("Show log", delegate { OpenText(logPath); });
+        Button credits = NewButton("Credits and licenses", delegate { OpenText(Path.Combine(folder, "CREDITOS.txt")); });
 
         FlowLayoutPanel all = new FlowLayoutPanel();
         all.FlowDirection = FlowDirection.TopDown;
@@ -205,17 +205,17 @@ public class Launcher : Form {
         all.Padding = new Padding(Px(24), Px(16), Px(24), Px(18));
         all.Controls.AddRange(new Control[] {
             NewLabel("Eight Reds Launcher", 18f, FontStyle.Bold, Color.Black, 0),
-            NewLabel("Compila o jogo neste PC, a partir da tua cópia. Não traz a ROM nem nada tirado dela.", 9.75f, FontStyle.Regular, Soft, 4),
-            NewLabel("1. A tua ROM", 11f, FontStyle.Bold, Color.Black, 18),
-            NewLabel("Versão US, em .z64, .v64 ou .n64. Fica no teu PC e não é enviada para lado nenhum.", 9f, FontStyle.Regular, Soft, 4),
+            NewLabel("Builds the game on this PC, from your own copy. It doesn't include the ROM or anything taken from it.", 9.75f, FontStyle.Regular, Soft, 4),
+            NewLabel("1. Your ROM", 11f, FontStyle.Bold, Color.Black, 18),
+            NewLabel("US version, as .z64, .v64 or .n64. It stays on your PC and isn't sent anywhere.", 9f, FontStyle.Regular, Soft, 4),
             Row(8, chooseButton, romLabel),
-            NewLabel("2. O que instalar", 11f, FontStyle.Bold, Color.Black, 18),
+            NewLabel("2. What to install", 11f, FontStyle.Bold, Color.Black, 18),
             textures, models, cleanUp,
-            NewLabel("As texturas e as personagens são descarregadas dos sítios dos autores. As do SM64 Reloaded e do Render96 não têm licença indicada: são só para uso pessoal.", 9f, FontStyle.Regular, Soft, 6),
-            NewLabel("3. Compilar", 11f, FontStyle.Bold, Color.Black, 18),
+            NewLabel("The textures and characters are downloaded from their authors' sites. SM64 Reloaded and Render96 state no license: they are for personal use only.", 9f, FontStyle.Regular, Soft, 6),
+            NewLabel("3. Build", 11f, FontStyle.Bold, Color.Black, 18),
             progress, status,
             Row(4, mainButton, playButton, logButton, credits),
-            NewLabel("Projeto de fãs, gratuito. Não é afiliado, patrocinado nem aprovado pela Nintendo. Precisas de uma cópia legal do jogo original.", 8.25f, FontStyle.Regular, Soft, 16),
+            NewLabel("Free fan project. Not affiliated with, sponsored or endorsed by Nintendo. You need a legal copy of the original game.", 8.25f, FontStyle.Regular, Soft, 16),
         });
         Controls.Add(all);
 
@@ -231,7 +231,7 @@ public class Launcher : Form {
         timer.Interval = 100;
         timer.Tick += delegate { Poll(); };
 
-        if (File.Exists(GamePath)) Say("O jogo já está compilado. Podes jogar ou compilar outra vez.", false);
+        if (File.Exists(GamePath)) Say("The game is already built. You can play or build it again.", false);
         if (!string.IsNullOrEmpty(firstRom)) UseRom(firstRom);
         RefreshButtons();
     }
@@ -279,7 +279,7 @@ public class Launcher : Form {
     void RefreshButtons() {
         bool installed = File.Exists(GamePath);
         chooseButton.Enabled = textures.Enabled = models.Enabled = cleanUp.Enabled = !Busy;
-        mainButton.Text = Busy ? "Cancelar" : installed ? "Compilar outra vez" : "Compilar";
+        mainButton.Text = Busy ? "Cancel" : installed ? "Build again" : "Build";
         mainButton.Enabled = Busy ? canCancel && !cancelled : rom != null;
         playButton.Visible = installed;
         playButton.Enabled = !Busy;
@@ -298,8 +298,8 @@ public class Launcher : Form {
 
     void ChooseRom() {
         using (OpenFileDialog d = new OpenFileDialog()) {
-            d.Title = "Escolhe a tua ROM (versão US)";
-            d.Filter = "ROM (*.z64;*.v64;*.n64;*.rom;*.bin)|*.z64;*.v64;*.n64;*.rom;*.bin|Todos os ficheiros|*.*";
+            d.Title = "Choose your ROM (US version)";
+            d.Filter = "ROM (*.z64;*.v64;*.n64;*.rom;*.bin)|*.z64;*.v64;*.n64;*.rom;*.bin|All files|*.*";
             if (d.ShowDialog(this) == DialogResult.OK) UseRom(d.FileName);
         }
     }
@@ -328,16 +328,16 @@ public class Launcher : Form {
             good = IsRightRom(path);
         } catch (Exception e) {
             rom = null;
-            romLabel.Text = "Não foi possível ler " + name + ": " + e.Message;
+            romLabel.Text = "Could not read " + name + ": " + e.Message;
             romLabel.ForeColor = Bad;
             RefreshButtons();
             return;
         }
         rom = good ? path : null;
-        romLabel.Text = good ? "✓ " + name + " é a versão US certa." : "✗ " + name + " não é a versão US original (o código SHA-1 não corresponde).";
+        romLabel.Text = good ? "✓ " + name + " is the right US version." : "✗ " + name + " is not the original US version (the SHA-1 code doesn't match).";
         romLabel.ForeColor = good ? Good : Bad;
         if (!good) Say("", false);
-        else if (!File.Exists(GamePath)) Say("Tudo pronto para compilar.", false);
+        else if (!File.Exists(GamePath)) Say("Ready to build.", false);
         RefreshButtons();
     }
 
@@ -379,12 +379,12 @@ public class Launcher : Form {
             return;
         }
         DialogResult answer = MessageBox.Show(this,
-            "Falta o MSYS2, o programa gratuito que traz as ferramentas para compilar.\n\n" +
-            "Sim: instala-o agora com o winget, do Windows, e aceita as condições do winget e do MSYS2.\n" +
-            "Não: abre " + Msys2Site + ", para o instalares tu na pasta proposta.",
+            "MSYS2, the free program that brings the build tools, is missing.\n\n" +
+            "Yes: install it now with winget, from Windows, and accept the winget and MSYS2 terms.\n" +
+            "No: open " + Msys2Site + ", to install it yourself in the suggested folder.",
             "Eight Reds Launcher", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Information);
         if (answer == DialogResult.Yes) InstallMsys2();
-        else if (answer == DialogResult.No) OpenMsys2Site("Instala o MSYS2 e depois carrega outra vez em \"Compilar\".", false);
+        else if (answer == DialogResult.No) OpenMsys2Site("Install MSYS2, then click \"Build\" again.", false);
     }
 
     void OpenMsys2Site(string text, bool bad) {
@@ -392,7 +392,7 @@ public class Launcher : Form {
         try {
             Process.Start(Msys2Site);
         } catch (Exception) {
-            Say("Abre " + Msys2Site + " no navegador, instala o MSYS2 e tenta outra vez.", true);
+            Say("Open " + Msys2Site + " in your browser, install MSYS2 and try again.", true);
         }
     }
 
@@ -403,13 +403,13 @@ public class Launcher : Form {
         if (!Start(info, false, delegate(int code) {
             string msys2 = FindMsys2();
             if (msys2 != null) Build(msys2);
-            else OpenMsys2Site("O winget não conseguiu instalar o MSYS2. Instala-o a partir do sítio que abriu e tenta outra vez.", true);
+            else OpenMsys2Site("winget could not install MSYS2. Install it from the site that opened and try again.", true);
         })) {
-            OpenMsys2Site("Este Windows não tem o winget. Instala o MSYS2 a partir do sítio que abriu e tenta outra vez.", true);
+            OpenMsys2Site("This Windows doesn't have winget. Install MSYS2 from the site that opened and try again.", true);
             return;
         }
         ShowProgress(-1);
-        Say("A instalar o MSYS2…", false);
+        Say("Installing MSYS2…", false);
     }
 
     void Build(string msys2) {
@@ -422,11 +422,11 @@ public class Launcher : Form {
         info.EnvironmentVariables["ER_LANCADOR"] = "1";
         info.EnvironmentVariables["ER_ROM"] = rom;
         if (!Start(info, true, BuildDone)) {
-            Say("Não foi possível começar: " + error, true);
+            Say("Could not start: " + error, true);
             return;
         }
         ShowProgress(-1);
-        Say("A começar…", false);
+        Say("Starting…", false);
     }
 
     bool Start(ProcessStartInfo info, bool cancellable, Action<int> done) {
@@ -505,10 +505,10 @@ public class Launcher : Form {
         if (line.StartsWith("@cancelar ")) {
             canCancel = line.EndsWith("1");
             RefreshButtons();
-        } else if (line.StartsWith("[ERRO] ")) {
-            error = line.Substring(7);
-        } else if (line.StartsWith("[AVISO] ")) {
-            warning = line.Substring(8);
+        } else if (line.StartsWith("[ERROR] ")) {
+            error = line.Substring(8);
+        } else if (line.StartsWith("[WARNING] ")) {
+            warning = line.Substring(10);
         } else if (!cancelled && line.StartsWith("== ")) {
             ShowProgress(-1);
             Say(line.Substring(3) + "…", false);
@@ -519,21 +519,21 @@ public class Launcher : Form {
 
     void BuildDone(int code) {
         if (cancelled) {
-            Say("Cancelado. O que já foi descarregado fica guardado para a próxima vez.", false);
+            Say("Canceled. What was already downloaded is kept for next time.", false);
         } else if (code == 0) {
             ShowProgress(1);
             if (warning != null) Say(warning, true);
-            else Say("Pronto. O jogo está na pasta \"jogo\". Tem dados da tua ROM: é só para ti, não o partilhes.", false);
+            else Say("Done. The game is in the \"jogo\" folder. It has data from your ROM: it's only for you, don't share it.", false);
             Activate();
         } else {
-            Say(error != null ? error : "Algo correu mal. Vê o registo.", true);
+            Say(error != null ? error : "Something went wrong. See the log.", true);
         }
     }
 
     void Cancel() {
         if (!canCancel || job == null) return;
         cancelled = true;
-        Say("A cancelar…", false);
+        Say("Canceling…", false);
         job.Kill();
         RefreshButtons();
     }
@@ -541,10 +541,10 @@ public class Launcher : Form {
     bool ConfirmStop() {
         if (!Busy) return true;
         if (!canCancel) {
-            MessageBox.Show(this, "Espera que a instalação das ferramentas acabe. Interrompê-la podia estragá-la.", "Eight Reds Launcher");
+            MessageBox.Show(this, "Wait for the tools to finish installing. Interrupting could break them.", "Eight Reds Launcher");
             return false;
         }
-        if (MessageBox.Show(this, "Parar a compilação? O que já foi descarregado fica guardado para a próxima vez.", "Eight Reds Launcher",
+        if (MessageBox.Show(this, "Stop the build? What was already downloaded is kept for next time.", "Eight Reds Launcher",
                             MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return false;
         if (Busy && !canCancel) return false; // Pode ter mudado com a pergunta aberta
         if (job != null) job.Kill();
@@ -559,7 +559,7 @@ public class Launcher : Form {
         try {
             Process.Start(info);
         } catch (Exception e) {
-            Say("Não foi possível abrir o jogo: " + e.Message, true);
+            Say("Could not open the game: " + e.Message, true);
         }
     }
 

@@ -22,7 +22,7 @@ Um projeto de fãs, gratuito e não oficial: uma versão para computador do clá
 | Dia e noite, poças e lama, pegadas, luz e cores vivas | Sim | Sim |
 | Escolher o filtro das texturas e a resolução 3D | Sim | Não |
 
-No Windows, o motor escolhe-se em Opções > Gráficos, e os efeitos em "Mais: cenário" e "Mais: tempo e efeitos". O "OpenGL antigo" só mostra os originais.
+No Windows, o motor escolhe-se no menu, em Graphics, e os efeitos em "More: scenery" e "More: weather and effects". O "Old OpenGL" só mostra os originais.
 
 **A versão de Windows é experimental:** ainda só foi testada num PC, com Windows 11 e uma placa AMD. Se a experimentares, conta como correu nos *Issues*.
 
@@ -38,7 +38,7 @@ Requisitos: Apple silicon (M1 ou mais recente), Internet e cerca de 3 GB livres 
 
 1. Abre `Eight Reds Launcher.command`. Da primeira vez o Mac bloqueia-o: vai a Definições do Sistema > Privacidade e segurança e carrega em "Abrir mesmo assim".
 2. Na janela, escolhe a tua ROM e se queres as texturas realistas e as personagens em HD.
-3. Carrega em "Compilar" e espera. No fim, carrega em "Jogar".
+3. Carrega em "Build" (compilar) e espera. No fim, carrega em "Play" (jogar).
 
 O jogo fica na pasta Aplicações da tua conta. Quem preferir o Terminal pode usar `./compilar_mac.command`, com `--sem-texturas --sem-modelos` para o aspeto original.
 
@@ -48,10 +48,10 @@ Requisitos: Windows 10 ou 11 de 64 bits, Internet e cerca de 5 GB livres enquant
 
 1. Extrai o ZIP inteiro e abre `Eight Reds Launcher.bat`. Se o Windows avisar, carrega em "Mais informações" e "Executar mesmo assim".
 2. Na janela, escolhe a tua ROM e se queres as texturas realistas e as personagens em HD.
-3. Carrega em "Compilar". Se faltar o [MSYS2](https://www.msys2.org), que traz as ferramentas, o launcher propõe instalá-lo.
-4. Espera uns minutos. No fim, carrega em "Jogar".
+3. Carrega em "Build" (compilar). Se faltar o [MSYS2](https://www.msys2.org), que traz as ferramentas, o launcher propõe instalá-lo.
+4. Espera uns minutos. No fim, carrega em "Play" (jogar).
 
-O jogo fica em `jogo\Eight Reds.exe`, e as texturas e personagens em `%APPDATA%\Eight Reds`. Se falhar, carrega em "Ver registo".
+O jogo fica em `jogo\Eight Reds.exe`, e as texturas e personagens em `%APPDATA%\Eight Reds`. Se falhar, carrega em "Show log".
 
 Sem a janela: com o MSYS2 já instalado, arrasta a ROM para cima de `compilar_windows.bat`.
 
@@ -67,7 +67,7 @@ Sempre dos sítios oficiais, e nunca a partir daqui: o código do [sm64-port](ht
 
 ## Comandos
 
-Tudo se muda em **Comandos**, no menu. Cada ação pode ter duas teclas.
+O menu está em inglês. Tudo se muda em **Controls**. Cada ação pode ter duas teclas.
 
 | Ação | Teclado e rato | Comando |
 |---|---|---|

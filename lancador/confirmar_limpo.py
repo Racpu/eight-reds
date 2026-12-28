@@ -10,7 +10,7 @@ import sys
 
 RES = "Eight Reds Launcher.app/Contents/Resources/"
 LAUNCHER = {
-    "LEIA-ME.txt", "CREDITOS.txt", "LICENCA.txt",
+    "README.txt", "CREDITS.txt", "LICENSE.txt",
     "Eight Reds Launcher.app/Contents/Info.plist", "Eight Reds Launcher.app/Contents/MacOS/launcher",
     "Eight Reds Launcher.app/Contents/_CodeSignature/CodeResources",
 } | {RES + n for n in ("icone.icns", "construir.sh", "transferir.py", "imagens_dos_modelos.py", "transferencias.txt", "CREDITOS.txt",

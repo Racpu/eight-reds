@@ -1,35 +1,35 @@
-CRÉDITOS E LICENÇAS
+CREDITS AND LICENSES
 
-AVISO
-O Eight Reds é um projeto de fãs, gratuito e sem fins lucrativos. Não é afiliado, patrocinado nem aprovado pela Nintendo. Super Mario 64 e as suas personagens são marcas e propriedade da Nintendo.
-O launcher não contém a ROM, nem imagens, sons, músicas ou modelos do jogo, nem o jogo compilado. Precisas de uma cópia legal do jogo original, fornecida por ti. Não peças nem partilhes ROMs através deste projeto.
-O jogo que o launcher compila contém dados da tua ROM e é só para ti: não o partilhes, nem a pasta das texturas.
+NOTICE
+Eight Reds is a free, non-profit fan project. It is not affiliated with, sponsored or endorsed by Nintendo. Super Mario 64 and its characters are trademarks and property of Nintendo.
+The launcher doesn't contain the ROM, nor images, sounds, music or models from the game, nor the built game. You need a legal copy of the original game, supplied by you. Don't ask for or share ROMs through this project.
+The game that the launcher builds contains data from your ROM and is only for you: don't share it, nor the textures folder.
 
-CÓDIGO DO JOGO (descarregado do repositório oficial)
-- Descompilação: n64decomp, https://github.com/n64decomp/sm64
-- Versão para computador: sm64-port, https://github.com/sm64-port/sm64-port
-- Desenho dos gráficos (Fast3D): Emill e MaikelChan
+GAME CODE (downloaded from the official repository)
+- Decompilation: n64decomp, https://github.com/n64decomp/sm64
+- Computer version: sm64-port, https://github.com/sm64-port/sm64-port
+- Graphics drawing (Fast3D): Emill and MaikelChan
 
-TEXTURAS DO CENÁRIO (descarregadas de https://polyhaven.com, licença CC0)
-- Rob Tuytel: areia, neve, tijolo, tábuas, muralhas, calçada, arenito, relva alta e casca das árvores
-- Charlotte Baglioni: relva
-- Amal Kumar: telhas
-- Greg Zaal e Dario Barresi: rocha
-- James Ray Cock, Dario Barresi e Jenelle van Heerden: falésias
+SCENERY TEXTURES (downloaded from https://polyhaven.com, CC0 license)
+- Rob Tuytel: sand, snow, brick, planks, walls, paving, sandstone, tall grass and tree bark
+- Charlotte Baglioni: grass
+- Amal Kumar: roof tiles
+- Greg Zaal and Dario Barresi: rock
+- James Ray Cock, Dario Barresi and Jenelle van Heerden: cliffs
 
-ÍCONES, CÉUS E OUTRAS IMAGENS (descarregados do repositório do autor)
-- SM64 Reloaded, de GhostlyDark, https://github.com/GhostlyDark/SM64-Reloaded-PC
-  Sem licença indicada: só para uso pessoal.
+ICONS, SKIES AND OTHER IMAGES (downloaded from the author's repository)
+- SM64 Reloaded, by GhostlyDark, https://github.com/GhostlyDark/SM64-Reloaded-PC
+  No stated license: for personal use only.
 
-PERSONAGENS E OBJETOS (descarregados do repositório dos autores)
-- Render96 ModelPack 3.2, de DorfDork e equipa Render96, https://github.com/Render96/ModelPack
-  Sem licença indicada: só para uso pessoal.
+CHARACTERS AND OBJECTS (downloaded from the authors' repository)
+- Render96 ModelPack 3.2, by DorfDork and the Render96 team, https://github.com/Render96/ModelPack
+  No stated license: for personal use only.
 
-PROGRAMAS USADOS PARA COMPILAR (descarregados dos sítios oficiais)
-- SDL 2.32.10, licença zlib, https://www.libsdl.org
-- GNU Make 4.4.1, licença GPL 3 ou posterior, https://www.gnu.org/software/make
-- No Windows: MSYS2, GCC e GLEW, https://www.msys2.org
-- No Windows: bgfx, bx e bimg, de Branimir Karadzic, licença BSD de 2 cláusulas, https://github.com/bkaradzic/bgfx
+PROGRAMS USED TO BUILD (downloaded from the official sites)
+- SDL 2.32.10, zlib license, https://www.libsdl.org
+- GNU Make 4.4.1, GPL license 3 or later, https://www.gnu.org/software/make
+- On Windows: MSYS2, GCC and GLEW, https://www.msys2.org
+- On Windows: bgfx, bx and bimg, by Branimir Karadzic, 2-clause BSD license, https://github.com/bkaradzic/bgfx
 
-FEITO PARA ESTE PROJETO (licença MIT, ver LICENCA.txt)
-- O launcher, a pasta codigo e as alterações em alteracoes.patch: versão para Mac com Metal, comandos configuráveis, câmara livre, relevo, água, relva, flores, árvores, tempo, dia e noite, sombras, pegadas, poças, menu de opções e a receita das texturas.
+MADE FOR THIS PROJECT (MIT license, see the license file)
+- The launcher, the "codigo" folder and the changes in alteracoes.patch: Mac version with Metal, configurable controls, free camera, relief, water, grass, flowers, trees, weather, day and night, shadows, footprints, puddles, options menu and the texture recipe.

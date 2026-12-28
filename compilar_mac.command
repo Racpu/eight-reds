@@ -6,7 +6,7 @@ cd "$(dirname "$0")" || exit 1
 
 falha() {
     echo
-    echo "[ERRO] $1" >&2
+    echo "[ERROR] $1" >&2
     exit 1
 }
 
@@ -19,13 +19,13 @@ for a in "$@"; do
     esac
 done
 
-[ "$(uname -s)" = Darwin ] || falha "Isto é para macOS. No Windows usa o compilar_windows.bat."
+[ "$(uname -s)" = Darwin ] || falha "This is for macOS. On Windows, use compilar_windows.bat."
 if ! xcode-select -p >/dev/null 2>&1; then
     xcode-select --install
-    falha "Faltam as ferramentas de programação da Apple. Instala-as na janela que abriu e tenta outra vez."
+    falha "Apple's developer tools are missing. Install them in the window that opened and try again."
 fi
 if [ -z "$ROM" ]; then
-    ROM=$(osascript -e 'POSIX path of (choose file with prompt "Escolhe a tua ROM, versão US")' 2>/dev/null) || falha "Não foi escolhida nenhuma ROM."
+    ROM=$(osascript -e 'POSIX path of (choose file with prompt "Choose your ROM, US version")' 2>/dev/null) || falha "No ROM was chosen."
 fi
 
 temp=$(mktemp -d)
@@ -33,14 +33,14 @@ trap 'rm -rf "$temp"' EXIT
 python3 -I lancador/preparar_rom.py "$ROM" "$temp/rom.z64" || exit 1
 
 registo=$PWD/compilar_mac.log
-echo "A compilar. O registo fica em compilar_mac.log"
+echo "Building. The log is in compilar_mac.log"
 bash lancador/construir.sh "$temp/rom.z64" ${OPCOES[@]+"${OPCOES[@]}"} 2>&1 | tee "$registo" | while IFS= read -r linha; do
     case "$linha" in
         "@etapa "*) echo "== ${linha#@etapa }" ;;
-        "@erro "*) echo "[ERRO] ${linha#@erro }" ;;
+        "@erro "*) echo "[ERROR] ${linha#@erro }" ;;
         "@fim "*)
-            echo "Pronto: ${linha#@fim }"
-            echo "Tem dados da tua ROM: é só para ti, não o partilhes."
+            echo "Done: ${linha#@fim }"
+            echo "It has data from your ROM: it's only for you, don't share it."
             ;;
     esac
 done

@@ -38,7 +38,7 @@ Requirements: Apple silicon (M1 or newer), Internet, and about 3 GB free while i
 
 1. Open `Eight Reds Launcher.command`. The first time, the Mac blocks it: go to System Settings > Privacy & Security and choose "Open Anyway".
 2. In the window, choose your ROM and whether you want the realistic textures and HD characters.
-3. Click "Compilar" (build) and wait. At the end, click "Jogar" (play).
+3. Click "Build" and wait. At the end, click "Play".
 
 The game is put in the Applications folder of your account. If you prefer the Terminal, use `./compilar_mac.command`, with `--sem-texturas --sem-modelos` to keep the original look.
 
@@ -48,16 +48,16 @@ Requirements: 64-bit Windows 10 or 11, Internet, and about 5 GB free while it bu
 
 1. Extract the whole ZIP and open `Eight Reds Launcher.bat`. If Windows warns you, choose "More info" and "Run anyway".
 2. In the window, choose your ROM and whether you want the realistic textures and HD characters.
-3. Click "Compilar" (build). If [MSYS2](https://www.msys2.org), which brings the tools, is missing, the launcher offers to install it.
-4. Wait a few minutes. At the end, click "Jogar" (play).
+3. Click "Build". If [MSYS2](https://www.msys2.org), which brings the tools, is missing, the launcher offers to install it.
+4. Wait a few minutes. At the end, click "Play".
 
-The game is `jogo\Eight Reds.exe`, and the textures and characters go in `%APPDATA%\Eight Reds`. If it fails, click "Ver registo" (show log).
+The game is `jogo\Eight Reds.exe`, and the textures and characters go in `%APPDATA%\Eight Reds`. If it fails, click "Show log".
 
 Without the window: with MSYS2 already installed, drag your ROM onto `compilar_windows.bat`.
 
 ## Controls
 
-Everything can be changed in **Comandos**, in the menu.
+Everything can be changed in **Controls**, in the menu.
 
 | Action | Keyboard and mouse | Gamepad |
 |---|---|---|

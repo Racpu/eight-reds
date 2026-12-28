@@ -403,7 +403,7 @@ static void gfx_bgfx_init(void) {
     if (!started) {
         remove(STARTING_FILE);
         configRenderer = RENDERER_CLASSIC;
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Eight Reds", "Nenhum dos motores graficos arrancou.\nAbre o jogo outra vez: vai usar o OpenGL classico.", NULL);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Eight Reds", "None of the graphics engines could start.\nOpen the game again: it will use the old OpenGL.", NULL);
         exit(1); // This saves the settings
     }
     if (sCurrent != configRenderer) {

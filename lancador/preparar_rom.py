@@ -18,7 +18,7 @@ def main():
         elif data[:4] == b"\x40\x12\x37\x80":  # .n64: grupos de quatro ao contrario
             data[0::4], data[1::4], data[2::4], data[3::4] = data[3::4], data[2::4], data[1::4], data[0::4]
     if hashlib.sha1(data).hexdigest() != SHA1:
-        sys.exit("Esta ROM não é a versão US original do jogo. O código SHA-1 não corresponde.")
+        sys.exit("This ROM is not the original US version of the game. The SHA-1 code doesn't match.")
     with open(sys.argv[2], "wb") as f:
         f.write(data)
 

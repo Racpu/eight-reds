@@ -22,15 +22,15 @@ preparar_conjuntos() {
     if [ "$(cat "$trabalho/conjuntos.txt" 2>/dev/null)" = "$marca" ] &&
         { [ "$texturas" = 0 ] || [ -f "$dados/texturas/Realista/materiais.txt" ]; } &&
         { [ "$modelos" = 0 ] || [ -f "$dados/personagens/Render96/mario_geo.bin" ]; }; then
-        echo "As texturas e as personagens em HD já estão feitas."
+        echo "The HD textures and characters are already made."
         return 0
     fi
     [ "$modelos" = 1 ] && grupos+=(modelos)
     [ "$texturas" = 1 ] && grupos+=(fotos imagens)
     livre=$(df -Pm "$trabalho" | awk 'NR == 2 { print $4 }')
-    [ "$livre" -ge 2500 ] || { echo "Falta espaço no disco: são precisos cerca de 2,5 GB livres." >&2; return 1; }
-    passo "A descarregar de polyhaven.com e github.com (até 503 MB). O que já veio não se perde"
-    python3 -I "$AQUI/transferir.py" "$AQUI/transferencias.txt" "$transf" "${grupos[@]}" | partes || { echo "Uma transferência falhou. Verifica a Internet e tenta de novo." >&2; return 1; }
+    [ "$livre" -ge 2500 ] || { echo "Not enough disk space: about 2.5 GB free are needed." >&2; return 1; }
+    passo "Downloading from polyhaven.com and github.com (up to 503 MB). What was already downloaded is kept"
+    python3 -I "$AQUI/transferir.py" "$AQUI/transferencias.txt" "$transf" "${grupos[@]}" | partes || { echo "A download failed. Check your Internet connection and try again." >&2; return 1; }
 
     parte -1
     rm -rf "$trabalho/modelos" "$trabalho/texturas"
@@ -38,24 +38,24 @@ preparar_conjuntos() {
         # O tar do Windows abre os .7z. O do MSYS2 nao
         mkdir -p "$trabalho/modelos" &&
             "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -m "$transf/modelos/Render96_DynOs_v3.2.7z")" -C "$(cygpath -m "$trabalho/modelos")" --strip-components 1 ||
-            { echo "Não foi possível abrir as personagens." >&2; return 1; }
+            { echo "Could not open the characters." >&2; return 1; }
     fi
     if [ "$texturas" = 1 ]; then
-        passo "A fazer as texturas realistas"
+        passo "Making the realistic textures"
         rm -rf "$transf/imagens/gfx/modelos"
         if [ "$modelos" = 1 ]; then
-            python3 -I "$AQUI/imagens_dos_modelos.py" "$trabalho/modelos" "$transf/imagens/gfx/modelos" || { echo "As personagens não são as esperadas." >&2; return 1; }
+            python3 -I "$AQUI/imagens_dos_modelos.py" "$trabalho/modelos" "$transf/imagens/gfx/modelos" || { echo "The characters are not the expected ones." >&2; return 1; }
         else
             grep -v '^modelos/' "$codigo/tools/realista.txt" >"$trabalho/receita.txt"
             receita=$trabalho/receita.txt
         fi
         (cd "$codigo" && gcc -O2 -pthread tools/make_texture_pack.c -o "$trabalho/make_texture_pack.exe" -lm &&
             "$trabalho/make_texture_pack.exe" "$receita" "$transf/fotos" "$trabalho/texturas" "$transf/imagens/gfx") && [ -f "$trabalho/texturas/materiais.txt" ] ||
-            { echo "Não foi possível fazer as texturas." >&2; return 1; }
+            { echo "Could not make the textures." >&2; return 1; }
     fi
 
-    if [ "$texturas" = 1 ]; then trocar "$trabalho/texturas" "$dados/texturas/Realista" || { echo "Não foi possível instalar as texturas. O jogo está aberto?" >&2; return 1; }; fi
-    if [ "$modelos" = 1 ]; then trocar "$trabalho/modelos" "$dados/personagens/Render96" || { echo "Não foi possível instalar as personagens. O jogo está aberto?" >&2; return 1; }; fi
+    if [ "$texturas" = 1 ]; then trocar "$trabalho/texturas" "$dados/texturas/Realista" || { echo "Could not install the textures. Is the game open?" >&2; return 1; }; fi
+    if [ "$modelos" = 1 ]; then trocar "$trabalho/modelos" "$dados/personagens/Render96" || { echo "Could not install the characters. Is the game open?" >&2; return 1; }; fi
     # So da primeira vez, para nao mudar o que a pessoa ja escolheu no menu
     if [ ! -e "$dados/sm64config.txt" ]; then
         {
@@ -64,7 +64,7 @@ preparar_conjuntos() {
             true
         } >"$dados/sm64config.txt"
     else
-        echo "Para as usar: Opções > Gráficos > Mais: cenário"
+        echo "To use them: Graphics > More: scenery, in the menu"
     fi
     rm -rf "$trabalho/modelos" "$trabalho/texturas" "$trabalho/receita.txt"
     echo "$marca" >"$trabalho/conjuntos.txt"

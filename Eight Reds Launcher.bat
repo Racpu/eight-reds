@@ -4,7 +4,7 @@ setlocal
 set "ER_PASTA=%~dp0"
 set "ER_ROM=%~1"
 if not exist "%~dp0lancador\launcher_windows.cs" (
-    echo Falta a pasta "lancador". Extrai primeiro o ZIP inteiro para uma pasta e abre este ficheiro a partir dela.
+    echo The "lancador" folder is missing. First extract the whole ZIP to a folder, then open this file from there.
     pause
     exit /b 1
 )
