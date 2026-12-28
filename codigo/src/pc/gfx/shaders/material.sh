@@ -600,13 +600,13 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 			}
 		}
 		float smooth_up = dot(rounded, world_up);
-		float slope_drop = smooth_up < 0.999 ? smoothstep(0.999, 0.986, smooth_up) * (0.34 + 0.16 * shore_wobble) : 0.0;
+		float slope_drop = smooth_up < 0.988 ? smoothstep(0.988, 0.968, smooth_up) * (0.36 + 0.16 * shore_wobble) : 0.0;
 		float edge_pull = max(boundary_drop, slope_drop);
 		// Water collects in stone/brick crevices and ground hollows first, leaving raised stones dry
-		pool = pool_at(hollow - (l.height - 0.5) * 0.065 - edge_pull, level_up, PUDDLES, blur);
+		pool = pool_at(hollow - (l.height - 0.5) * 0.065 - edge_pull, smooth_up, PUDDLES, blur);
 		mud = mud_at(hollow + (l.height - 0.5) * 0.05, level_up, MUD, blur) * (two ? saturate(green + 0.6) * 0.4 + 0.6 : 1.0);
 		float edge = 1.06 - 0.40 * PUDDLES;
-		l.color *= 1.0 - 0.26 * smoothstep(edge - 0.09, edge, hollow - (l.height - 0.5) * 0.04 - edge_pull) * smoothstep(0.980, 0.996, level_up) * smoothstep(0.0, 0.15, PUDDLES);
+		l.color *= 1.0 - 0.26 * smoothstep(edge - 0.09, edge, hollow - (l.height - 0.5) * 0.04 - edge_pull) * smoothstep(0.968, 0.988, smooth_up) * smoothstep(0.0, 0.15, PUDDLES);
 		BRANCH
 		if (mud > 0.0)
 		{

@@ -376,18 +376,29 @@ static void add_sharp_edge(struct SmoothTriangle *out, int *count, const int16_t
             break;
         }
     }
-    bool coplanar_beside = false;
+    bool flat_continuation = false;
     struct Edge *e = find_edge(a, b, false);
-    if (e != NULL && e->num_faces == 1) {
-        const struct Edge *beside = edge_beside(e, a, b);
-        for (int i = 0; beside != NULL && i < beside->num_faces; i++) {
-            if (dot(beside->faces[i].normal, normal) > SAME) {
-                coplanar_beside = true;
+    if (e != NULL) {
+        int16_t in = inside - sTable;
+        for (int i = 0; i < e->num_faces; i++) {
+            if (e->faces[i].opposite != in && e->faces[i].normal[1] >= 0.972f && dot(e->faces[i].normal, normal) > 0.96f
+                && distance_along(away, a->position, sTable[e->faces[i].opposite].position) < 0) {
+                flat_continuation = true;
                 break;
             }
         }
+        if (!flat_continuation && e->num_faces == 1) {
+            const struct Edge *beside = edge_beside(e, a, b);
+            for (int i = 0; beside != NULL && i < beside->num_faces; i++) {
+                if (beside->faces[i].normal[1] >= 0.972f && dot(beside->faces[i].normal, normal) > 0.96f
+                    && distance_along(away, a->position, sTable[beside->faces[i].opposite].position) < 0) {
+                    flat_continuation = true;
+                    break;
+                }
+            }
+        }
     }
-    bool is_boundary = !coplanar_beside;
+    bool is_boundary = !flat_continuation;
     if (is_boundary && normal[1] > 0.85f) {
         added = true;
     }
