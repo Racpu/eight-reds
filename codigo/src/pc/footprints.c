@@ -137,12 +137,13 @@ static void puff(struct MarioState *m, float strength) {
     if (m->floor == NULL || m->pos[1] > m->floorHeight + 20.0f || in_water(m)) {
         return;
     }
-    if (puddles_water_under(m) > 0.5f) {
-        particles_burst(BURST_WATER, m->pos[0], m->floorHeight, m->pos[2], strength * 0.8f);
+    if (puddles_water_under(m) > 0.35f) {
+        particles_burst(BURST_WATER, m->pos[0], m->floorHeight, m->pos[2], strength * 1.05f);
+        puddles_add_ripple(m->pos[0], m->pos[2], 0.40f + 0.70f * strength);
         return;
     }
-    if (puddles_mud_under(m) > 0.5f) {
-        particles_burst(BURST_MUD, m->pos[0], m->floorHeight, m->pos[2], strength * 0.6f);
+    if (puddles_mud_under(m) > 0.45f) {
+        particles_burst(BURST_MUD, m->pos[0], m->floorHeight, m->pos[2], strength * 0.75f);
         return;
     }
     int kind = print_kind(m, m->pos[0], m->pos[2]);
@@ -153,15 +154,30 @@ static void puff(struct MarioState *m, float strength) {
 }
 
 void footprints_step(struct MarioState *m, bool left) {
-    if (fabsf(m->forwardVel) > 12.0f) {
+    float speed = fabsf(m->forwardVel);
+    if (puddles_water_under(m) > 0.35f) {
+        // Even walking gently through a puddle splashes droplets and radiates ripples from each footstep
+        float side = left ? 1.0f : -1.0f, sx = sins(m->faceAngle[1]), sz = coss(m->faceAngle[1]);
+        float px = m->pos[0] + sx * 10.0f + sz * side * 12.0f;
+        float pz = m->pos[2] + sz * 10.0f - sx * side * 12.0f;
+        float s = fminf(speed / 32.0f, 1.0f);
+        particles_burst(BURST_WATER, px, m->floorHeight, pz, 0.24f + 0.42f * s);
+        puddles_add_ripple(px, pz, 0.38f + 0.48f * s);
+    } else if (speed > 12.0f) {
         puff(m, 0.22f);
     }
     add_print(m, left, 10.0f, 13.0f, false);
-    player_weather_step(m, fminf(fabsf(m->forwardVel) / 32.0f, 1.0f));
+    player_weather_step(m, fminf(speed / 32.0f, 1.0f));
 }
 
 void footprints_land(struct MarioState *m) {
-    puff(m, 0.7f);
+    if (puddles_water_under(m) > 0.35f) {
+        particles_burst(BURST_WATER, m->pos[0], m->floorHeight, m->pos[2], 0.95f);
+        particles_burst(BURST_WATER, m->pos[0], m->floorHeight + 3.0f, m->pos[2], 1.25f);
+        puddles_add_ripple(m->pos[0], m->pos[2], 1.05f);
+    } else {
+        puff(m, 0.7f);
+    }
     leaves_push(m->pos[0], m->floorHeight, m->pos[2], 120.0f, 0.6f);
     player_weather_step(m, 3.0f);
     if ((m->action & ACT_FLAG_DIVING) || m->action == ACT_SLIDE_KICK || m->action == ACT_SLIDE_KICK_SLIDE || m->action == ACT_BUTT_SLIDE_AIR
@@ -173,7 +189,7 @@ void footprints_land(struct MarioState *m) {
 }
 
 bool footprints_splashes(struct MarioState *m) {
-    return gCanDrawParticles && (puddles_water_under(m) > 0.5f || puddles_mud_under(m) > 0.4f);
+    return gCanDrawParticles && (puddles_water_under(m) > 0.35f || puddles_mud_under(m) > 0.4f);
 }
 
 // Hard ground only has the stars and the dust of the original
@@ -184,13 +200,18 @@ void footprints_pound(struct MarioState *m) {
     float x = m->pos[0], y = m->floorHeight, z = m->pos[2];
     int kind = print_kind(m, x, z);
     leaves_push(x, y, z, 260.0f, 1.5f);
-    if (puddles_water_under(m) > 0.5f) {
-        for (int i = 0; i < 3; i++) {
-            particles_burst(BURST_WATER, x, y, z, 0.8f + 0.5f * i);
-        }
+    if (puddles_water_under(m) > 0.35f) {
+        // Dramatic radial crown of water exploding outward + wide expanding shockwave ripples on the puddle surface
+        particles_burst(BURST_WATER, x, y, z, 1.05f);
+        particles_burst(BURST_WATER, x, y + 2.0f, z, 1.50f);
+        particles_burst(BURST_WATER, x, y + 4.0f, z, 1.90f);
+        particles_burst(BURST_WATER, x + 16.0f, y + 1.0f, z - 12.0f, 1.20f);
+        particles_burst(BURST_WATER, x - 16.0f, y + 1.0f, z + 12.0f, 1.20f);
+        puddles_add_ripple(x, z, 1.70f);
+        puddles_add_ripple(x + 8.0f, z - 6.0f, 1.15f);
     } else if (puddles_mud_under(m) > 0.4f) {
-        for (int i = 0; i < 3; i++) {
-            particles_burst(BURST_MUD, x, y, z, 0.8f + 0.5f * i);
+        for (int i = 0; i < 4; i++) {
+            particles_burst(BURST_MUD, x, y, z, 0.85f + 0.45f * i);
         }
     } else if (kind == PRINT_GRASS || kind == PRINT_MUD) {
         if (ground_at(x, y, z) != GROUND_EARTH) {
@@ -248,8 +269,19 @@ static void update_slide(struct MarioState *m) {
     int shape = slide_shape(m), kind = -1;
     struct Surface *floor = m->floor;
 
-    if (shape != 0 && configFootprints && floor != NULL && floor->normal.y > 0.2f && m->pos[1] <= m->floorHeight + 20.0f && !in_water(m)) {
-        kind = print_kind(m, m->pos[0], m->pos[2]);
+    if (shape != 0 && floor != NULL && floor->normal.y > 0.2f && m->pos[1] <= m->floorHeight + 20.0f && !in_water(m)) {
+        if (puddles_water_under(m) > 0.35f && fabsf(m->forwardVel) > 6.0f) {
+            static int sWaterSlideTick;
+            if (++sWaterSlideTick >= 3) {
+                sWaterSlideTick = 0;
+                float s = fminf(fabsf(m->forwardVel) / 36.0f, 1.0f);
+                particles_burst(BURST_WATER, m->pos[0], m->floorHeight, m->pos[2], (shape == PRINT_SLIDE ? 0.55f : 0.38f) + 0.45f * s);
+                puddles_add_ripple(m->pos[0], m->pos[2], 0.55f + 0.45f * s);
+            }
+        }
+        if (configFootprints) {
+            kind = print_kind(m, m->pos[0], m->pos[2]);
+        }
     }
     struct ScenePrint *last = sSlide >= 0 ? &sSlides[sSlide].print : NULL;
     if (kind < 0 || (last != NULL && (int) last->kind != kind + shape)) {
@@ -400,6 +432,7 @@ void footprints_update(struct MarioState *m) {
         sSlideTime = 0;
     }
 
+    puddles_update_ripples();
     update_slide(m);
 
     int count = 0;

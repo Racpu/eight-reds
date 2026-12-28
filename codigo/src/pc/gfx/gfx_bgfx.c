@@ -144,7 +144,7 @@ static float sTime;         // In seconds
 static bgfx_vertex_layout_t sLayout, sMaterialLayout, sObjectLayout;
 static bgfx_program_handle_t sGameProgram, sDecalProgram, sMaterialProgram;
 static bgfx_uniform_handle_t sTexUniforms[2], sColorUniform, sAlphaUniform, sOptionsUniform, sFrameUniform;
-static bgfx_uniform_handle_t sMaterialTextures[6], sPartsUniform, sMaterialUniform;
+static bgfx_uniform_handle_t sMaterialTextures[6], sPartsUniform, sMaterialUniform, sRipplesUniform;
 
 static int sDrawScissor[4]; // Inside the window, from the upper left corner
 static float sGrassPlace[4]; // Of the object: x and z, then the cosine and sine of its turn
@@ -465,6 +465,7 @@ static void create_resources(enum Renderer renderer) {
     }
     sPartsUniform = bgfx_create_uniform("u_parts", BGFX_UNIFORM_TYPE_VEC4, 4);
     sMaterialUniform = bgfx_create_uniform("u_material", BGFX_UNIFORM_TYPE_VEC4, 7);
+    sRipplesUniform = bgfx_create_uniform("u_ripples", BGFX_UNIFORM_TYPE_VEC4, MAX_PUDDLE_RIPPLES);
     sTexUniforms[0] = bgfx_create_uniform("s_tex0", BGFX_UNIFORM_TYPE_SAMPLER, 1);
     sTexUniforms[1] = bgfx_create_uniform("s_tex1", BGFX_UNIFORM_TYPE_SAMPLER, 1);
     sColorUniform = bgfx_create_uniform("u_color", BGFX_UNIFORM_TYPE_VEC4, 1);
@@ -787,6 +788,20 @@ static void set_material(const struct HdMaterial *material) {
             }
             set_pools();
         }
+    }
+    {
+        float ripples[MAX_PUDDLE_RIPPLES][4] = { { 0 } };
+        const float back = gSceneEffects.particles.halfway ? (0.5f / 30.0f) : 0.0f;
+        for (int i = 0; i < MAX_PUDDLE_RIPPLES; i++) {
+            const struct PuddleRipple *r = &gSceneEffects.puddle_ripples[i];
+            if (r->strength > 0.0f && r->age > 0.0f) {
+                ripples[i][0] = r->x;
+                ripples[i][1] = r->z;
+                ripples[i][2] = fmaxf(r->age - back, 0.001f);
+                ripples[i][3] = r->strength;
+            }
+        }
+        bgfx_set_uniform(sRipplesUniform, ripples, MAX_PUDDLE_RIPPLES);
     }
     bgfx_set_uniform(sPartsUniform, parts, 4);
     bgfx_set_uniform(sMaterialUniform, values, 7);

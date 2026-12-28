@@ -565,6 +565,7 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 	}
 
 	float pool = 0.0;
+	float pool_depth = 0.0;
 	float mud = 0.0;
 	float stream = 0.0;
 	float wall_stream = 0.0;
@@ -603,9 +604,11 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 		float slope_drop = smooth_up < 0.972 ? smoothstep(0.972, 0.948, smooth_up) * (0.36 + 0.16 * shore_wobble) : 0.0;
 		float edge_pull = max(boundary_drop, slope_drop);
 		// Water collects in stone/brick crevices and ground hollows first, leaving raised stones dry
-		pool = pool_at(hollow - (l.height - 0.5) * 0.065 - edge_pull, smooth_up, PUDDLES, blur);
-		mud = mud_at(hollow + (l.height - 0.5) * 0.05, level_up, MUD, blur) * (two ? saturate(green + 0.6) * 0.4 + 0.6 : 1.0);
 		float edge = 1.06 - 0.40 * PUDDLES;
+		float basin = hollow - (l.height - 0.5) * 0.065 - edge_pull;
+		pool = pool_at(basin, smooth_up, PUDDLES, blur);
+		pool_depth = saturate((basin - edge) / 0.14);
+		mud = mud_at(hollow + (l.height - 0.5) * 0.05, level_up, MUD, blur) * (two ? saturate(green + 0.6) * 0.4 + 0.6 : 1.0);
 		l.color *= 1.0 - 0.26 * smoothstep(edge - 0.09, edge, hollow - (l.height - 0.5) * 0.04 - edge_pull) * smoothstep(0.948, 0.972, smooth_up) * smoothstep(0.0, 0.15, PUDDLES);
 		BRANCH
 		if (mud > 0.0)
@@ -767,20 +770,25 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 	BRANCH
 	if (pool > 0.0)
 	{
-		// Still water, which mirrors the sky
+		// Realistic translucent puddle water with depth clarity, raindrop impacts, and live expanding Mario ripples
 		vec2 tilt = 0.012 * (vec2(noise3(vec3(on_map / 34.0, TIME * 0.7)), noise3(vec3(on_map.yx / 34.0, TIME * 0.7 + 9.0))) - vec2_splat(0.5));
 		if (WETNESS > 0.0)
 		{
 			tilt += drops(on_map, TIME) * WETNESS * saturate(1.5 - away / 1500.0);
 		}
+		float ripple_foam = 0.0;
+		tilt += player_ripples(on_map, ripple_foam) * saturate(1.6 - away / 1800.0);
 		vec3 water = normalize(vec3(-tilt.x, 1.0, -tilt.y));
 		vec3 up = reflect(-view, water);
-		float mirrored = 0.30 + 0.66 * pow(1.0 - saturate(dot(water, view)), 1.9);
+		float fresnel = pow(1.0 - saturate(dot(water, view)), 2.1);
+		float mirrored = (0.18 + 0.14 * pool_depth) + (0.68 - 0.06 * pool_depth) * fresnel;
 		vec2 above = up.xz / max(up.y, 0.12);
-		vec3 sky = SKY * mix(1.70, 0.95, smoothstep(0.0, 0.65, up.y)) * (0.76 + 0.48 * noise3(vec3(above * 1.7, TIME * 0.03)));
-		float glint = pow(saturate(dot(water, halfway)), 260.0) * (1.0 - 0.8 * WETNESS);
-		made.color *= 1.0 - mirrored * pool;
-		made.shine = mix(made.shine, sky * mirrored + vec3_splat(glint), pool);
+		vec3 sky = SKY * mix(1.72, 0.96, smoothstep(0.0, 0.65, up.y)) * (0.76 + 0.48 * noise3(vec3(above * 1.7, TIME * 0.03)));
+		float glint = pow(saturate(dot(water, halfway)), 220.0) * (1.0 - 0.65 * WETNESS);
+		vec3 absorption = mix(vec3(0.93, 0.96, 0.98), vec3(0.68, 0.78, 0.84), pool_depth);
+		made.color *= mix(vec3_splat(1.0), absorption * (1.0 - mirrored), pool);
+		vec3 foam_col = mix(SKY, vec3_splat(1.0), 0.55) * (0.48 * ripple_foam);
+		made.shine = mix(made.shine, sky * mirrored + vec3_splat(glint) + foam_col, pool);
 	}
 	return made;
 }

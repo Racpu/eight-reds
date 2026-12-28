@@ -741,8 +741,8 @@ Gfx *weather_render(Vec3f camPos, Vec3f camFocus) {
             f32 dry = clamp01(1.0f - sRainVolume * 4.0f);
             sBirdsVolume = grassyOutdoor && gSceneEffects.day.night < 0.35f
                            ? dry * (1.0f - gSceneEffects.day.night / 0.35f) * open : 0.0f;
-            f32 nightAmt = gCurrLevelNum == LEVEL_BBH ? 0.85f : clamp01((gSceneEffects.day.night - 0.40f) / 0.35f);
-            sCricketsVolume = (gSceneEffects.day.active || gCurrLevelNum == LEVEL_BBH)
+            f32 nightAmt = (gCurrLevelNum == LEVEL_BBH || gCurrLevelNum == LEVEL_CASTLE_COURTYARD) ? 0.85f : clamp01((gSceneEffects.day.night - 0.40f) / 0.35f);
+            sCricketsVolume = (gSceneEffects.day.active || gCurrLevelNum == LEVEL_BBH || gCurrLevelNum == LEVEL_CASTLE_COURTYARD)
                               ? nightAmt * clamp01(1.0f - sRainVolume * 2.0f) * open : 0.0f;
             sEmbersVolume = kind == WEATHER_EMBERS ? (0.45f + 0.55f * sIntensity) : 0.0f;
         } else {

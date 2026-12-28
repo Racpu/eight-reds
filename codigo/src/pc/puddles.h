@@ -10,5 +10,7 @@
 // Both are 0 to 1, for where someone stands
 float puddles_water_under(struct MarioState *m);
 float puddles_mud_under(struct MarioState *m);
+void puddles_add_ripple(float x, float z, float strength);
+void puddles_update_ripples(void);
 
 #endif

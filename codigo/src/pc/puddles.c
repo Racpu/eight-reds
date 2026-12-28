@@ -1,9 +1,12 @@
 #include <math.h>
+#include <stdbool.h>
+#include <string.h>
 
 #include "sm64.h"
 #include "game/area.h"
 #include "game/level_update.h"
 #include "level_table.h"
+#include "configfile.h"
 #include "graphics_options.h"
 #include "ground.h"
 #include "puddles.h"
@@ -48,7 +51,7 @@ static float smooth_step(float lo, float hi, float x) {
 }
 
 static bool stands(struct MarioState *m) {
-    return m->floor != NULL && m->floor->object == NULL && m->pos[1] < m->floorHeight + 20.0f && m->waterLevel < m->floorHeight;
+    return gSceneEffects.open_sky && m->floor != NULL && m->floor->object == NULL && m->pos[1] < m->floorHeight + 20.0f && m->waterLevel < m->floorHeight;
 }
 
 float puddles_water_under(struct MarioState *m) {
@@ -69,4 +72,39 @@ float puddles_mud_under(struct MarioState *m) {
     }
     float edge = 1.06f - 0.44f * gSceneEffects.mud;
     return smooth_step(edge - 0.04f, edge + 0.04f, hollows(m->pos[0], m->pos[2])) * smooth_step(0.905f, 0.950f, m->floor->normal.y) * smooth_step(0.0f, 0.06f, gSceneEffects.mud);
+}
+
+static int sNextRipple;
+static s16 sRippleLevel = -1, sRippleArea = -1;
+
+void puddles_add_ripple(float x, float z, float strength) {
+    if (!configPuddles || gSceneEffects.puddles <= 0.0f || strength <= 0.0f) {
+        return;
+    }
+    struct PuddleRipple *r = &gSceneEffects.puddle_ripples[sNextRipple];
+    r->x = x;
+    r->z = z;
+    r->age = 0.01f;
+    r->strength = strength;
+    sNextRipple = (sNextRipple + 1) % MAX_PUDDLE_RIPPLES;
+}
+
+void puddles_update_ripples(void) {
+    if (gCurrLevelNum != sRippleLevel || gCurrAreaIndex != sRippleArea) {
+        sRippleLevel = gCurrLevelNum;
+        sRippleArea = gCurrAreaIndex;
+        memset(gSceneEffects.puddle_ripples, 0, sizeof(gSceneEffects.puddle_ripples));
+        sNextRipple = 0;
+        return;
+    }
+    for (int i = 0; i < MAX_PUDDLE_RIPPLES; i++) {
+        struct PuddleRipple *r = &gSceneEffects.puddle_ripples[i];
+        if (r->strength > 0.0f) {
+            r->age += 1.0f / 30.0f;
+            if (r->age > 2.3f) {
+                r->age = 0.0f;
+                r->strength = 0.0f;
+            }
+        }
+    }
 }

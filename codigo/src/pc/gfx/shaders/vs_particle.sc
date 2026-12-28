@@ -285,27 +285,40 @@ bool burst_at(inout Particle o, uint n)
 	}
 	if (liquid && part % 9u != 0u)
 	{
-		// Drops of water
-		vec3 v = direction * (50.0 + 190.0 * r.z) * sqrt(strength) + vec3(0.0, (190.0 + 420.0 * r.w) * sqrt(strength), 0.0);
-		o.p = start + direction * 22.0 * strength * q.x + v * age - vec3(0.0, 780.0 * age * age, 0.0);
+		// Glistening water jets & droplets arcing outward in a radial crown (extra dramatic on ground pounds)
+		float radial = (mud ? 50.0 + 185.0 * r.z : 62.0 + 230.0 * r.z) * sqrt(strength);
+		float upward = (mud ? 190.0 + 400.0 * r.w : 215.0 + 475.0 * r.w) * sqrt(strength);
+		vec3 v = direction * radial + vec3(0.0, upward, 0.0);
+		o.p = start + direction * (16.0 + 16.0 * q.x) * min(strength, 1.8) + v * age - vec3(0.0, 760.0 * age * age, 0.0);
 		if (o.p.y < start.y - 2.0)
 		{
 			return false;
 		}
-		o.streak = (v - vec3(0.0, 1560.0 * age, 0.0)) * 0.018;
-		o.width = (1.0 + 1.9 * q.y * q.y) * (1.0 + (mud ? 1.6 : 0.8) * max(strength - 0.75, 0.0)); // Large drops when he falls into it
-		o.color = (mud ? mix(vec3(0.24, 0.15, 0.08), vec3(0.36, 0.24, 0.14), q.z) : mix(vec3(0.80, 0.91, 1.0), vec3_splat(1.0), q.z)) * LIGHT;
-		o.alpha = 0.85 * (1.0 - t * t);
+		o.streak = (v - vec3(0.0, 1520.0 * age, 0.0)) * (mud ? 0.018 : 0.023);
+		o.width = (mud ? 1.0 + 1.9 * q.y * q.y : 1.25 + 2.25 * q.y * q.y) * (1.0 + (mud ? 1.5 : 0.95) * max(strength - 0.65, 0.0));
+		o.color = (mud ? mix(vec3(0.24, 0.15, 0.08), vec3(0.36, 0.24, 0.14), q.z) : mix(vec3(0.84, 0.93, 1.0), vec3_splat(1.0), q.z)) * LIGHT;
+		o.alpha = (mud ? 0.85 : 0.92) * (1.0 - t * t);
 		o.shape = SHAPE_STREAK;
 		return true;
 	}
-	// Spray, powder or dust
-	float spread = liquid ? 95.0 : 62.0;
+	// Spray, powder or dust (for strong water impacts, also draws an expanding splash ring right on the puddle)
+	if (!mud && liquid && part == 0u && strength > 0.65)
+	{
+		float radius = (18.0 + 145.0 * t) * sqrt(min(strength, 1.8));
+		o.p = start + vec3(0.0, 2.2, 0.0);
+		o.a = vec3(1.0, 0.0, 0.0) * radius;
+		o.b = vec3(0.0, 0.0, 1.0) * radius;
+		o.color = vec3(0.90, 0.96, 1.0) * LIGHT;
+		o.alpha = 0.55 * (1.0 - t) * (1.0 - t);
+		o.shape = SHAPE_RING;
+		return true;
+	}
+	float spread = liquid ? 110.0 : 62.0;
 	o.p = start + direction * (12.0 + spread * (0.4 + 0.6 * r.z) * (1.0 - exp(-3.0 * age))) * sqrt(strength);
-	o.p.y += (liquid ? 60.0 : 34.0) * r.w * strength * (1.0 - exp(-3.5 * age)) + 3.0;
+	o.p.y += (liquid ? 72.0 : 34.0) * r.w * strength * (1.0 - exp(-3.5 * age)) + 3.0;
 	o.p += WIND_SPEED * age * 0.25;
 	bool grain = !liquid && part % 3u != 0u;
-	o.width = grain ? 0.8 + 1.3 * q.x : (liquid ? 16.0 : 9.0) * (0.6 + 0.6 * q.x) * (0.5 + 1.4 * t) * sqrt(strength);
+	o.width = grain ? 0.8 + 1.3 * q.x : (liquid ? 19.0 : 9.0) * (0.6 + 0.6 * q.x) * (0.5 + 1.4 * t) * sqrt(strength);
 	if (grain)
 	{
 		o.p.y += 46.0 * r.w * age * strength * 2.0 - 190.0 * age * age;
@@ -314,8 +327,8 @@ bool burst_at(inout Particle o, uint n)
 			return false;
 		}
 	}
-	o.color = (kind == 2 ? vec3(0.86, 0.72, 0.50) : mud ? vec3(0.34, 0.24, 0.15) : kind == 3 ? vec3(0.52, 0.42, 0.31) : vec3(0.95, 0.98, 1.0)) * LIGHT;
-	o.alpha = (1.0 - t) * (grain ? 0.8 : liquid ? 0.20 : 0.26);
+	o.color = (kind == 2 ? vec3(0.86, 0.72, 0.50) : mud ? vec3(0.34, 0.24, 0.15) : kind == 3 ? vec3(0.52, 0.42, 0.31) : vec3(0.94, 0.98, 1.0)) * LIGHT;
+	o.alpha = (1.0 - t) * (grain ? 0.8 : liquid ? (mud ? 0.24 : 0.30) : 0.26);
 	o.shape = grain ? SHAPE_DOT : SHAPE_CLOUD;
 	return true;
 }

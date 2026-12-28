@@ -185,6 +185,13 @@ struct SceneDay {
     float night;                // 0 to 1
 };
 
+#define MAX_PUDDLE_RIPPLES 8
+struct PuddleRipple {
+    float x, z;
+    float age;      // Seconds since created (<= 0 means inactive)
+    float strength; // 0.4 for a step, up to 1.7 for a ground pound
+};
+
 struct SceneEffects {
     bool valid;                 // A 3D scene with the camera parameters below is being drawn
     float near, far, tan_half_fov;
@@ -195,6 +202,7 @@ struct SceneEffects {
     float storm;                // 0 to 1: how dark rain clouds are. What is far away gets dark too.
     float puddles, mud;         // 0 to 1: how much water and mud the rain has left on the ground
     bool chosen_pools;          // They are at the places in CASTLE_POOLS
+    struct PuddleRipple puddle_ripples[MAX_PUDDLE_RIPPLES];
     float sun[3];               // Direction to it, as seen by the camera
     float axes[3][3];           // The directions of x, y and z in the world, as seen by the camera
     float camera[3];            // In the world
