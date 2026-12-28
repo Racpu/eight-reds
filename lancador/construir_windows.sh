@@ -5,6 +5,10 @@
 #   --sem-texturas  fica com as texturas originais
 #   --sem-modelos   fica com as personagens originais
 #   --guardar       nao apaga o codigo e as transferencias no fim
+#
+# Com ER_LANCADOR=1 (usado por launcher_windows.cs) diz tambem "@passo TEXTO" e "@parte 0..1", ou "@parte -1" se nao sabe quanto falta.
+# A ROM pode vir em ER_ROM.
+#
 #   --pasta P       compila so o codigo que esta em P, sem ROM (usado por codigo.sh)
 #
 # Usa SDL e o bgfx (DirectX 11, DirectX 12, OpenGL e Vulkan). O jogo fica na pasta "jogo", ao lado do compilar_windows.bat.
@@ -23,7 +27,14 @@ falha() {
     exit 1
 }
 
-ROM= GUARDAR=0 PASTA= TEXTURAS=1 MODELOS=1
+passo() { # O que esta a fazer, dentro de uma etapa
+    echo "$1"
+    [ -z "${ER_LANCADOR:-}" ] || echo "@passo $1"
+}
+parte() { [ -z "${ER_LANCADOR:-}" ] || echo "@parte $1"; }
+partes() { if [ -n "${ER_LANCADOR:-}" ]; then cat; else cat >/dev/null; fi; }
+
+ROM=${ER_ROM:-} GUARDAR=0 PASTA= TEXTURAS=1 MODELOS=1
 while [ $# -gt 0 ]; do
     a=$1
     shift
@@ -85,7 +96,21 @@ if [ "$(cat build/opcoes.txt 2>/dev/null)" != "${opcoes[*]}" ]; then
     rm -rf build/us_pc/src/pc
     mkdir -p build && echo "${opcoes[*]}" >build/opcoes.txt
 fi
-if ! make -j"$(nproc)" COLOR=0 "${opcoes[@]}" >"$registo" 2>&1; then
+compilar() { make -j"$(nproc)" COLOR=0 "${opcoes[@]}" >"$registo" 2>&1; }
+if [ -n "${ER_LANCADOR:-}" ]; then # So aqui em segundo plano: numa janela de texto, o Ctrl+C deixava de o parar
+    passo "A compilar o jogo com a tua ROM"
+    parte 0
+    compilar &
+    compilador=$!
+    while kill -0 "$compilador" 2>/dev/null; do
+        sleep 1
+        find build/us_pc -name '*.o' 2>/dev/null | awk '{ n++ } END { p = n / 330; if (p > 0.99) p = 0.99; printf "@parte %.3f\n", p }'
+    done
+    wait "$compilador"
+else
+    compilar
+fi
+if [ $? != 0 ]; then
     grep -nE 'error:|\*\*\*|undefined reference|No rule' "$registo" | head -20
     falha "A compilação falhou. O registo está em compilar_windows.log"
 fi

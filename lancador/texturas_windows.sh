@@ -29,9 +29,10 @@ preparar_conjuntos() {
     [ "$texturas" = 1 ] && grupos+=(fotos imagens)
     livre=$(df -Pm "$trabalho" | awk 'NR == 2 { print $4 }')
     [ "$livre" -ge 2500 ] || { echo "Falta espaço no disco: são precisos cerca de 2,5 GB livres." >&2; return 1; }
-    echo "A descarregar de polyhaven.com e github.com (até 503 MB). O que já veio não se perde."
-    python3 -I "$AQUI/transferir.py" "$AQUI/transferencias.txt" "$transf" "${grupos[@]}" >/dev/null || { echo "Uma transferência falhou. Verifica a Internet e tenta de novo." >&2; return 1; }
+    passo "A descarregar de polyhaven.com e github.com (até 503 MB). O que já veio não se perde"
+    python3 -I "$AQUI/transferir.py" "$AQUI/transferencias.txt" "$transf" "${grupos[@]}" | partes || { echo "Uma transferência falhou. Verifica a Internet e tenta de novo." >&2; return 1; }
 
+    parte -1
     rm -rf "$trabalho/modelos" "$trabalho/texturas"
     if [ "$modelos" = 1 ]; then
         # O tar do Windows abre os .7z. O do MSYS2 nao
@@ -40,7 +41,7 @@ preparar_conjuntos() {
             { echo "Não foi possível abrir as personagens." >&2; return 1; }
     fi
     if [ "$texturas" = 1 ]; then
-        echo "A fazer as texturas"
+        passo "A fazer as texturas realistas"
         rm -rf "$transf/imagens/gfx/modelos"
         if [ "$modelos" = 1 ]; then
             python3 -I "$AQUI/imagens_dos_modelos.py" "$trabalho/modelos" "$transf/imagens/gfx/modelos" || { echo "As personagens não são as esperadas." >&2; return 1; }

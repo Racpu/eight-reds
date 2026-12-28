@@ -1,5 +1,6 @@
 #!/bin/bash
-# Compila o launcher para Mac: "build/lancador/Eight Reds Launcher.zip". Nao tem nada do jogo. uso: lancador/fazer_lancador.sh
+# Compila o launcher para Mac: "build/lancador/Eight Reds Launcher.zip". Nao tem nada do jogo. uso: lancador/fazer_lancador.sh [--abrir]
+#   --abrir  so para usar neste Mac: abre o launcher em vez de fazer o pacote para partilhar
 set -euo pipefail
 aqui=$(cd "$(dirname "$0")" && pwd)
 saida=$aqui/../build/lancador
@@ -46,6 +47,11 @@ cat >"$app/Contents/Info.plist" <<'FIM'
 FIM
 xattr -cr "$pasta"
 codesign --force --sign - "$app"
+
+if [ "${1:-}" = --abrir ]; then
+    open "$app"
+    exit 0
+fi
 
 # Nada do jogo pode ir no pacote
 find "$pasta" -name .DS_Store -delete # O Finder cria-o se a pasta estiver aberta

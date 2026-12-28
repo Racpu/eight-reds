@@ -15,7 +15,7 @@ LAUNCHER = {
     "Eight Reds Launcher.app/Contents/_CodeSignature/CodeResources",
 } | {RES + n for n in ("icone.icns", "construir.sh", "transferir.py", "imagens_dos_modelos.py", "transferencias.txt", "CREDITOS.txt",
                        "LICENCA.txt", "alteracoes.patch")}
-TEXT = r"\.(c|h|m|cpp|sc|py|sh|command|bat|patch|md|txt)$|(^|/)(Makefile|LICENSE|\.gitignore|\.gitattributes)$"
+TEXT = r"\.(c|h|m|cpp|sc|py|sh|command|bat|cs|patch|md|txt)$|(^|/)(Makefile|LICENSE|\.gitignore|\.gitattributes)$"
 TABLE = r"(?:0x[0-9A-Fa-f]{2,8}\s*,\s*){24}"
 SHADERS = "codigo/src/pc/gfx/gfx_bgfx_shaders.h"  # A unica tabela permitida: os shaders de src/pc/gfx/shaders, compilados
 
