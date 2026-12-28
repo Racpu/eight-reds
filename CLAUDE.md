@@ -51,12 +51,16 @@ No Mac, a pasta de trabalho tem scripts próprios que geram este repositório e 
 - O bgfx é descarregado e compilado por `lancador/bgfx_windows.sh`, em `C:\eight-reds-bgfx`. Os shaders estão em `gfx/shaders`; depois de os mudar, correr `tools/compile_shaders.sh`.
 - Texturas, modelos HD e relevo no Windows: `gfx/texture_packs.c` (igual ao `hd_textures.m` do Mac: uma mudança num pede a mesma no outro) e `gfx/shaders/material.sh`. Os conjuntos são feitos por `tools/make_texture_pack.c` e `lancador/texturas_windows.sh` e ficam em `%APPDATA%\Eight Reds`. O "OpenGL antigo" não os mostra.
 - Relva, árvores, corrimões, água e sombras no Windows: `gfx/gfx_bgfx_plants.h` e `gfx/gfx_bgfx_scene.h`, incluídos por `gfx_bgfx.c`. A cena é desenhada num alvo próprio (com 1, 2 ou 4 amostras) e só no fim vai para a janela, com as sombras; o HUD vem depois. No alfa da cena, 0 é o que faz sombra e 1 é o resto. Os dados de cada cópia (`i_data0`...) têm de ficar em TEXCOORD31, 30, 29, ou os DirectX não os lêem.
-- Não há no Windows: grades de metal em 3D (`gfx_metal_bars.h`), sombras de contacto, dia e noite, poças, pegadas, brilho, cores vivas.
+- Os efeitos no Windows, incluídos por `gfx_bgfx.c`: `gfx_bgfx_sky.h` (céu, dia e noite, candeeiros), `gfx_bgfx_effects.h` (pegadas, sombras de contacto, brilho), `gfx_bgfx_particles.h`, `gfx_bgfx_objects.h` (personagem com o tempo, moedas, canhões, transparências) e `gfx_bgfx_bars.h` (grades e correntes). Poças e lama estão em `gfx/shaders/puddles.sh`; neblina, cores vivas e a junção de tudo em `fs_final.sc`.
+- No bgfx, o fragment shader tem de declarar exactamente as mesmas variáveis que saem do vertex shader, mesmo as que não usa, ou não desenha e não avisa.
+- Cada vértice é enviado à placa em cada imagem, por isso o tamanho de `struct Vertex` pesa muito: as cores vão em 8 bits.
+- `clear_all_surfaces` (`src/engine/surface_load.c`), comum ao Mac, evita que o jogo feche ao sair do deserto.
+- Não há no Windows: escolha do filtro das texturas e da resolução 3D.
 
 ## A seguir
 
-As fases 1 (jogo base nos quatro motores, com escolha no menu), 2 (texturas e modelos HD, com relevo) e 3 (relva, árvores, sombras e água) estão feitas. Faltam, sobre o bgfx:
+As fases 1 (jogo base nos quatro motores, com escolha no menu), 2 (texturas e modelos HD, com relevo), 3 (relva, árvores, sombras e água) e 4 (céu, dia e noite, poças, pegadas, partículas, brilho, sombras de contacto e grades) estão feitas. Falta, sobre o bgfx:
 
-4. Céu, dia e noite, poças, pegadas, partículas, brilho, sombras de contacto e grades. 5. Velocidade e comparação com o Mac.
+5. Velocidade e comparação com o Mac.
 
 A versão de Mac continua com o Metal actual.

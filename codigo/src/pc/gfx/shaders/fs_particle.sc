@@ -1,0 +1,97 @@
+$input v_part, v_part_color, v_shape
+
+#include <bgfx_shader.sh>
+#include "scene.sh"
+#include "waves.sh"
+#include "particles.sh"
+
+float puff_noise(vec2 p)
+{
+	vec2 i = floor(p);
+	vec2 f = p - i;
+	f = f * f * (vec2_splat(3.0) - 2.0 * f);
+	return mix(mix(water_hash(i), water_hash(i + vec2(1.0, 0.0)), f.x), mix(water_hash(i + vec2(0.0, 1.0)), water_hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+// The result is multiplied by its alpha, so that what glows can add light instead of covering what is behind it
+void main()
+{
+	vec2 uv = v_part.xy;
+	vec2 extra = v_part.zw;
+	vec3 color = v_part_color.rgb;
+	float alpha = v_part_color.a;
+	float glow = 0.0;
+	float d = length(uv);
+	int shape = int(v_shape.x + 0.5);
+	if (shape == int(SHAPE_STREAK))
+	{
+		alpha *= (1.0 - uv.y * uv.y) * falls(0.35, 1.0, abs(uv.x));
+	}
+	else if (shape == int(SHAPE_DOT))
+	{
+		alpha *= falls(0.35, 1.0, d);
+	}
+	else if (shape == int(SHAPE_FLAKE))
+	{
+		// Soft, with six short arms
+		float angle = atan2(uv.y, uv.x);
+		float edge = 0.88 + 0.08 * cos(angle * 6.0 + extra.x * 20.0) + 0.04 * cos(angle * 2.0 - extra.x * 31.0);
+		alpha *= falls(edge * 0.30, edge, d);
+	}
+	else if (shape == int(SHAPE_CLOUD))
+	{
+		vec2 p = uv * 1.9 + vec2_splat(extra.x);
+		float n = 0.65 * puff_noise(p + vec2_splat(extra.y)) + 0.35 * puff_noise(p * 2.3 - vec2_splat(extra.y));
+		float inside = saturate(1.0 - d);
+		alpha *= inside * inside * (3.0 - 2.0 * inside) * smoothstep(0.12, 0.85, n + 0.35 * inside) * 1.6;
+	}
+	else if (shape == int(SHAPE_WISP))
+	{
+		float n = puff_noise(vec2(uv.x * 2.6 - extra.y * 3.0 + extra.x, uv.y * 1.3 + extra.x)) * 0.6
+			+ puff_noise(vec2(uv.x * 7.0 - extra.y * 6.0, uv.y * 2.6) + vec2_splat(extra.x)) * 0.4;
+		alpha *= (1.0 - uv.y * uv.y) * falls(0.2, 1.0, abs(uv.x)) * smoothstep(0.28, 0.85, n);
+	}
+	else if (shape == int(SHAPE_LEAF))
+	{
+		float edge = 0.95 * (1.0 - uv.x * uv.x) * (1.0 - 0.35 * uv.x) - abs(uv.y);
+		alpha *= smoothstep(0.0, 0.12, edge);
+		color *= abs(uv.y) < 0.07 ? 1.25 : 0.94 + 0.12 * uv.y;
+	}
+	else if (shape == int(SHAPE_RING))
+	{
+		alpha *= smoothstep(0.55, 0.8, d) * falls(0.85, 1.0, d);
+	}
+	else if (shape == int(SHAPE_BUBBLE))
+	{
+		float rim = smoothstep(0.55, 0.92, d) * falls(0.93, 1.0, d);
+		float shine = falls(0.10, 0.34, length(uv - vec2(-0.35, 0.40)));
+		alpha *= 0.10 * falls(0.95, 1.0, d) + 0.65 * rim + 0.9 * shine;
+	}
+	else if (shape == int(SHAPE_HALO))
+	{
+		float halo = saturate(1.0 - d);
+		alpha *= halo * halo;
+		glow = 1.0;
+	}
+	else if (shape == int(SHAPE_TWINKLE))
+	{
+		// Four thin rays
+		vec2 q = abs(uv);
+		float rays = saturate(1.0 - q.x) * exp(-q.y * 22.0) + saturate(1.0 - q.y) * exp(-q.x * 22.0);
+		alpha *= saturate(rays + falls(0.0, 0.30, d));
+		glow = 0.9;
+	}
+	else
+	{
+		float core = falls(0.12, 0.42, d);
+		float halo = saturate(1.0 - d);
+		color = mix(color, vec3(1.0, 0.93, 0.72), core * 0.7);
+		alpha *= core + 0.42 * halo * halo * halo;
+		glow = 0.85;
+	}
+	if (alpha < 0.003)
+	{
+		discard;
+	}
+	gl_FragColor = vec4(color * alpha, alpha * (1.0 - glow));
+}

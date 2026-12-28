@@ -1,0 +1,264 @@
+// The sky: what is set by gfx_bgfx_draw_sky in gfx_bgfx_sky.h, and what its shaders share
+
+#include <bgfx_shader.sh>
+#include "scene.sh"
+#include "waves.sh"
+
+uniform vec4 u_sky[13];
+#define CENTER    u_sky[0].x // How far the middle of the screen is above the horizon of the picture
+#define STORM     u_sky[0].y
+#define SNOWS     u_sky[0].z
+#define SKY_TIME  u_sky[0].w
+#define TOP       u_sky[1].rgb
+#define NIGHT     u_sky[1].a
+#define HORIZON   u_sky[2]     // With the opacity of the new sky
+#define CLOUD     u_sky[3]     // With how much of it is clouds
+#define HAZE      u_sky[4].rgb
+#define BRIGHT    u_sky[4].a
+#define TRAVEL    u_sky[5].xy
+#define LOW       u_sky[5].z   // Between these heights in the picture the new sky begins
+#define HIGH      u_sky[5].w
+#define UNDER     u_sky[6].rgb
+#define PICTURE   u_sky[6].a   // 1 if the clouds are those of the picture
+#define ADDED     u_sky[7].rgb
+#define KEPT      u_sky[7].a   // How much stays of the picture
+#define DISC      u_sky[8].xyz
+#define WARM      u_sky[8].w
+#define MOON      u_sky[9].xyz
+#define USUAL_TOP     u_sky[10].rgb // These are of the original
+#define USUAL_HORIZON u_sky[11]
+#define USUAL_CLOUD   u_sky[12]
+
+float puffs(vec2 q, float footprint, float time, int octaves)
+{
+	float sum = 0.0;
+	float size = 0.52;
+	float scale = 1.0;
+	LOOP
+	for (int i = 0; i < octaves; i++)
+	{
+		sum += size * water_noise(q + vec2_splat(time * 0.012 * scale)).x * saturate(1.6 - footprint * scale * 2.2);
+		q = vec2(q.x * 1.62 + q.y * 1.22, q.y * 1.62 - q.x * 1.22) + vec2_splat(17.3);
+		scale *= 2.03;
+		size *= 0.52;
+	}
+	return 0.5 + 0.5 * sum;
+}
+
+struct SkyLook
+{
+	vec3 d;
+	vec2 q;
+	float p;
+	float footprint;
+	float up;
+};
+SkyLook look_at_sky(vec2 at)
+{
+	SkyLook l;
+	vec3 view = vec3(at.x * TAN_HALF_FOV * ASPECT, at.y * TAN_HALF_FOV, 1.0);
+	l.d = normalize(vec3(dot(view, AXIS_X), dot(view, AXIS_Y), dot(view, AXIS_Z)));
+	l.p = CENTER + at.y;
+	l.up = max(l.d.y + 0.15, 0.05);
+	l.q = l.d.xz / l.up * 1.5 - TRAVEL;
+	l.footprint = max(length(dFdx(l.q)), length(dFdy(l.q)));
+	return l;
+}
+
+// Rain clouds: heavy and dark, with torn lower ones that pass faster
+float rain_clouds(SkyLook l, float lit)
+{
+	float heavy = puffs(l.q * 0.55 + vec2_splat(31.0) - TRAVEL * 0.25, l.footprint * 0.55, SKY_TIME, 5);
+	float torn = smoothstep(0.50, 0.70, puffs(l.q * 1.5 - TRAVEL * 0.9 + vec2_splat(70.0), l.footprint * 1.5, SKY_TIME, 4));
+	float dark = mix(0.62, 0.15, smoothstep(0.30, 0.68, heavy)) + 0.16 * (lit - 0.5);
+	return mix(dark, dark * 0.55 + 0.03, 0.75 * torn);
+}
+
+// The rain hides what is far away
+vec4 usual_sky(vec2 at, vec3 top, vec4 horizon, vec4 cloud)
+{
+	SkyLook l = look_at_sky(at);
+	float hidden = STORM * (1.0 - 0.8 * SNOWS);
+	float edge = smoothstep(LOW * (1.0 - hidden), mix(HIGH, 0.16, hidden), l.p);
+	float toward = saturate(dot(l.d, SUN));
+	vec4 result = vec4_splat(0.0);
+	BRANCH
+	if (edge > 0.0)
+	{
+		vec3 c = mix(horizon.rgb, top, smoothstep(0.0, 1.0, saturate(l.p / 4.0 + 0.05)));
+		float clear = 1.0 - STORM;
+		c += clear * vec3(1.0, 0.95, 0.82) * (smoothstep(0.9990, 0.9996, toward) + 0.55 * pow(toward, 420.0) + 0.16 * pow(toward, 24.0));
+		c = min(c, vec3_splat(1.0));
+		c = mix(c, HAZE * 0.75, 0.85 * STORM);
+		float alpha = max(horizon.a, STORM);
+
+		// Separate clouds, until they close
+		float n = puffs(l.q, l.footprint, SKY_TIME, 6);
+		float toward_sun = puffs(l.q + SUN.xz * 0.16, l.footprint, SKY_TIME, 4);
+		float limit = mix(0.60 - 0.22 * cloud.a, 0.12, STORM);
+		float cover = smoothstep(limit, limit + mix(0.10, 0.30, STORM), n);
+		float lit = saturate(0.62 + (n - toward_sun) * 2.6);
+		float thick = smoothstep(limit + 0.08, limit + 0.34, n);
+		vec3 white = mix(cloud.rgb * vec3(0.66, 0.74, 0.88), cloud.rgb, lit) * (1.0 - 0.08 * thick);
+		white += vec3_splat(clear * 0.20 * pow(toward, 9.0) * (1.0 - thick));
+		float dark = 0.4;
+		BRANCH
+		if (STORM > 0.05)
+		{
+			dark = rain_clouds(l, lit);
+		}
+		vec3 rain = mix(vec3(0.90, 0.97, 1.10) * dark, vec3(0.70, 0.73, 0.82) + vec3_splat(0.45 * (dark - 0.35)), SNOWS);
+		float distant = 1.0 - smoothstep(0.10, 0.42, l.up);
+		rain = mix(rain, HAZE * mix(0.72, 0.95, SNOWS), 0.6 * distant);
+		vec3 color = mix(white, rain, smoothstep(0.05, 0.75, STORM));
+		cover *= mix(1.0 - 0.45 * distant, 1.0, STORM);
+		c = mix(c, color, cover);
+		alpha = max(alpha, cover * max(step(0.001, cloud.a), STORM)) * edge;
+		result = vec4(saturate(c) * alpha, alpha);
+	}
+	return result;
+}
+
+// Near the horizon things keep their place in the picture, which doesn't move quite like the rest
+vec3 beside(SkyLook l, vec3 body)
+{
+	float low = 1.0 - smoothstep(0.30, 0.55, body.y);
+	return normalize(vec3(l.d.x, mix(l.d.y, l.p * TAN_HALF_FOV * length(l.d.xz), low), l.d.z));
+}
+
+// A pixel covers this much of the directions
+float stars(vec3 d, float time, float pixel)
+{
+	// On the sides of a cube, so that they are equally close everywhere
+	vec3 a = abs(d);
+	vec2 q = a.y > a.x && a.y > a.z ? d.xz / a.y : a.x > a.z ? d.yz / a.x + vec2_splat(7.0) : d.xy / a.z + vec2_splat(15.0);
+	float sum = 0.0;
+	for (int i = 0; i < 2; i++)
+	{
+		bool large = i == 0;
+		vec2 p = q * (large ? 26.0 : 55.0);
+		vec2 cell = floor(p);
+		float chance = water_hash(cell + vec2_splat(3.0));
+		float size = water_hash(cell + vec2_splat(91.0));
+		vec2 at = vec2_splat(0.2) + 0.6 * vec2(water_hash(cell + vec2_splat(17.0)), water_hash(cell + vec2_splat(47.0)));
+		float width = max((large ? 0.045 : 0.06) * (0.7 + 0.6 * size), pixel * (large ? 20.0 : 42.0));
+		float twinkle = 0.75 + 0.25 * sin(time * (1.5 + 3.0 * size) + size * 40.0);
+		sum += step(large ? 0.62 : 0.55, chance) * (1.0 - smoothstep(0.0, width, length(p - cell - at))) * (large ? 0.45 + 0.6 * size : 0.35) * twinkle;
+	}
+	return sum;
+}
+
+// The moon and how much of the sky it covers
+vec4 moon_at(vec3 d, vec3 moon, float pixel)
+{
+	vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), moon));
+	vec3 up = cross(moon, right);
+	vec2 q = vec2(dot(d, right), dot(d, up)) / 0.044;
+	float r = length(q);
+	float soft = pixel / 0.044;
+	float seas = smoothstep(-0.15, 0.45, water_noise(q * 1.5 + vec2_splat(4.3)).x + 0.45 * water_noise(q * 3.7 + vec2_splat(9.0)).x);
+	float craters = 0.06 * water_noise(q * 8.0).x;
+	float ball = 0.80 + 0.20 * sqrt(max(1.0 - r * r, 0.0));
+	return vec4(vec3(1.0, 0.98, 0.90) * (ball - 0.20 * seas + craters), dot(d, moon) < 0.0 ? 0.0 : 1.0 - smoothstep(1.0 - soft, 1.0 + soft, r));
+}
+
+// By any time of day. Where the picture has clouds all around, "behind" is its color.
+vec4 day_sky(vec2 at, vec3 behind)
+{
+	SkyLook l = look_at_sky(at);
+	float pixel = length(fwidth(l.d));
+	vec2 level = normalize(l.d.xz + vec2_splat(0.0001));
+	vec2 sea = level / max(0.012 - l.p * TAN_HALF_FOV, 0.012) * 9.0;
+	float fine = max(length(dFdx(sea)), length(dFdy(sea)));
+
+	float hidden = STORM;
+	float clear = 1.0 - STORM;
+	float edge = smoothstep(LOW * (1.0 - hidden), mix(HIGH, 0.16, hidden), l.p);
+	vec3 to_sun = beside(l, DISC);
+	vec3 to_moon = beside(l, MOON);
+	float sun = saturate(dot(to_sun, DISC));
+	float moon = saturate(dot(to_moon, MOON));
+	float above = smoothstep(-0.004, 0.004, l.p);
+
+	// Lights in the sky, behind the clouds
+	vec3 sun_color = mix(vec3(1.0, 0.95, 0.82), vec3(1.0, 0.78, 0.42), WARM);
+	vec3 shining = sun_color * (smoothstep(0.9990 - 0.0006 * WARM, 0.9996 - 0.0006 * WARM, sun) + (0.55 + 0.2 * WARM) * pow(sun, 420.0) + (0.16 + 0.22 * WARM) * pow(sun, 24.0));
+	shining *= smoothstep(-0.12, 0.0, DISC.y);
+	// By day there is no need to look for the moon and the stars
+	vec4 m = vec4_splat(0.0);
+	BRANCH
+	if (NIGHT > 0.0 && moon > 0.99)
+	{
+		m = moon_at(to_moon, MOON, pixel);
+	}
+	vec3 moonlight = vec3(0.55, 0.68, 1.0) * (0.28 * pow(moon, 260.0) + 0.13 * pow(moon, 22.0)) * NIGHT * smoothstep(-0.12, 0.10, MOON.y);
+
+	float height = saturate(l.p / 4.0 + 0.05);
+	vec3 c = mix(HORIZON.rgb, TOP, smoothstep(0.0, mix(1.0, 0.75, WARM), height));
+	// The sunset is on one side
+	float side = dot(level, normalize(DISC.xz));
+	c = mix(c, mix(c, TOP * 1.25 + vec3_splat(0.10), 0.65 * (1.0 - smoothstep(-0.9, 0.35, side))), WARM);
+	BRANCH
+	if (NIGHT * clear > 0.0 && l.p > 0.05)
+	{
+		c += NIGHT * clear * stars(l.d, SKY_TIME, pixel) * smoothstep(0.05, 0.5, l.p) * vec3(0.85, 0.92, 1.0) * (1.0 - m.a);
+	}
+	c += clear * (shining + moonlight);
+	c = mix(c, m.rgb, m.a * NIGHT * clear);
+	c = min(c, vec3_splat(1.0));
+	vec3 at_edges = clear * (0.30 * pow(sun, 9.0) * sun_color * (1.0 - NIGHT) + 0.55 * pow(moon, 14.0) * vec3(0.75, 0.85, 1.0) * NIGHT);
+	if (PICTURE > 0.0)
+	{
+		// There is no ground, only more sky. Its clouds are where the picture isn't blue.
+		c = mix(c, UNDER, 0.55 * (1.0 - smoothstep(-3.5, 0.0, l.p)));
+		float white = smoothstep(0.16, 0.90, behind.r);
+		float lit = smoothstep(0.20, 1.0, behind.r);
+		vec3 color = mix(UNDER, CLOUD.rgb, lit * lit * (0.72 + 0.28 * smoothstep(-0.6, 0.8, side) * WARM + 0.28 * (1.0 - WARM)));
+		color += (1.0 - 0.6 * lit) * at_edges;
+		c = mix(c, min(color, vec3_splat(1.0)), white * mix(0.95, 0.80, NIGHT) * (1.0 - edge)); // The new ones are above
+	}
+	c = mix(c, HAZE * 0.75, 0.85 * STORM);
+
+	BRANCH
+	if ((CLOUD.a > 0.0 || STORM > 0.0) && edge > 0.0)
+	{
+		float n = puffs(l.q, l.footprint, SKY_TIME, 6);
+		vec3 from = normalize(vec3(SUN.x, 0.0, SUN.z) + vec3_splat(0.0001));
+		float toward_sun = puffs(l.q + from.xz * 0.11, l.footprint, SKY_TIME, 4);
+		float limit = mix(0.60 - 0.22 * CLOUD.a, 0.12, STORM);
+		float cover = smoothstep(limit, limit + mix(0.10, 0.30, STORM), n);
+		float lit = saturate(0.62 + (n - toward_sun) * 2.6);
+		float thick = smoothstep(limit + 0.08, limit + 0.34, n);
+		vec3 white = mix(UNDER, CLOUD.rgb, lit) * (1.0 - 0.08 * thick);
+		white += (1.0 - thick) * clear * (0.20 * pow(sun, 9.0) * sun_color * (1.0 - NIGHT) + 0.55 * pow(moon, 14.0) * vec3(0.75, 0.85, 1.0) * NIGHT);
+		float dark = 0.4;
+		BRANCH
+		if (STORM > 0.05)
+		{
+			dark = rain_clouds(l, lit);
+		}
+		float distant = 1.0 - smoothstep(0.10, 0.42, l.up);
+		vec3 rain = mix(vec3(0.90, 0.97, 1.10) * dark * mix(BRIGHT, BRIGHT * 0.85, NIGHT), HAZE * 0.72, 0.6 * distant);
+		vec3 color = mix(white, rain, smoothstep(0.05, 0.75, STORM));
+		cover *= mix(1.0 - 0.45 * distant, 1.0, STORM) * (PICTURE > 0.0 ? edge : 1.0);
+		c = mix(c, color, cover * mix(1.0, 0.86, NIGHT * clear));
+	}
+
+	vec4 result = vec4(saturate(c), 1.0);
+	if (PICTURE <= 0.0)
+	{
+		// Below, the picture stays and only changes its color
+		vec3 below = ADDED + clear * above * (shining + moonlight) * smoothstep(0.0, 0.05, l.p + 0.05);
+		if (l.p < 0.0 && clear > 0.0)
+		{
+			// The light of the sun or the moon on the sea
+			float waves = water_noise(sea + vec2_splat(SKY_TIME * 0.25)).x + 0.7 * water_noise(sea.yx * 2.3 - vec2_splat(SKY_TIME * 0.4 - 7.0)).x;
+			float ripples = mix(0.35, smoothstep(0.10, 0.75, waves), saturate(1.4 - fine));
+			float under_sun = pow(saturate(dot(level, normalize(DISC.xz))), 90.0) * WARM;
+			float under_moon = pow(saturate(dot(level, normalize(MOON.xz))), 130.0) * NIGHT * smoothstep(-0.1, 0.1, MOON.y);
+			below += clear * (0.25 + 0.75 * ripples) * (0.75 * under_sun * vec3(1.0, 0.62, 0.28) + 0.42 * under_moon * vec3(0.62, 0.74, 1.0));
+		}
+		result = vec4(saturate(c) * edge + below * (1.0 - edge), 1.0 - (1.0 - edge) * KEPT);
+	}
+	return result;
+}

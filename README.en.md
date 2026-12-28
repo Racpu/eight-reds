@@ -18,10 +18,11 @@ A free, unofficial fan project: a computer version of the 1996 platforming class
 | Rain, snow, wind and leaves, animated icons, longer view distance | Yes | Yes |
 | Realistic textures with relief and HD characters (optional) | Yes | Yes |
 | 3D grass, flowers, trees and railings, realistic water, real shadows | Yes | Yes |
-| 3D metal grilles | Yes | No |
-| Day and night, puddles and mud, footprints, light and vivid colors | Yes | No |
+| 3D metal grilles | Yes | Yes |
+| Day and night, puddles and mud, footprints, light and vivid colors | Yes | Yes |
+| Choice of texture filter and 3D resolution | Yes | No |
 
-What is missing on Windows was made with Metal, which only exists on Apple devices. On Windows, choose the engine in the graphics page of the options menu.
+On Windows, choose the engine in the graphics page of the options menu.
 
 **The Windows version is experimental:** so far it was only tested on one PC, with Windows 11 and an AMD graphics card. If you try it, please tell how it went in the Issues.
 

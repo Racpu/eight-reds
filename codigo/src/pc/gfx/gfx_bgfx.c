@@ -26,6 +26,7 @@
 #include "gfx_pc.h"
 #include "gfx_sdl.h"
 #include "grass.h"
+#include "../ground.h"
 #include "texture_packs.h"
 #include "trees.h"
 
@@ -35,12 +36,13 @@
 #define FRAMES_TO_SETTLE 15 // After the window changed its size
 #define FRAMES_TO_TRUST 30
 
-// The same for all. What a shader of the game doesn't use is left at zero.
+// The same for all. What a shader of the game doesn't use is left at zero. The colors were bytes before gfx_pc.c divided them, and
+// models have so many corners that their size is most of what a frame costs.
 struct Vertex {
     float position[4];
     float tex[2];
-    float fog[4];
-    float inputs[4][4];
+    uint8_t fog[4];
+    uint8_t inputs[4][4];
 };
 
 // What gfx_pc.c adds to each vertex: its position, its smooth normal, and for the whole triangle the normal, the camera, the
@@ -55,6 +57,13 @@ struct MaterialVertex {
     float smooth[4];
     float edges[4];
     float of_triangle[SURFACE_OF_TRIANGLE], seams[4], unused[3];
+};
+
+// For the player and treasures. Much smaller, because their models have many triangles.
+struct ObjectVertex {
+    struct Vertex vertex;
+    float surface[3], normal[3]; // In the world
+    float own[3];                // The place on this part
 };
 
 struct ShaderProgram {
@@ -73,7 +82,12 @@ struct Texture {
     float average[3];
     int wrap[2];                              // 0 = repeat, 1 = mirror, 2 = clamp
     int water, lawn;                          // Which kind, or 0
-    bool railing, tree_shadow;                // The last one: painted on the ground
+    enum GroundKind ground;
+    bool railing, tree_shadow, bars;          // The second one: painted on the ground
+    bgfx_texture_handle_t bars_map;           // Made when it is needed, for this wrap
+    bool has_bars_map;
+    int bars_wrap[2];
+    float bars_thickest;                      // In pixels of the map
 };
 
 static const struct {
@@ -108,7 +122,7 @@ static bool sViewportChanged;
 static bool sInScene;       // Until the HUD begins
 static float sTime;         // In seconds
 
-static bgfx_vertex_layout_t sLayout, sMaterialLayout;
+static bgfx_vertex_layout_t sLayout, sMaterialLayout, sObjectLayout;
 static bgfx_program_handle_t sGameProgram, sDecalProgram, sMaterialProgram;
 static bgfx_uniform_handle_t sTexUniforms[2], sColorUniform, sAlphaUniform, sOptionsUniform, sFrameUniform;
 static bgfx_uniform_handle_t sMaterialTextures[6], sPartsUniform, sMaterialUniform;
@@ -274,7 +288,44 @@ static bool prepare_view(void) {
     return true;
 }
 
+static void read_color(const float *in, uint8_t *out, int count) {
+    for (int i = 0; i < count; i++) {
+        const float value = in[i] * 255.0f + 0.5f;
+        out[i] = value <= 0.0f ? 0 : value >= 255.0f ? 255 : (uint8_t) value;
+    }
+}
+
+// What a shader of the game gets from the list of gfx_pc.c. Returns where the rest of the vertex begins.
+static const float *read_vertex(const float *in, struct Vertex *out) {
+    const struct CCFeatures *cc = &sProgram->cc;
+    const int input_size = cc->opt_alpha ? 4 : 3;
+    memcpy(out->position, in, sizeof(out->position));
+    in += 4;
+    if (cc->used_textures[0] || cc->used_textures[1]) {
+        memcpy(out->tex, in, sizeof(out->tex));
+        in += 2;
+    }
+    if (cc->opt_fog) {
+        read_color(in, out->fog, 4);
+        in += 4;
+    }
+    for (int j = 0; j < cc->num_inputs; j++) {
+        out->inputs[j][3] = 255;
+        read_color(in, out->inputs[j], input_size);
+        in += input_size;
+    }
+    return in;
+}
+
 #include "gfx_bgfx_plants.h"
+#include "gfx_bgfx_sky.h"
+#include "gfx_bgfx_effects.h"
+#include "gfx_bgfx_particles.h"
+#include "gfx_bgfx_objects.h"
+
+static void set_textures(void);
+static void set_material(const struct HdMaterial *material);
+#include "gfx_bgfx_bars.h"
 
 static void create_resources(enum Renderer renderer) {
     static const uint8_t white[4] = { 255, 255, 255, 255 };
@@ -285,16 +336,19 @@ static void create_resources(enum Renderer renderer) {
     };
     static const char *const names[6] = { "s_color0", "s_relief0", "s_color1", "s_relief1", "s_height0", "s_height1" };
 
-    for (int i = 0; i < 2; i++) {
-        bgfx_vertex_layout_t *layout = i == 0 ? &sLayout : &sMaterialLayout;
+    for (int i = 0; i < 3; i++) {
+        bgfx_vertex_layout_t *layout = i == 0 ? &sLayout : i == 1 ? &sMaterialLayout : &sObjectLayout;
         bgfx_vertex_layout_begin(layout, bgfx_get_renderer_type());
         bgfx_vertex_layout_add(layout, BGFX_ATTRIB_POSITION, 4, BGFX_ATTRIB_TYPE_FLOAT, false, false);
         bgfx_vertex_layout_add(layout, BGFX_ATTRIB_TEXCOORD0, 2, BGFX_ATTRIB_TYPE_FLOAT, false, false);
         for (int j = 0; j < 5; j++) {
-            bgfx_vertex_layout_add(layout, BGFX_ATTRIB_TEXCOORD1 + j, 4, BGFX_ATTRIB_TYPE_FLOAT, false, false);
+            bgfx_vertex_layout_add(layout, BGFX_ATTRIB_TEXCOORD1 + j, 4, BGFX_ATTRIB_TYPE_UINT8, true, false);
         }
         for (int j = 0; j < 10 && i == 1; j++) {
             bgfx_vertex_layout_add(layout, surface[j], 4, BGFX_ATTRIB_TYPE_FLOAT, false, false);
+        }
+        for (int j = 0; j < 3 && i == 2; j++) {
+            bgfx_vertex_layout_add(layout, surface[j], 3, BGFX_ATTRIB_TYPE_FLOAT, false, false);
         }
         bgfx_vertex_layout_end(layout);
     }
@@ -306,7 +360,7 @@ static void create_resources(enum Renderer renderer) {
         sMaterialTextures[i] = bgfx_create_uniform(names[i], BGFX_UNIFORM_TYPE_SAMPLER, 1);
     }
     sPartsUniform = bgfx_create_uniform("u_parts", BGFX_UNIFORM_TYPE_VEC4, 4);
-    sMaterialUniform = bgfx_create_uniform("u_material", BGFX_UNIFORM_TYPE_VEC4, 4);
+    sMaterialUniform = bgfx_create_uniform("u_material", BGFX_UNIFORM_TYPE_VEC4, 7);
     sTexUniforms[0] = bgfx_create_uniform("s_tex0", BGFX_UNIFORM_TYPE_SAMPLER, 1);
     sTexUniforms[1] = bgfx_create_uniform("s_tex1", BGFX_UNIFORM_TYPE_SAMPLER, 1);
     sColorUniform = bgfx_create_uniform("u_color", BGFX_UNIFORM_TYPE_VEC4, 1);
@@ -320,6 +374,11 @@ static void create_resources(enum Renderer renderer) {
     init_grass(renderer);
     init_railings(renderer);
     init_trees(renderer);
+    init_sky(renderer);
+    init_effects(renderer);
+    init_particles(renderer);
+    init_objects(renderer);
+    init_bars(renderer);
 }
 
 static void gfx_bgfx_init(void) {
@@ -435,7 +494,11 @@ static void gfx_bgfx_upload_texture(const uint8_t *rgba32_buf, int width, int he
     texture->image = NULL;
     texture->material = texture->overgrown = NULL;
     texture->water = texture->lawn = 0;
-    texture->railing = texture->tree_shadow = false;
+    texture->railing = texture->tree_shadow = texture->bars = false;
+    if (texture->has_bars_map) {
+        bgfx_destroy_texture(texture->bars_map);
+    }
+    texture->has_bars_map = false;
     if (width * height <= 64 * 64) {
         unsigned int sum[3] = { 0, 0, 0 };
         for (int i = 0; i < 4 * width * height; i++) {
@@ -457,7 +520,9 @@ static void gfx_bgfx_set_texture_source(int tile, const uint8_t *data, size_t si
     texture->overgrown = hd_textures_material(data, size, true);
     texture->water = hd_textures_water(data, size);
     texture->lawn = hd_textures_lawn(data, size);
+    texture->ground = ground_of_texture(data, size);
     texture->railing = hd_textures_railing(data, size);
+    texture->bars = hd_textures_bars(data, size);
     texture->tree_shadow = hd_textures_tree_shadow(data, size);
     if (texture->material == NULL || texture->material->mode >= 3) {
         texture->image = hd_textures_find(data, size);
@@ -559,7 +624,7 @@ static void set_material(const struct HdMaterial *material) {
     const struct Texture *texture = &sTextures[sSelected[0]];
     struct HdMaterial *wear = material->metal > 0.0f ? hd_textures_photo("metal") : NULL;
     const struct HdImage *images[4];
-    float parts[4][4], values[4][4] = { { 0 } };
+    float parts[4][4], values[7][4] = { { 0 } };
 
     if (wear != NULL && !hd_material_ready(wear)) {
         wear = NULL;
@@ -592,13 +657,50 @@ static void set_material(const struct HdMaterial *material) {
         values[2][1] = texture->wrap[0];
         values[2][2] = texture->wrap[1];
     }
+    // Objects stay dry, because they move. Only what is soft can turn to mud, like the hills where grass grows on them.
+    if (gSceneEffects.open_sky && material->mode != 4 && sScene.caster == 0) {
+        const bool soil = texture->ground == GROUND_GRASS || texture->ground == GROUND_EARTH
+                          || (texture->ground == GROUND_UNKNOWN && material == texture->overgrown);
+        values[4][0] = gSceneEffects.puddles;
+        values[4][1] = soil ? gSceneEffects.mud : 0.0f;
+        values[4][2] = gSceneEffects.chosen_pools;
+        if (values[4][0] > 0.0f || values[4][1] > 0.0f) {
+            mirrored_sky(values[5]);
+            for (int i = 0; i < 2; i++) {
+                values[6][i] = gSceneEffects.camera[2 * i];
+                values[6][2 + i] = gSceneEffects.day.light_from[2 * i];
+            }
+            set_pools();
+        }
+    }
     bgfx_set_uniform(sPartsUniform, parts, 4);
-    bgfx_set_uniform(sMaterialUniform, values, 4);
+    bgfx_set_uniform(sMaterialUniform, values, 7);
     for (int i = 0; i < 4; i++) {
         bgfx_set_texture(2 + i, sMaterialTextures[i], images[i]->handle, SMOOTH_FILTER);
     }
     bgfx_set_texture(6, sMaterialTextures[4], images[1]->handle, 0);
     bgfx_set_texture(7, sMaterialTextures[5], images[3]->handle, 0);
+}
+
+// And what else the combiner of the N64 needs, for the next thing that is drawn
+static void set_textures(void) {
+    const struct CCFeatures *cc = &sProgram->cc;
+    const float frame[4] = { sFrame, sViewport.height, 0, 0 };
+    for (int i = 0; i < 2; i++) {
+        const struct Texture *texture = &sTextures[cc->used_textures[i] ? sSelected[i] : 0];
+        if (!texture->valid) {
+            texture = &sTextures[0];
+        }
+        if (texture->image != NULL && hd_image_ready(texture->image)) {
+            bgfx_set_texture(i, sTexUniforms[i], texture->image->handle, (texture->sampler & WRAP_FLAGS) | SMOOTH_FILTER);
+        } else {
+            bgfx_set_texture(i, sTexUniforms[i], texture->handle, texture->sampler);
+        }
+    }
+    bgfx_set_uniform(sColorUniform, sProgram->color, 1);
+    bgfx_set_uniform(sAlphaUniform, sProgram->alpha, 1);
+    bgfx_set_uniform(sOptionsUniform, sProgram->options, 1);
+    bgfx_set_uniform(sFrameUniform, frame, 1);
 }
 
 // Brings triangles that lie on another surface a little closer. Like glPolygonOffset(-2, -2), for the shader of materials,
@@ -622,10 +724,7 @@ static void lift_triangle(float *a, float *b, float *c) {
 
 static void gfx_bgfx_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t buf_vbo_num_tris) {
     const struct CCFeatures *cc = &sProgram->cc;
-    const bool has_tex = cc->used_textures[0] || cc->used_textures[1];
-    const int input_size = cc->opt_alpha ? 4 : 3;
     uint32_t count = 3 * buf_vbo_num_tris;
-    const float frame[4] = { sFrame, sViewport.height, 0, 0 };
 
     const size_t num_floats = buf_vbo_num_tris > 0 ? buf_vbo_len / count : 0;
     struct Texture *own = &sTextures[cc->used_textures[0] ? sSelected[0] : 0];
@@ -645,37 +744,28 @@ static void gfx_bgfx_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t 
             return;
         }
     }
-    const bool water = own->water != 0 && configWater && in_world;
+    const enum ObjectKind object = object_kind();
+    // What is sent with the vertices of the player and of treasures isn't what the others expect
+    const bool special = sObjects.part != BODY_PART_NONE && gSceneEffects.valid;
+    const bool water = own->water != 0 && configWater && in_world && !special;
     if (water) {
         sScene.water = own->water;
         copy_behind_water();
         prepare_view();
     }
 
-    const struct HdMaterial *material = water ? NULL : current_material(buf_vbo);
+    const struct HdMaterial *material = water || special ? NULL : current_material(buf_vbo);
     const bool with_surface = material != NULL || water;
-    const size_t stride = with_surface ? sizeof(struct MaterialVertex) : sizeof(struct Vertex);
+    // How many are drawn as they are. All of them have a shadow.
+    const uint32_t flat = material != NULL ? 3 * draw_bars(buf_vbo, num_floats, buf_vbo_num_tris, material) : count;
+    const size_t stride = with_surface ? sizeof(struct MaterialVertex) : object != OBJECT_PLAIN ? sizeof(struct ObjectVertex) : sizeof(struct Vertex);
     bgfx_transient_vertex_buffer_t buffer;
-    bgfx_alloc_transient_vertex_buffer(&buffer, count, with_surface ? &sMaterialLayout : &sLayout);
+    bgfx_alloc_transient_vertex_buffer(&buffer, count, with_surface ? &sMaterialLayout : object != OBJECT_PLAIN ? &sObjectLayout : &sLayout);
     const float *in = buf_vbo;
     for (uint32_t i = 0; i < count; i++) {
         struct Vertex *out = (struct Vertex *) (buffer.data + i * stride);
         memset(out, 0, stride);
-        memcpy(out->position, in, sizeof(out->position));
-        in += 4;
-        if (has_tex) {
-            memcpy(out->tex, in, sizeof(out->tex));
-            in += 2;
-        }
-        if (cc->opt_fog) {
-            memcpy(out->fog, in, sizeof(out->fog));
-            in += 4;
-        }
-        for (int j = 0; j < cc->num_inputs; j++) {
-            out->inputs[j][3] = 1.0f;
-            memcpy(out->inputs[j], in, input_size * sizeof(float));
-            in += input_size;
-        }
+        in = read_vertex(in, out);
         if (with_surface) {
             struct MaterialVertex *m = (struct MaterialVertex *) out;
             memcpy(m->surface, in, sizeof(m->surface));
@@ -688,27 +778,25 @@ static void gfx_bgfx_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t 
                 lift_triangle((float *) (buffer.data + (i - 2) * stride), (float *) (buffer.data + (i - 1) * stride), out->position);
             }
         }
+        if (object != OBJECT_PLAIN) {
+            struct ObjectVertex *o = (struct ObjectVertex *) out;
+            memcpy(o->surface, in, 6 * sizeof(float));
+            memcpy(o->own, in + 15, sizeof(o->own)); // In place of the first neighbor
+        }
         in += SURFACE_FLOATS;
     }
     if ((size_t) (in - buf_vbo) != buf_vbo_len) {
         abort(); // The layout isn't that of gfx_pc.c
     }
 
-    for (int i = 0; i < 2; i++) {
-        const struct Texture *texture = &sTextures[cc->used_textures[i] ? sSelected[i] : 0];
-        if (!texture->valid) {
-            texture = &sTextures[0];
-        }
-        if (texture->image != NULL && hd_image_ready(texture->image)) {
-            bgfx_set_texture(i, sTexUniforms[i], texture->image->handle, (texture->sampler & WRAP_FLAGS) | SMOOTH_FILTER);
-        } else {
-            bgfx_set_texture(i, sTexUniforms[i], texture->handle, texture->sampler);
-        }
+    if (flat == 0) {
+        keep_for_shadow(&buffer, count, own);
+        return;
     }
-    bgfx_set_uniform(sColorUniform, sProgram->color, 1);
-    bgfx_set_uniform(sAlphaUniform, sProgram->alpha, 1);
-    bgfx_set_uniform(sOptionsUniform, sProgram->options, 1);
-    bgfx_set_uniform(sFrameUniform, frame, 1);
+    set_textures();
+    if (object != OBJECT_PLAIN) {
+        set_object(object);
+    }
     if (material != NULL) {
         set_material(material);
     }
@@ -736,8 +824,8 @@ static void gfx_bgfx_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t 
     }
     bgfx_set_state(state, 0);
     bgfx_set_scissor(sDrawScissor[0], sDrawScissor[1], sDrawScissor[2], sDrawScissor[3]);
-    bgfx_set_transient_vertex_buffer(0, &buffer, 0, count);
-    bgfx_submit(sView, water ? sScene.water_program : material != NULL ? sMaterialProgram : sDecal ? sDecalProgram : sGameProgram, 0, BGFX_DISCARD_ALL);
+    bgfx_set_transient_vertex_buffer(0, &buffer, 0, flat);
+    bgfx_submit(sView, object != OBJECT_PLAIN ? sObjects.program : water ? sScene.water_program : material != NULL ? sMaterialProgram : sDecal ? sDecalProgram : sGameProgram, 0, BGFX_DISCARD_ALL);
 
     keep_for_shadow(&buffer, count, own);
     if (configGrass != 0 && in_world && sDepthTest && own->lawn != 0) {
@@ -780,6 +868,7 @@ static void gfx_bgfx_start_frame(void) {
     sFrame++;
     sTime = fmodf(sTime + 1.0f / (30 * gFramesPerUpdate), 3600.0f);
     sView = -1;
+    sObjects.fading = false;
     begin_scene();
 }
 
@@ -825,8 +914,12 @@ struct GfxRenderingAPI gfx_bgfx_api = {
     .set_texture_source = gfx_bgfx_set_texture_source,
     .texture_reload_needed = gfx_bgfx_texture_reload_needed,
     .scene_end = gfx_bgfx_scene_end,
+    .fade_begin = gfx_bgfx_fade_begin,
+    .fade_end = gfx_bgfx_fade_end,
     .set_caster = gfx_bgfx_set_caster,
+    .set_player = gfx_bgfx_set_player,
     .draw_tree = gfx_bgfx_draw_tree,
+    .draw_sky = gfx_bgfx_draw_sky,
     .seam_color = gfx_bgfx_seam_color,
     .wants_surface = true,
 };

@@ -1,7 +1,7 @@
-// Surfaces made from photographs or HD images, with relief: the same as surface_source in gfx_metal.m, without what is not
-// drawn here yet: puddles, mud and bars.
+// Surfaces made from photographs or HD images, with relief: the same as surface_source in gfx_metal.m.
 #include "game.sh"
 #include "noise.sh"
+#include "puddles.sh"
 
 SAMPLER2D(s_color0, 2);
 SAMPLER2D(s_relief0, 3);
@@ -11,7 +11,8 @@ SAMPLER2D(s_height0, 6); // The same images as s_relief0 and s_relief1. Read man
 SAMPLER2D(s_height1, 7);
 
 uniform vec4 u_parts[4];    // Twice: tint, size; depth, mapping, round, gloss
-uniform vec4 u_material[4]; // Repeat (2), mode, relief; wetness, time, metal, rust; cool, wrap (2); levels of color0, color1
+uniform vec4 u_material[7]; // Repeat (2), mode, relief; wetness, time, metal, rust; cool, wrap (2); levels of color0, color1;
+                            // puddles, mud, 1 if the pools are those of the castle; what they mirror; camera and sun in the world: x and z
 
 #define MODE      u_material[0].z
 #define RELIEF    u_material[0].w
@@ -22,6 +23,12 @@ uniform vec4 u_material[4]; // Repeat (2), mode, relief; wetness, time, metal, r
 #define COOL      u_material[2].x
 #define WRAP      u_material[2].yz
 #define LEVELS    u_material[3].xy
+#define PUDDLES   u_material[4].x
+#define MUD       u_material[4].y
+#define CHOSEN    u_material[4].z
+#define SKY       u_material[5].rgb
+#define EYE       u_material[6].xy
+#define TRUE_SUN  u_material[6].zw
 #define MAPPING0  u_parts[1].y
 #define ROUND0    u_parts[1].z
 #define GLOSS0    u_parts[1].w
@@ -456,38 +463,35 @@ Layer hidden_seams(Layer l, vec3 average, vec4 edges, vec4 seams, vec3 p, float 
 	return l;
 }
 
+// Some parts of levels aren't where their vertices say. Where they are and how they are turned follows from how they see
+// the camera and the sun, like in draw_grass.
+vec2 in_world(vec3 p, vec3 camera, vec3 sun)
+{
+	vec2 turn = vec2(dot(TRUE_SUN, sun.xz), TRUE_SUN.x * sun.z - TRUE_SUN.y * sun.x);
+	float size = length(turn);
+	if (size < 0.0001 || (turn.x > 0.0 && abs(turn.y) < 0.002 * size))
+	{
+		turn = vec2(1.0, 0.0);
+	}
+	else
+	{
+		turn /= size;
+	}
+	vec2 d = p.xz - camera.xz;
+	return vec2(turn.x * d.x + turn.y * d.y, turn.x * d.y - turn.y * d.x) + EYE;
+}
+
 float near_seam(float near_by, float seam, float edge)
 {
 	return seam > 0.0 ? near_by * smoothstep(0.0, min(46.0, seam_depth(seam)), edge) : near_by;
 }
 
-// flat0 to flat6 are the normal, the camera, the sun, the normals of four neighbors and the seams, one after the other
-Surface surface_at(vec4 original, vec2 uv, vec4 place, vec3 smooth_normal, vec4 edges, vec4 flat0, vec4 flat1, vec4 flat2, vec4 flat3, vec4 flat4, vec4 flat5, vec4 flat6)
+// Lit is the normal that the original light is made with
+Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx, vec3 dy, bool bars, vec3 n, vec3 rounded, vec3 lit, vec4 edges, vec4 seams, vec3 camera, vec3 sun)
 {
-	vec3 p = place.xyz;
-	vec3 n = flat0.xyz;
-	vec3 camera = vec3(flat0.w, flat1.xy);
-	vec3 sun = vec3(flat1.zw, flat2.x);
-	vec3 neighbor0 = flat2.yzw;
-	vec3 neighbor1 = flat3.xyz;
-	vec3 neighbor2 = vec3(flat3.w, flat4.xy);
-	vec3 neighbor3 = vec3(flat4.zw, flat5.x);
-	vec4 seams = vec4(flat5.yzw, flat6.x);
-	vec2 uvdx = dFdx(uv);
-	vec2 uvdy = dFdy(uv);
-	vec3 dx = dFdx(p);
-	vec3 dy = dFdy(p);
 	bool natural = MAPPING0 > 1.5;
-
 	int quicksand = int(length(n) + 0.5) - 1;
 	n = normalize(n);
-	vec3 smoothed = dot(smooth_normal, smooth_normal) > 0.01 ? normalize(smooth_normal) : n;
-	vec3 lit = place.w > 0.5 ? smoothed : n; // What the original light is made with
-	float width = ROUND0 > 0.0 ? ROUND0 : natural ? 34.0 : 13.0;
-	vec3 rounded = bent(smoothed, n, neighbor0, edges.x, width);
-	rounded = bent(rounded, n, neighbor1, edges.y, width);
-	rounded = bent(rounded, n, neighbor2, edges.z, width);
-	rounded = bent(rounded, n, neighbor3, edges.w, width);
 
 	vec3 view = camera - p;
 	float away = length(view);
@@ -500,7 +504,7 @@ Surface surface_at(vec4 original, vec2 uv, vec4 place, vec3 smooth_normal, vec4 
 	}
 	// Walls are seen from further away than the ground
 	float near_by = saturate(1.6 - away / mix(3000.0, 1800.0, abs(n.y)));
-	if (MODE > 3.5)
+	if (bars || MODE > 3.5)
 	{
 		near_by = 0.0; // Would not fit the shape that is cut out
 	}
@@ -558,11 +562,48 @@ Surface surface_at(vec4 original, vec2 uv, vec4 place, vec3 smooth_normal, vec4 
 		lit = normalize(mix(lit, rounded, most)); // The change of color contains that of the light already
 	}
 
+	float pool = 0.0;
+	float mud = 0.0;
+	vec2 on_map = vec2_splat(0.0);
+	float level_up = n.y; // Not the rounded one, which is far off where lawns are made of few large triangles
+	BRANCH
+	if ((PUDDLES > 0.0 || MUD > 0.0) && level_up > 0.90)
+	{
+		on_map = in_world(p, camera, sun);
+		float hollow = hollows(on_map, CHOSEN);
+		float blur = 0.0022 * max(length(dx), length(dy));
+		// Stones and grass stick out of the edge
+		pool = pool_at(hollow - (l.height - 0.5) * 0.03, level_up, PUDDLES, blur);
+		mud = mud_at(hollow + (l.height - 0.5) * 0.05, level_up, MUD, blur) * (two ? saturate(green + 0.6) * 0.4 + 0.6 : 1.0);
+		float edge = 0.86 - 0.20 * PUDDLES;
+		l.color *= 1.0 - 0.24 * smoothstep(edge - 0.07, edge, hollow) * smoothstep(0.95, 0.985, level_up) * saturate(PUDDLES * 5.0);
+		BRANCH
+		if (mud > 0.0)
+		{
+			// Lumps, with more water in between while it's fresh
+			vec2 q = on_map / 21.0;
+			float at = noise3(vec3(q.x, 5.0, q.y)) + 0.45 * noise3(vec3(q.x * 2.7, 8.0, q.y * 2.7));
+			float at_x = noise3(vec3(q.x + 0.12, 5.0, q.y)) + 0.45 * noise3(vec3(q.x * 2.7 + 0.32, 8.0, q.y * 2.7));
+			float at_z = noise3(vec3(q.x, 5.0, q.y + 0.12)) + 0.45 * noise3(vec3(q.x * 2.7, 8.0, q.y * 2.7 + 0.32));
+			vec3 bumps = vec3(at_x - at, 0.0, at_z - at) * 2.1 * saturate(1.4 - away / 2600.0);
+			float bright = dot(l.color, vec3(0.3, 0.59, 0.11));
+			vec3 earth = mix(vec3(0.23, 0.145, 0.075), vec3(0.40, 0.275, 0.165), saturate(at * 0.55 + 0.25 * large)) * (0.80 + 0.55 * bright);
+			earth *= mix(1.22, 0.92, saturate(MUD * 1.3)); // Lighter when it dries
+			l.color = mix(l.color, earth, 0.95 * mud);
+			l.slope = mix(l.slope, bumps, 0.85 * mud);
+			l.hollow = mix(l.hollow, 0.55 + 0.35 * at, mud);
+			l.shadow = mix(l.shadow, 1.0, mud);
+		}
+		l.color *= 1.0 - 0.34 * pool;
+		l.slope *= 1.0 - 0.9 * pool;
+		l.shadow = mix(l.shadow, 1.0, 0.7 * pool);
+	}
+
 	Surface made;
 	made.color = l.color;
 	if (MODE > 0.5 && MODE < 1.5)
 	{
-		made.color *= original.rgb;
+		made.color *= mix(original.rgb, vec3_splat(dot(original.rgb, vec3(0.3, 0.59, 0.11))), mud);
 	}
 	// Images already have the right light and dark places
 	made.color *= MODE > 2.5 ? 1.0 : natural ? 0.82 + 0.24 * large + 0.12 * small : 0.9 + 0.13 * large + 0.07 * small;
@@ -600,5 +641,43 @@ Surface surface_at(vec4 original, vec2 uv, vec4 place, vec3 smooth_normal, vec4 
 		made.color *= 1.0 - 0.16 * wet;
 		made.shine += wet * (0.35 * pow(facing, 40.0) + 0.22 * glancing * (1.0 - 0.7 * l.height)) * vec3(0.85, 0.92, 1.0);
 	}
+	if (mud > 0.0)
+	{
+		made.shine += mud * saturate(MUD * 1.6 - 0.3) * (0.20 * pow(facing, 34.0) + 0.16 * pow(1.0 - saturate(dot(bumped, view)), 3.0)) * SKY;
+	}
+	BRANCH
+	if (pool > 0.0)
+	{
+		// Still water, which mirrors the sky
+		vec2 tilt = 0.012 * (vec2(noise3(vec3(on_map / 34.0, TIME * 0.7)), noise3(vec3(on_map.yx / 34.0, TIME * 0.7 + 9.0))) - vec2_splat(0.5));
+		if (WETNESS > 0.0)
+		{
+			tilt += drops(on_map, TIME) * WETNESS * saturate(1.5 - away / 1500.0);
+		}
+		vec3 water = normalize(vec3(-tilt.x, 1.0, -tilt.y));
+		vec3 up = reflect(-view, water);
+		float mirrored = 0.30 + 0.66 * pow(1.0 - saturate(dot(water, view)), 1.9);
+		vec2 above = up.xz / max(up.y, 0.12);
+		vec3 sky = SKY * mix(1.70, 0.95, smoothstep(0.0, 0.65, up.y)) * (0.76 + 0.48 * noise3(vec3(above * 1.7, TIME * 0.03)));
+		float glint = pow(saturate(dot(water, halfway)), 260.0) * (1.0 - 0.8 * WETNESS);
+		made.color *= 1.0 - mirrored * pool;
+		made.shine = mix(made.shine, sky * mirrored + vec3_splat(glint), pool);
+	}
 	return made;
+}
+
+// flat0 to flat6 are the normal, the camera, the sun, the normals of four neighbors and the seams, one after the other
+Surface surface_at(vec4 original, vec2 uv, vec4 place, vec3 smooth_normal, vec4 edges, vec4 flat0, vec4 flat1, vec4 flat2, vec4 flat3, vec4 flat4, vec4 flat5, vec4 flat6)
+{
+	vec3 p = place.xyz;
+	vec3 n = normalize(flat0.xyz);
+	vec3 camera = vec3(flat0.w, flat1.xy);
+	vec3 sun = vec3(flat1.zw, flat2.x);
+	vec3 smoothed = dot(smooth_normal, smooth_normal) > 0.01 ? normalize(smooth_normal) : n;
+	float width = ROUND0 > 0.0 ? ROUND0 : MAPPING0 > 1.5 ? 34.0 : 13.0;
+	vec3 rounded = bent(smoothed, n, flat2.yzw, edges.x, width);
+	rounded = bent(rounded, n, flat3.xyz, edges.y, width);
+	rounded = bent(rounded, n, vec3(flat3.w, flat4.xy), edges.z, width);
+	rounded = bent(rounded, n, vec3(flat4.zw, flat5.x), edges.w, width);
+	return surface_of(original, uv, dFdx(uv), dFdy(uv), p, dFdx(p), dFdy(p), false, flat0.xyz, rounded, place.w > 0.5 ? smoothed : n, edges, vec4(flat5.yzw, flat6.x), camera, sun);
 }

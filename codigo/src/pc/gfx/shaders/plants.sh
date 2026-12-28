@@ -1,10 +1,11 @@
-// What grass and flowers share: the same as grass_source in gfx_metal.m, without mud, which is not drawn here yet
+// What grass and flowers share: the same as grass_source in gfx_metal.m
 #include <bgfx_shader.sh>
 #include "scene.sh"
 #include "noise.sh"
+#include "puddles.sh"
 
 uniform vec4 u_grass[5];  // Color of the ground, 1 if it is a photo; fog, distance between tufts; origin: x and z, cosine and sine of its turn;
-                          // where there are fewer, where they end, how far flowers are open and hang; 1 for a meadow, number of tracks
+                          // where there are fewer, where they end, how far flowers are open and hang; 1 for a meadow, number of tracks, mud, 1 if its places are chosen
 uniform vec4 u_pounds[4]; // Where the player fell on it: the place and how flat it still is
 uniform vec4 u_tracks[20]; // And where he slid: the place and half the width, then the other end and how flat
 
@@ -18,6 +19,8 @@ uniform vec4 u_tracks[20]; // And where he slid: the place and half the width, t
 #define OPEN    u_grass[3].z
 #define DROOP   u_grass[3].w
 #define MEADOW  u_grass[4].x
+#define MUD     u_grass[4].z
+#define CHOSEN  u_grass[4].w
 #define TRACKS  int(u_grass[4].y + 0.5)
 
 #define WIND_DIRECTION vec2(0.943858, 0.330350)
@@ -111,6 +114,18 @@ vec3 pounded(vec3 p)
 float kept_at(float away)
 {
 	return (away <= FULL ? 1.0 : pow(FULL / away, 1.4)) * saturate((RANGE - away) / (0.3 * RANGE));
+}
+
+// Nothing grows in mud
+float outside_mud(vec3 place, vec3 up)
+{
+	float left = 1.0;
+	BRANCH
+	if (MUD > 0.0)
+	{
+		left -= 0.97 * mud_at(hollows(place.xz, CHOSEN), up.y, MUD, 0.0);
+	}
+	return left;
 }
 
 float gust_at(vec2 p)

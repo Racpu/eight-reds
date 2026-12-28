@@ -1,0 +1,619 @@
+$input a_position
+$output v_part, v_part_color, v_shape
+
+// Rain, snow, sand, embers, leaves, bubbles and what is thrown up by the player: the same as particle_vertex in gfx_metal_particles.h
+
+#include <bgfx_shader.sh>
+#include "scene.sh"
+#include "particles.sh"
+
+// The height of the ground around the camera in the first 64 rows, then bursts, stars and coins, and leaves
+SAMPLER2D(s_particles, 0);
+
+uniform vec4 u_particles[23];
+
+#define TRAVEL(i)   u_particles[i].xyz
+#define VELOCITY(i) u_particles[8 + (i)].xyz // Per second
+#define CENTER      u_particles[16].xyz      // Of the boxes
+#define NOW         u_particles[16].w
+#define WIND_SPEED  u_particles[17].xyz
+#define POLLEN      u_particles[18].xyz
+#define LIGHT       u_particles[19].xyz
+#define TINT        u_particles[20].xyz      // Of the sand, or of the water
+#define WATER_LEVEL u_particles[20].w
+#define FIRST_CELL  ivec2(u_particles[21].xy)
+#define LAYER       u_particles[22].x
+#define BOX_SIZE    u_particles[22].y
+#define BOX_HEIGHT  u_particles[22].z
+#define AMOUNT      u_particles[22].w
+
+#define CELLS       64
+#define CELL_SIZE   56.0
+#define BURST_SIZE  72u
+#define LOWEST      -20000.0
+
+struct Particle
+{
+	vec3 p;
+	vec3 a; // Half of the quad
+	vec3 b;
+	vec3 right;
+	vec3 up;
+	vec3 color;
+	vec3 streak;
+	float width; // Set for what turns to the camera
+	float alpha;
+	vec2 extra;
+	float shape;
+	bool lands;
+};
+
+vec4 random4(uint n)
+{
+	uvec4 v = uvec4(n, n ^ 0x9E3779B9u, n * 31u + 7u, n * 131u + 101u) * 1664525u + uvec4(1013904223u, 1013904223u, 1013904223u, 1013904223u);
+	v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z;
+	v.x ^= v.x >> 16u; v.y ^= v.y >> 16u; v.z ^= v.z >> 16u; v.w ^= v.w >> 16u;
+	v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z;
+	return vec4(float(v.x >> 8u), float(v.y >> 8u), float(v.z >> 8u), float(v.w >> 8u)) / 16777216.0;
+}
+
+// Height, slope along x and z, and 1 for water. Very low where it isn't known.
+vec4 cell_at(vec2 p)
+{
+	ivec2 c = ivec2(floor(p / CELL_SIZE));
+	ivec2 first = FIRST_CELL;
+	if (c.x < first.x || c.y < first.y || c.x >= first.x + CELLS || c.y >= first.y + CELLS)
+	{
+		return vec4(2.0 * LOWEST, 0.0, 0.0, 0.0);
+	}
+	return texelFetch(s_particles, ivec2(c.x & (CELLS - 1), c.y & (CELLS - 1)), 0);
+}
+bool known(vec4 cell)
+{
+	return cell.x > 1.5 * LOWEST;
+}
+float ground_at(vec2 p)
+{
+	vec4 cell = cell_at(p);
+	vec2 off = p - (floor(p / CELL_SIZE) + vec2_splat(0.5)) * CELL_SIZE;
+	return known(cell) ? cell.x + dot(clamp(cell.yz, vec2_splat(-1.5), vec2_splat(1.5)), off) : LOWEST;
+}
+vec4 item(int i)
+{
+	return texelFetch(s_particles, ivec2(i % CELLS, CELLS + i / CELLS), 0);
+}
+
+// The box is always around the camera, and what leaves it on one side comes in on the other
+vec3 in_box(vec3 random, vec3 travel)
+{
+	vec3 size = vec3(BOX_SIZE, BOX_HEIGHT, BOX_SIZE);
+	vec3 corner = CENTER - 0.5 * size;
+	return corner + fract(random + (travel - corner) / size) * size;
+}
+float in_front(vec3 p)
+{
+	return dot(p - CAMERA, vec3(AXIS_X.z, AXIS_Y.z, AXIS_Z.z));
+}
+
+bool splash_at(inout Particle o, uint n, vec4 q)
+{
+	// Drops that jump up where the rain lands, and a ring
+	uint splash = n / 4u;
+	uint part = n % 4u;
+	vec4 s = random4(splash * 3u + 11u);
+	float t = NOW * (3.0 + s.w) + s.z * 7.0;
+	float turn = floor(t);
+	float age = t - turn;
+	vec4 place = random4(splash * 3u + 12u + uint(turn) * 7919u);
+	vec3 at = in_box(vec3(place.x, 0.5, place.y), vec3_splat(0.0));
+	vec4 cell = cell_at(at.xz);
+	if (cell.x < -15000.0 || (part == 0u && cell.w > 0.0))
+	{
+		return false;
+	}
+	at.y = ground_at(at.xz) + 1.5;
+	if (part == 0u)
+	{
+		vec2 slope = clamp(cell.yz, vec2_splat(-1.5), vec2_splat(1.5));
+		float radius = 2.0 + 13.0 * age;
+		o.a = vec3(1.0, slope.x, 0.0) * radius;
+		o.b = vec3(0.0, slope.y, 1.0) * radius;
+		o.shape = SHAPE_RING;
+		o.alpha = 0.34 * (1.0 - age);
+		o.p = at;
+	}
+	else
+	{
+		float angle = (place.z + float(part) / 3.0) * 6.2832;
+		float out_speed = 16.0 + 26.0 * q.x;
+		float up_speed = 20.0 + 26.0 * q.y;
+		o.p = at + vec3(cos(angle) * out_speed * age, up_speed * age * (1.0 - age) * 1.6, sin(angle) * out_speed * age) * 0.55;
+		o.width = 0.7 + 0.6 * q.z;
+		o.alpha = 0.7 * (1.0 - age * age);
+	}
+	o.color = vec3(0.86, 0.91, 0.97) * LIGHT;
+	return true;
+}
+
+// Snow or sand that the wind blows over the ground
+bool drift_at(inout Particle o, vec4 r, vec4 q)
+{
+	vec3 p = in_box(vec3(r.x, 0.5, r.z), TRAVEL(7) * vec3(1.0, 0.0, 1.0));
+	vec2 f = p.xz / CELL_SIZE - vec2_splat(0.5);
+	vec2 i = floor(f);
+	f -= i;
+	vec4 h0 = cell_at((i + vec2(0.5, 0.5)) * CELL_SIZE);
+	vec4 h1 = cell_at((i + vec2(1.5, 0.5)) * CELL_SIZE);
+	vec4 h2 = cell_at((i + vec2(0.5, 1.5)) * CELL_SIZE);
+	vec4 h3 = cell_at((i + vec2(1.5, 1.5)) * CELL_SIZE);
+	vec3 along = vec3(WIND_SPEED.x, 0.0, WIND_SPEED.z);
+	float speed = length(along);
+	float low = min(min(h0.x, h1.x), min(h2.x, h3.x));
+	float high = max(max(h0.x, h1.x), max(h2.x, h3.x));
+	if (low < 1.5 * LOWEST || h0.w + h1.w + h2.w + h3.w > 0.0 || speed < 1.0)
+	{
+		return false;
+	}
+	along /= speed;
+	vec2 rise = vec2(mix(h1.x - h0.x, h3.x - h2.x, f.y), mix(h2.x - h0.x, h3.x - h1.x, f.x)) / CELL_SIZE;
+	along.y = dot(rise, along.xz);
+	p.y = mix(mix(h0.x, h1.x, f.x), mix(h2.x, h3.x, f.x), f.y) + 5.0 + 24.0 * r.w * r.w;
+	o.p = p;
+	o.a = along * (70.0 + 110.0 * q.x);
+	o.b = vec3(0.0, 1.0, 0.0) * (7.0 + 13.0 * q.y);
+	float phase = fract(NOW * (0.25 + 0.2 * q.z) + q.w);
+	o.alpha = AMOUNT * 0.72 * sin(phase * 3.1416) * saturate(2.2 - (high - low) / 34.0);
+	o.color = mix(TINT, vec3_splat(1.0), 0.45) * LIGHT;
+	o.shape = SHAPE_WISP;
+	o.extra = vec2(q.w * 37.0, phase);
+	return true;
+}
+
+bool leaf_at(inout Particle o, uint n)
+{
+	vec4 l0 = item(320 + 3 * int(n));
+	vec4 l1 = item(321 + 3 * int(n));
+	vec4 l2 = item(322 + 3 * int(n));
+	float lies = l1.w;
+	float s = l0.w * (1.0 + 0.30 * lies);
+	float u = l2.x;
+	float v = l2.y;
+	if (s <= 0.0)
+	{
+		return false;
+	}
+	o.p = l0.xyz;
+	vec3 normal = normalize(vec3(sin(u) * cos(v), cos(u) * 0.8 + 0.25, sin(v)));
+	normal = normalize(mix(normal * (normal.y < 0.0 && lies >= 0.5 ? -1.0 : 1.0), l1.xyz, lies));
+	vec3 x = normalize(cross(normal, vec3(sin(l2.z), 0.3 * (1.0 - lies), cos(l2.z))));
+	s *= smoothstep(30.0, 210.0, in_front(o.p)); // Never large and blurred in front of everything
+	o.a = x * s;
+	o.b = cross(normal, x) * s * 0.52;
+	int kind = int(l2.w + 0.5);
+	vec3 color = kind == 0 ? vec3(0.34, 0.50, 0.14) : kind == 1 ? vec3(0.27, 0.42, 0.13) : kind == 2 ? vec3(0.52, 0.55, 0.18) : kind == 3 ? vec3(0.66, 0.42, 0.13)
+		: kind == 4 ? vec3(0.78, 0.58, 0.18) : kind == 5 ? vec3(0.64, 0.29, 0.10) : vec3(0.50, 0.31, 0.14);
+	float shine = abs(dot(normal, normalize(vec3(0.48, 0.74, 0.47))));
+	o.color = color * (0.62 + 0.7 * shine) * LIGHT;
+	o.shape = SHAPE_LEAF;
+	return true;
+}
+
+bool burst_at(inout Particle o, uint n)
+{
+	int burst = int(n / BURST_SIZE);
+	uint part = n % BURST_SIZE;
+	vec4 place = item(2 * burst);
+	vec4 more = item(2 * burst + 1);
+	vec3 start = place.xyz;
+	int kind = int(more.y + 0.5);
+	float age = NOW - place.w;
+	float strength = more.x;
+	uint seed = uint(fract(place.w) * 65536.0) * 577u;
+	vec4 r = random4(n * 2u + seed);
+	vec4 q = random4(n * 2u + 1u + seed);
+	if (strength <= 0.0 || age < 0.0 || float(part) > 72.0 * min(0.25 + 0.75 * strength, 1.0))
+	{
+		return false;
+	}
+	if (kind == 4)
+	{
+		// Below waterfalls
+		float life = 1.3 + 1.0 * r.y;
+		float t = age / life;
+		if (t >= 1.0 || part % 5u != 0u)
+		{
+			return false;
+		}
+		o.p = start + vec3((r.x - 0.5) * 520.0 * strength, (20.0 + 150.0 * r.w) * (1.0 - exp(-1.6 * age)), (r.z - 0.5) * 520.0 * strength);
+		o.p += WIND_SPEED * age * 0.3;
+		o.width = (60.0 + 70.0 * q.x) * (0.6 + 0.8 * t);
+		o.alpha = 0.20 * sin(t * 3.1416);
+		o.color = vec3(0.92, 0.96, 1.0) * LIGHT;
+		o.shape = SHAPE_CLOUD;
+		return true;
+	}
+	float angle = r.x * 6.2832;
+	vec3 direction = vec3(cos(angle), 0.0, sin(angle));
+	if (kind == 6)
+	{
+		// Torn blades of grass that turn while they fall, and a few crumbs of earth
+		float life = 0.9 + 0.7 * r.y;
+		float t = age / life;
+		if (t >= 1.0 || part % 4u == 3u)
+		{
+			return false;
+		}
+		float drag = (1.0 - exp(-2.6 * age)) / 2.6;
+		o.p = start + direction * (26.0 + (60.0 + 190.0 * r.z) * drag);
+		o.p.y += (260.0 + 330.0 * r.w) * drag * min(strength, 1.3) - 190.0 * age * age + 4.0;
+		o.p += WIND_SPEED * age * 0.3;
+		if (o.p.y < start.y + 1.0)
+		{
+			return false;
+		}
+		o.alpha = 1.0 - t * t * t;
+		if (part % 9u == 0u)
+		{
+			o.width = 1.2 + 1.4 * q.x;
+			o.color = vec3(0.36, 0.25, 0.14) * LIGHT;
+			return true;
+		}
+		float u = age * (5.0 + 7.0 * q.x) + r.w * 40.0;
+		float v = age * (4.0 + 5.0 * q.y) + q.w * 6.28;
+		float s = (6.0 + 5.0 * q.z) * smoothstep(30.0, 210.0, in_front(o.p));
+		vec3 normal = normalize(vec3(sin(u) * cos(v), cos(u) * 0.8 + 0.25, sin(v)));
+		vec3 x = normalize(cross(normal, vec3(sin(u * 0.4), 0.3, cos(u * 0.4))));
+		o.a = x * s;
+		o.b = cross(normal, x) * s * 0.24;
+		o.color = mix(vec3(0.13, 0.42, 0.06), vec3(0.32, 0.66, 0.13), q.y) * (0.75 + 0.45 * abs(normal.y)) * LIGHT;
+		o.shape = SHAPE_LEAF;
+		return true;
+	}
+	bool mud = kind == 5;
+	bool liquid = kind == 0 || mud;
+	float life = (liquid ? 0.55 : 0.75) + 0.55 * r.y;
+	float t = age / life;
+	if (t >= 1.0)
+	{
+		return false;
+	}
+	if (liquid && part % 9u != 0u)
+	{
+		// Drops of water
+		vec3 v = direction * (50.0 + 190.0 * r.z) * sqrt(strength) + vec3(0.0, (190.0 + 420.0 * r.w) * sqrt(strength), 0.0);
+		o.p = start + direction * 22.0 * strength * q.x + v * age - vec3(0.0, 780.0 * age * age, 0.0);
+		if (o.p.y < start.y - 2.0)
+		{
+			return false;
+		}
+		o.streak = (v - vec3(0.0, 1560.0 * age, 0.0)) * 0.018;
+		o.width = (1.0 + 1.9 * q.y * q.y) * (1.0 + (mud ? 1.6 : 0.8) * max(strength - 0.75, 0.0)); // Large drops when he falls into it
+		o.color = (mud ? mix(vec3(0.24, 0.15, 0.08), vec3(0.36, 0.24, 0.14), q.z) : mix(vec3(0.80, 0.91, 1.0), vec3_splat(1.0), q.z)) * LIGHT;
+		o.alpha = 0.85 * (1.0 - t * t);
+		o.shape = SHAPE_STREAK;
+		return true;
+	}
+	// Spray, powder or dust
+	float spread = liquid ? 95.0 : 62.0;
+	o.p = start + direction * (12.0 + spread * (0.4 + 0.6 * r.z) * (1.0 - exp(-3.0 * age))) * sqrt(strength);
+	o.p.y += (liquid ? 60.0 : 34.0) * r.w * strength * (1.0 - exp(-3.5 * age)) + 3.0;
+	o.p += WIND_SPEED * age * 0.25;
+	bool grain = !liquid && part % 3u != 0u;
+	o.width = grain ? 0.8 + 1.3 * q.x : (liquid ? 16.0 : 9.0) * (0.6 + 0.6 * q.x) * (0.5 + 1.4 * t) * sqrt(strength);
+	if (grain)
+	{
+		o.p.y += 46.0 * r.w * age * strength * 2.0 - 190.0 * age * age;
+		if (o.p.y < start.y)
+		{
+			return false;
+		}
+	}
+	o.color = (kind == 2 ? vec3(0.86, 0.72, 0.50) : mud ? vec3(0.34, 0.24, 0.15) : kind == 3 ? vec3(0.52, 0.42, 0.31) : vec3(0.95, 0.98, 1.0)) * LIGHT;
+	o.alpha = (1.0 - t) * (grain ? 0.8 : liquid ? 0.20 : 0.26);
+	o.shape = grain ? SHAPE_DOT : SHAPE_CLOUD;
+	return true;
+}
+
+// A faint light around stars and coins, and small sparks on them
+bool treasure_at(inout Particle o, uint n)
+{
+	int treasure = int(n / 9u);
+	uint part = n % 9u;
+	vec4 place = item(64 + 2 * treasure);
+	int kind = int(item(65 + 2 * treasure).x + 0.5);
+	bool star = kind == 0;
+	vec3 color = star ? vec3(1.0, 0.80, 0.16) : kind == 1 ? vec3(1.0, 0.76, 0.18) : kind == 2 ? vec3(0.28, 0.56, 1.0) : vec3(1.0, 0.24, 0.16);
+	vec3 middle = place.xyz;
+	float radius = place.w;
+	vec3 to_camera = CAMERA - middle;
+	float away = length(to_camera);
+	float reach = star ? 7000.0 : 3600.0;
+	to_camera /= max(away, 1.0);
+	o.alpha = falls(0.6 * reach, reach, away);
+	vec4 r = random4(n * 7u + 11u);
+	if (o.alpha <= 0.0 || (part > 3u && !star))
+	{
+		return false;
+	}
+	if (part == 0u)
+	{
+		float swell = sin(NOW * 2.0 + r.x * 6.28);
+		o.p = middle - to_camera * radius * 0.9;
+		o.width = radius * (star ? 3.0 : 2.4) * (1.0 + 0.06 * swell);
+		o.alpha *= (star ? 0.72 : 0.44) * (0.88 + 0.12 * swell);
+		o.color = color;
+		o.shape = SHAPE_HALO;
+		return true;
+	}
+	float turns = NOW / (1.0 + 0.8 * r.x) + r.y * 7.0;
+	float t = fract(turns);
+	r = random4(n * 7u + uint(floor(turns)) * 7919u);
+	if (r.w > (star ? 0.85 : 0.62))
+	{
+		return false;
+	}
+	vec3 way = normalize(r.xyz - vec3_splat(0.499));
+	way *= dot(way, to_camera) < 0.0 ? -1.0 : 1.0;
+	o.p = middle + way * radius * (star ? 1.05 : 0.95) + to_camera * radius * 0.35;
+	o.p.y += 10.0 * t;
+	float shown = sin(t * 3.1416);
+	o.width = radius * (star ? 0.31 : 0.35) * (0.6 + 0.6 * r.y) * shown;
+	o.alpha *= shown;
+	o.color = mix(color, vec3_splat(1.0), 0.6);
+	o.shape = SHAPE_TWINKLE;
+	return true;
+}
+
+// What just moves through the box
+bool other_at(inout Particle o, uint n, vec4 r, vec4 q)
+{
+	int layer = int(LAYER + 0.5);
+	int group = int(n % 8u);
+	vec3 travel = TRAVEL(group);
+	vec3 velocity = VELOCITY(group);
+	bool seen_there = true;
+	if (layer == LAYER_RAIN)
+	{
+		o.p = in_box(r.xyz, travel);
+		o.streak = velocity * (0.024 + 0.012 * r.w);
+		o.width = 0.55 + 0.35 * q.x;
+		o.color = vec3(0.80, 0.86, 0.94) * LIGHT;
+		o.alpha = 0.42 + 0.22 * q.y;
+		o.shape = SHAPE_STREAK;
+		o.lands = true;
+	}
+	else if (layer == LAYER_RAIN_MIST)
+	{
+		// Curtains of finer drops
+		o.p = in_box(r.xyz, travel * vec3(1.0, 0.25, 1.0));
+		o.width = 260.0 + 220.0 * r.w;
+		o.color = vec3(0.74, 0.80, 0.87) * LIGHT;
+		o.alpha = 0.085;
+		o.shape = SHAPE_CLOUD;
+	}
+	else if (layer == LAYER_SNOW)
+	{
+		float flutter = 0.6 + 1.1 * q.x;
+		float swing = 6.0 + 13.0 * q.y;
+		o.p = in_box(r.xyz, travel);
+		o.p += vec3(sin(NOW * flutter + r.w * 6.28), 0.35 * sin(NOW * flutter * 1.7 + q.z * 6.28), cos(NOW * flutter * 0.83 + q.w * 6.28)) * swing;
+		o.width = BOX_SIZE > 3000.0 ? 4.0 + 4.0 * r.w : 1.7 + 3.4 * r.w * r.w * r.w + 1.1 * q.z;
+		float angle = q.w * 6.28 + NOW * (q.x - 0.5) * 2.0;
+		vec3 x = o.right * cos(angle) + o.up * sin(angle);
+		vec3 y = o.up * cos(angle) - o.right * sin(angle);
+		o.right = x;
+		o.up = y;
+		o.color = mix(vec3(0.90, 0.94, 1.0), vec3_splat(1.0), q.z) * LIGHT;
+		o.alpha = 0.92;
+		o.shape = SHAPE_FLAKE;
+		o.extra.x = r.w;
+		o.lands = true;
+	}
+	else if (layer == LAYER_SAND)
+	{
+		o.p = in_box(r.xyz, travel);
+		o.p.y += 7.0 * sin(NOW * (2.0 + 3.0 * q.x) + r.w * 6.28);
+		o.streak = velocity * 0.020;
+		o.width = 0.6 + 0.8 * q.x * q.x;
+		o.color = (q.y < 0.35 ? TINT * 0.62 : mix(TINT, vec3(1.0, 0.94, 0.80), 0.6)) * LIGHT;
+		o.alpha = 0.80;
+		o.shape = SHAPE_STREAK;
+		o.lands = true;
+	}
+	else if (layer == LAYER_DUST)
+	{
+		o.p = in_box(r.xyz, travel);
+		o.width = 190.0 + 260.0 * r.w;
+		o.color = TINT * LIGHT;
+		o.alpha = 0.24 * AMOUNT;
+		o.shape = SHAPE_CLOUD;
+	}
+	else if (layer == LAYER_EMBERS)
+	{
+		o.p = in_box(r.xyz, travel);
+		o.p += vec3(sin(NOW * 1.3 + r.w * 6.28), 0.0, cos(NOW * 1.1 + q.x * 6.28)) * (10.0 + 18.0 * q.y);
+		float life = fract(NOW * (0.13 + 0.12 * q.z) + q.w);
+		float fade = saturate(life * 8.0) * (1.0 - life);
+		if (n % 3u == 0u)
+		{
+			o.width = 1.4 + 2.6 * r.w;
+			o.color = vec3(0.20, 0.18, 0.17);
+			o.alpha = 0.75 * fade;
+			o.shape = SHAPE_FLAKE;
+			o.extra.x = r.w;
+		}
+		else
+		{
+			float flicker = 0.7 + 0.3 * sin(NOW * (9.0 + 8.0 * q.x) + r.w * 6.28);
+			o.width = (4.6 + 5.5 * r.w * r.w) * (0.6 + 0.4 * fade);
+			o.color = mix(vec3(1.0, 0.24, 0.03), vec3(1.0, 0.66, 0.22), fade) * flicker;
+			o.alpha = saturate(fade * 2.0);
+			o.shape = SHAPE_GLOW;
+		}
+	}
+	else if (layer == LAYER_WIND)
+	{
+		// Long thin threads of air
+		o.p = in_box(r.xyz, travel);
+		float life = fract(NOW * (0.5 + 0.4 * q.x) + q.y);
+		o.streak = velocity * (0.22 + 0.16 * q.z);
+		o.width = 1.0 + 0.9 * r.w;
+		o.alpha = 0.50 * sin(life * 3.1416);
+		o.shape = SHAPE_STREAK;
+	}
+	else if (layer == LAYER_POLLEN)
+	{
+		o.p = in_box(r.xyz, POLLEN);
+		o.p += vec3(sin(NOW * 0.31 + r.w * 6.28), sin(NOW * 0.23 + q.x * 6.28), cos(NOW * 0.27 + q.y * 6.28)) * 32.0;
+		o.width = 0.9 + 1.1 * q.z * q.z;
+		o.alpha = 0.55 * AMOUNT * (0.6 + 0.4 * sin(NOW * (0.8 + q.w) + r.w * 20.0));
+		o.color = vec3(1.0, 0.97, 0.84) * LIGHT;
+		o.lands = true;
+	}
+	else if (layer == LAYER_SPECKS)
+	{
+		int slow = int(n % 6u);
+		o.p = in_box(r.xyz, TRAVEL(slow));
+		o.p += vec3(sin(NOW * 0.24 + r.w * 6.28), sin(NOW * 0.19 + q.x * 6.28), cos(NOW * 0.21 + q.y * 6.28)) * 26.0;
+		o.width = 1.0 + 2.4 * q.z * q.z * q.z;
+		o.color = mix(TINT, vec3(0.86, 0.96, 1.0), 0.62);
+		o.alpha = 0.80 * (0.5 + 0.5 * q.w);
+		seen_there = o.p.y <= WATER_LEVEL - 4.0;
+	}
+	else
+	{
+		// Bubbles, in columns, as they come out of the ground in some places
+		int fast = 6 + int((n / 9u) % 2u);
+		vec4 column = random4((n / 9u) * 5u + 3u);
+		o.p = in_box(vec3(column.x, r.y, column.z), TRAVEL(fast) * vec3(0.0, 1.0, 0.0));
+		o.p.xz += (r.xz - vec2_splat(0.5)) * 60.0 + vec2(sin(NOW * 2.6 + r.w * 6.28), cos(NOW * 2.2 + q.x * 6.28)) * (3.0 + 5.0 * q.y);
+		o.width = 1.4 + 4.6 * q.z * q.z;
+		o.color = mix(TINT, vec3(0.90, 0.98, 1.0), 0.75);
+		o.alpha = 0.8;
+		o.shape = SHAPE_BUBBLE;
+		seen_there = o.p.y <= WATER_LEVEL - 6.0;
+	}
+	return seen_there;
+}
+
+// The rest is the same for all of them. Returns whether it is seen at all.
+bool finished(inout Particle o, vec4 r)
+{
+	if (o.lands && o.p.y < ground_at(o.p.xz))
+	{
+		return false;
+	}
+	// Nothing pops up at the sides of the box, or right in front of the camera
+	vec3 rel = o.p - CAMERA;
+	float depth = in_front(o.p);
+	if (depth < 12.0)
+	{
+		return false;
+	}
+	bool large = o.shape == SHAPE_CLOUD;
+	int layer = int(LAYER + 0.5);
+	if (layer != LAYER_BURSTS && layer != LAYER_TREASURES && layer != LAYER_LEAVES)
+	{
+		vec2 side = abs(o.p.xz - CENTER.xz) / (0.5 * BOX_SIZE);
+		o.alpha *= falls(0.80, 1.0, max(side.x, side.y));
+	}
+	o.alpha *= large ? smoothstep(60.0, 420.0, depth) : smoothstep(14.0, 110.0, depth);
+	if (o.width > 0.0)
+	{
+		// Thinner than a pixel means fainter instead
+		float least = 0.62 * PIXEL * depth;
+		if (o.width < least)
+		{
+			o.alpha *= pow(o.width / least, 1.3);
+			o.width = least;
+		}
+		// What is very near is out of focus
+		if (!large)
+		{
+			float blurred = saturate(1.0 - depth / 260.0);
+			o.alpha *= 1.0 - 0.6 * blurred;
+			o.width *= 1.0 + 0.6 * blurred;
+		}
+		if (o.shape == SHAPE_STREAK)
+		{
+			vec3 across = cross(o.streak, rel);
+			float len = length(across);
+			if (len < 0.001)
+			{
+				return false;
+			}
+			o.a = o.streak * 0.5 + normalize(o.streak) * o.width;
+			o.b = across / len * o.width;
+		}
+		else
+		{
+			o.a = o.right * o.width;
+			o.b = o.up * o.width;
+		}
+	}
+	if (large)
+	{
+		o.extra = vec2(r.x * 41.0, NOW * 0.15);
+	}
+	return true;
+}
+
+void main()
+{
+	int layer = int(LAYER + 0.5);
+	uint n = uint(gl_InstanceID);
+	vec4 r = random4(n * 2u + uint(layer) * 65537u);
+	vec4 q = random4(n * 2u + 1u + uint(layer) * 65537u);
+	Particle o;
+	o.p = vec3_splat(0.0);
+	o.a = vec3_splat(0.0);
+	o.b = vec3_splat(0.0);
+	o.right = vec3(AXIS_X.x, AXIS_Y.x, AXIS_Z.x);
+	o.up = vec3(AXIS_X.y, AXIS_Y.y, AXIS_Z.y);
+	o.color = vec3_splat(1.0);
+	o.streak = vec3_splat(0.0);
+	o.width = 0.0;
+	o.alpha = 1.0;
+	o.extra = vec2_splat(0.0);
+	o.shape = SHAPE_DOT;
+	o.lands = false;
+
+	bool there;
+	if (layer == LAYER_RAIN_SPLASH)
+	{
+		there = splash_at(o, n, q);
+	}
+	else if (layer == LAYER_DRIFT)
+	{
+		there = drift_at(o, r, q);
+	}
+	else if (layer == LAYER_LEAVES)
+	{
+		there = leaf_at(o, n);
+	}
+	else if (layer == LAYER_BURSTS)
+	{
+		there = burst_at(o, n);
+	}
+	else if (layer == LAYER_TREASURES)
+	{
+		there = treasure_at(o, n);
+	}
+	else
+	{
+		there = other_at(o, n, r, q);
+	}
+	if (there)
+	{
+		there = finished(o, r);
+	}
+	vec4 at = vec4(2.0, 2.0, 0.0, 1.0); // Outside of the picture
+	if (there && o.alpha > 0.003)
+	{
+		at = to_clip(o.p + o.a * a_position.x + o.b * a_position.y);
+	}
+	gl_Position = at;
+	v_part = vec4(a_position.xy, o.extra);
+	v_part_color = vec4(o.color, saturate(o.alpha)); // Not multiplied by the alpha
+	v_shape = vec4(o.shape, 0.0, 0.0, 0.0);
+}

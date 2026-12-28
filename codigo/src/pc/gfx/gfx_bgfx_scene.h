@@ -27,8 +27,10 @@ struct CasterDraw {
 static struct {
     uint32_t width, height;
     int samples;           // For each pixel: 1, 2 or 4
-    struct Target scene, copy; // The copy has the depth as a color, and one sample
+    struct Target scene, copy;
     struct Target coarse, shadow;
+    struct Target marks;   // How footprints change the ground
+    struct Target distances, rough_occlusion, occlusion, bloom[2]; // Smaller
     bool started;
     bool behind_copied;    // The copy shows the scene without the water
     int water;             // The kind that was drawn last
@@ -38,7 +40,8 @@ static struct {
     float blown;           // The sum of the wind over time. Multiplying them would make everything jump when the wind changes.
     bgfx_vertex_buffer_handle_t triangle;
     bgfx_program_handle_t resolve, resolve_smooth, coarse_program, shadow_program, final, water_program;
-    bgfx_uniform_handle_t uniforms, caster_uniform, under, air, water_uniform, shadows, behind, behind_depth, coarse_depth;
+    bgfx_uniform_handle_t uniforms, caster_uniform, under, air, water_uniform, pools, shadows, behind, behind_depth, coarse_depth;
+    bgfx_uniform_handle_t effects, marks_texture, occlusion_texture, bloom_texture;
 } sScene;
 
 static bgfx_program_handle_t new_program(const bgfx_memory_t *vertex, const bgfx_memory_t *fragment) {
@@ -82,6 +85,12 @@ static void init_scene(enum Renderer renderer) {
     sScene.under = new_uniform("u_under", 1);
     sScene.air = new_uniform("u_air", 1);
     sScene.water_uniform = new_uniform("u_water", 3);
+    sScene.pools = new_uniform("u_pools", NUM_CASTLE_POOLS);
+    gCanDrawPuddles = true;
+    sScene.effects = new_uniform("u_effects", 2);
+    sScene.occlusion_texture = new_uniform("s_occlusion", 0);
+    sScene.bloom_texture = new_uniform("s_bloom", 0);
+    sScene.marks_texture = new_uniform("s_marks", 0);
     sScene.shadows = new_uniform("s_shadows", 0);
     sScene.behind = new_uniform("s_behind", 0);
     sScene.behind_depth = new_uniform("s_behind_depth", 0);
@@ -91,6 +100,22 @@ static void init_scene(enum Renderer renderer) {
     sScene.shadow.depth = new_target(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE, false, DEPTH_FORMAT, BGFX_TEXTURE_RT_WRITE_ONLY);
     sScene.shadow.buffer = new_buffer(&sScene.shadow, true);
     gCanCastShadows = true;
+}
+
+// Without depth
+static struct Target new_screen_target(int width, int height, bgfx_texture_format_t format, uint64_t flags) {
+    struct Target target = { .color = new_target(width, height, false, format, BGFX_TEXTURE_RT | flags), .depth = BGFX_INVALID_HANDLE };
+    target.buffer = new_buffer(&target, false);
+    return target;
+}
+
+// For copies of the scene: the depth is a color, and there is one sample
+static struct Target new_copy_target(void) {
+    struct Target target;
+    target.color = new_target(sWidth, sHeight, false, BGFX_TEXTURE_FORMAT_RGBA8, BGFX_TEXTURE_RT | SCREEN_FLAGS);
+    target.depth = new_target(sWidth, sHeight, false, BGFX_TEXTURE_FORMAT_R32F, BGFX_TEXTURE_RT | POINT_FLAGS);
+    target.buffer = new_buffer(&target, false);
+    return target;
 }
 
 // Those that have the size of the window
@@ -103,6 +128,12 @@ static void update_targets(void) {
         bgfx_destroy_frame_buffer(sScene.scene.buffer);
         bgfx_destroy_frame_buffer(sScene.copy.buffer);
         bgfx_destroy_frame_buffer(sScene.coarse.buffer);
+        bgfx_destroy_frame_buffer(sScene.marks.buffer);
+        bgfx_destroy_frame_buffer(sScene.distances.buffer);
+        bgfx_destroy_frame_buffer(sScene.rough_occlusion.buffer);
+        bgfx_destroy_frame_buffer(sScene.occlusion.buffer);
+        bgfx_destroy_frame_buffer(sScene.bloom[0].buffer);
+        bgfx_destroy_frame_buffer(sScene.bloom[1].buffer);
     }
     sScene.started = true;
     sScene.width = sWidth;
@@ -113,12 +144,17 @@ static void update_targets(void) {
     sScene.scene.color = new_target(sWidth, sHeight, false, BGFX_TEXTURE_FORMAT_RGBA8, flags);
     sScene.scene.depth = new_target(sWidth, sHeight, false, DEPTH_FORMAT, flags);
     sScene.scene.buffer = new_buffer(&sScene.scene, false);
-    sScene.copy.color = new_target(sWidth, sHeight, false, BGFX_TEXTURE_FORMAT_RGBA8, BGFX_TEXTURE_RT | SCREEN_FLAGS);
-    sScene.copy.depth = new_target(sWidth, sHeight, false, BGFX_TEXTURE_FORMAT_R32F, BGFX_TEXTURE_RT | POINT_FLAGS);
-    sScene.copy.buffer = new_buffer(&sScene.copy, false);
+    sScene.copy = new_copy_target();
     sScene.coarse.color = new_target(sWidth / 4, sHeight / 4, false, BGFX_TEXTURE_FORMAT_R32F, BGFX_TEXTURE_RT | POINT_FLAGS);
     sScene.coarse.depth = (bgfx_texture_handle_t) BGFX_INVALID_HANDLE;
     sScene.coarse.buffer = new_buffer(&sScene.coarse, false);
+    sScene.marks = new_screen_target(sWidth, sHeight, BGFX_TEXTURE_FORMAT_RGBA16F, POINT_FLAGS);
+    sScene.distances = new_screen_target(sWidth / 2, sHeight / 2, BGFX_TEXTURE_FORMAT_R32F, POINT_FLAGS);
+    sScene.rough_occlusion = new_screen_target(sWidth / 2, sHeight / 2, BGFX_TEXTURE_FORMAT_RG16F, POINT_FLAGS);
+    sScene.occlusion = new_screen_target(sWidth / 2, sHeight / 2, BGFX_TEXTURE_FORMAT_RG16F, POINT_FLAGS);
+    for (int i = 0; i < 2; i++) {
+        sScene.bloom[i] = new_screen_target(sWidth / 4, sHeight / 4, BGFX_TEXTURE_FORMAT_RGBA8, SCREEN_FLAGS);
+    }
 }
 
 // Each pass, and each change of the viewport, needs a view of its own. They are drawn in this order.
@@ -183,14 +219,18 @@ static void draw_screen(bgfx_program_handle_t program, uint64_t state) {
     bgfx_submit(sView, program, 0, BGFX_DISCARD_ALL);
 }
 
-// Afterwards other passes can read it
-static void copy_scene(void) {
-    next_view(sScene.copy.buffer, 0, 0, sWidth, sHeight, BGFX_CLEAR_NONE, 0);
+static void copy_scene_to(const struct Target *target) {
+    next_view(target->buffer, 0, 0, sWidth, sHeight, BGFX_CLEAR_NONE, 0);
     set_scene_uniforms();
     bgfx_set_texture(0, sTexUniforms[0], sScene.scene.color, POINT_FLAGS);
     bgfx_set_texture(1, sTexUniforms[1], sScene.scene.depth, POINT_FLAGS);
     draw_screen(sScene.samples > 1 ? sScene.resolve_smooth : sScene.resolve, WRITE_COLOR);
     sViewportChanged = true;
+}
+
+// Afterwards other passes can read it
+static void copy_scene(void) {
+    copy_scene_to(&sScene.copy);
 }
 
 /* Water */
@@ -219,6 +259,16 @@ static void mirrored_sky(float sky[3]) {
             sky[i] = fminf(sky[i], 1.0f);
         }
     }
+}
+
+// Where rain collects outside the castle, for shaders/puddles.sh
+static void set_pools(void) {
+    static const float pools[NUM_CASTLE_POOLS][3] = { CASTLE_POOLS };
+    float u[NUM_CASTLE_POOLS][4] = { { 0 } };
+    for (int i = 0; i < NUM_CASTLE_POOLS; i++) {
+        memcpy(u[i], pools[i], sizeof(pools[i]));
+    }
+    bgfx_set_uniform(sScene.pools, u, NUM_CASTLE_POOLS);
 }
 
 // Water needs to read what is behind it, so before the first one the scene is copied
@@ -250,6 +300,11 @@ static void set_water(const float average[4]) {
 
 static void draw_tree_shadows(void);
 static bool trees_have_shadows(void);
+static void draw_lamps(const struct Target *from);
+static bool draw_footprints(const struct Target *from);
+static bool draw_occlusion(const struct Target *from);
+static bool draw_bloom(const struct Target *from);
+static void draw_particles(void);
 
 static void gfx_bgfx_set_caster(int index) {
     sScene.caster = sInScene && index < gSceneEffects.num_casters ? index : 0;
@@ -296,10 +351,13 @@ static bool draw_shadow_map(void) {
 // What comes after this is the HUD
 static void gfx_bgfx_scene_end(void) {
     const struct SceneEffects *scene = &gSceneEffects;
-    float under[4] = { 0 }, air[4] = { 0, 0, SHADOW_MAP_SIZE, 0 };
+    float under[4] = { 0 }, air[4] = { 0, 0, SHADOW_MAP_SIZE, 0 }, effects[2][4] = { { 0 } };
 
     if (!sInScene) {
         return;
+    }
+    if (scene->valid && scene->particles.visible) {
+        draw_particles();
     }
     const bool shadows = draw_shadow_map();
     if (sScene.samples > 1) {
@@ -315,16 +373,31 @@ static void gfx_bgfx_scene_end(void) {
         air[1] = scene->open_sky && scene->day.night < 0.5f;
     }
     air[3] = shadows;
+    const struct Target *from = sScene.samples > 1 ? &sScene.copy : &sScene.scene;
+    effects[0][0] = draw_footprints(from);
+    if (scene->valid) {
+        for (int i = 0; i < 3; i++) {
+            effects[1][i] = scene->haze_color[i] * storm_dims(scene->haze_color);
+        }
+        effects[1][3] = configHaze ? scene->haze_density : 0.0f;
+        effects[0][1] = draw_occlusion(from);
+        effects[0][2] = draw_bloom(from);
+        effects[0][3] = configRealisticColor;
+    }
 
     next_view(sWindow, 0, 0, sWidth, sHeight, BGFX_CLEAR_DEPTH, 0);
     set_scene_uniforms();
     bgfx_set_uniform(sScene.under, under, 1);
     bgfx_set_uniform(sScene.air, air, 1);
-    const struct Target *from = sScene.samples > 1 ? &sScene.copy : &sScene.scene;
+    bgfx_set_uniform(sScene.effects, effects, 2);
     bgfx_set_texture(0, sTexUniforms[0], from->color, POINT_FLAGS);
     bgfx_set_texture(1, sTexUniforms[1], from->depth, POINT_FLAGS);
     bgfx_set_texture(2, sScene.shadows, sScene.shadow.color, SCREEN_FLAGS | BGFX_SAMPLER_MIP_POINT);
+    bgfx_set_texture(3, sScene.marks_texture, sScene.marks.color, POINT_FLAGS);
+    bgfx_set_texture(4, sScene.occlusion_texture, sScene.occlusion.color, POINT_FLAGS);
+    bgfx_set_texture(5, sScene.bloom_texture, sScene.bloom[0].color, SCREEN_FLAGS);
     draw_screen(sScene.final, WRITE_COLOR);
+    draw_lamps(from);
 
     sInScene = false;
     sViewportChanged = true;

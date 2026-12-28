@@ -40,6 +40,7 @@ flat vec4 v_flat6 : TEXCOORD15 = vec4(0.0, 0.0, 0.0, 0.0);
 vec4 i_data0 : TEXCOORD31;
 vec4 i_data1 : TEXCOORD30;
 vec4 i_data2 : TEXCOORD29;
+vec4 i_data3 : TEXCOORD28;
 
 // Water
 vec3 v_place  : TEXCOORD6 = vec3(0.0, 0.0, 0.0);
@@ -57,3 +58,14 @@ vec4 v_direction   : TEXCOORD1 = vec4(0.0, 0.0, 0.0, 0.0);
 vec4 v_facing      : TEXCOORD2 = vec4(0.0, 0.0, 0.0, 0.0);
 vec4 v_leaf        : TEXCOORD3 = vec4(0.0, 0.0, 0.0, 0.0);
 vec4 v_light       : TEXCOORD4 = vec4(0.0, 0.0, 0.0, 0.0);
+
+// Lamps
+vec3 v_at           : TEXCOORD0 = vec3(0.0, 0.0, 0.0);
+flat vec4 v_lamp0   : TEXCOORD1 = vec4(0.0, 0.0, 0.0, 0.0);
+flat vec4 v_lamp1   : TEXCOORD2 = vec4(0.0, 0.0, 0.0, 0.0);
+flat vec4 v_lamp2   : TEXCOORD3 = vec4(0.0, 0.0, 0.0, 0.0);
+
+// Particles
+vec4 v_part       : TEXCOORD0 = vec4(0.0, 0.0, 0.0, 0.0);
+vec4 v_part_color : TEXCOORD1 = vec4(0.0, 0.0, 0.0, 0.0);
+flat vec4 v_shape : TEXCOORD2 = vec4(0.0, 0.0, 0.0, 0.0);

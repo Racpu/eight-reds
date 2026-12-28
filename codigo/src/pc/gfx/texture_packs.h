@@ -11,6 +11,8 @@
 
 #include <bgfx/c99/bgfx.h>
 
+#define HD_SHAPE_SIZE 256
+
 // An image that is loaded when it's used, and forgotten when it hasn't been for a while. Is never freed itself.
 struct HdImage {
     bgfx_texture_handle_t handle; // Only while it's ready
@@ -22,6 +24,9 @@ struct HdImage {
     uint32_t file_size;
     int sky_tile; // Only this one of a whole sky, or -1
     uint8_t *pixels;
+    // If it has holes: how solid each pixel of a small version is, at most HD_SHAPE_SIZE wide and high. Stays when it's forgotten.
+    uint8_t *shape;
+    int shape_width, shape_height;
     struct HdImage *next;
 };
 
@@ -67,6 +72,9 @@ struct HdImage *hd_textures_find(const uint8_t *data, size_t size);
 
 // Whether this is an original texture of the railings in the castle
 bool hd_textures_railing(const uint8_t *data, size_t size);
+
+// Whether this is an original texture of gratings, grilles or chains
+bool hd_textures_bars(const uint8_t *data, size_t size);
 
 // Whether this is an original texture of short grass (1), flowers (2) or the sides of a flower bed (3)
 int hd_textures_lawn(const uint8_t *data, size_t size);

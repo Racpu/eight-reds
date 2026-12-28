@@ -170,6 +170,11 @@ static void set_grass_uniforms(const float *vertex, float spacing, bool meadow) 
     u[3][3] = scene->droop;
     u[4][0] = meadow;
     u[4][1] = scene->num_flat_tracks;
+    u[4][2] = scene->open_sky && sScene.caster == 0 ? scene->mud : 0.0f;
+    u[4][3] = scene->chosen_pools;
+    if (u[4][2] > 0.0f) {
+        set_pools();
+    }
     memcpy(u[2], sGrassPlace, sizeof(u[2]));
     for (int i = scene->num_prints - 1, n = 0; i >= 0; i--) {
         const struct ScenePrint *print = &scene->prints[i];

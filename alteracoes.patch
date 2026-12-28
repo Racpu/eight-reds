@@ -223,7 +223,7 @@ index e20064c..0c27808 100644
 +    Vec3f prevShadowPos;
 +    u32 prevShadowPosTimestamp;
 diff --git a/src/engine/level_script.c b/src/engine/level_script.c
-index 70bf675..52c800e 100644
+index 70bf675..b98d413 100644
 --- a/src/engine/level_script.c
 +++ b/src/engine/level_script.c
 @@ -26,0 +27,3 @@
@@ -235,19 +235,21 @@ index 70bf675..52c800e 100644
 +
 @@ -328,0 +334 @@ static void level_cmd_init_level(void) {
 +    bcopy(gLoadedGraphNodes, sModelsOutsideLevel, sizeof(sModelsOutsideLevel));
-@@ -337,0 +344,3 @@ static void level_cmd_clear_level(void) {
+@@ -336,0 +343 @@ static void level_cmd_clear_level(void) {
++    clear_all_surfaces();
+@@ -337,0 +345,3 @@ static void level_cmd_clear_level(void) {
 +    // The models of the level are gone. An object that uses one of them in a level that doesn't load it
 +    // must find nothing, instead of memory that now belongs to something else.
 +    bcopy(sModelsOutsideLevel, gLoadedGraphNodes, sizeof(sModelsOutsideLevel));
-@@ -408,0 +418,3 @@ static void level_cmd_load_model_from_dl(void) {
+@@ -408,0 +419,3 @@ static void level_cmd_load_model_from_dl(void) {
 +#ifndef TARGET_N64
 +        hd_models_register(val1, gLoadedGraphNodes[val1], val3);
 +#endif
-@@ -419,0 +432,3 @@ static void level_cmd_load_model_from_geo(void) {
+@@ -419,0 +433,3 @@ static void level_cmd_load_model_from_geo(void) {
 +#ifndef TARGET_N64
 +        hd_models_register(arg0, gLoadedGraphNodes[arg0], arg1);
 +#endif
-@@ -441,0 +457,3 @@ static void level_cmd_23(void) {
+@@ -441,0 +458,3 @@ static void level_cmd_23(void) {
 +#ifndef TARGET_N64
 +        hd_models_register(model, gLoadedGraphNodes[model], NULL);
 +#endif
@@ -327,23 +329,38 @@ index 318a804..ce57cf1 100644
 +            return &s;
 +        }
 diff --git a/src/engine/surface_load.c b/src/engine/surface_load.c
-index 9a5f177..d4c03f6 100644
+index 9a5f177..4a22515 100644
 --- a/src/engine/surface_load.c
 +++ b/src/engine/surface_load.c
 @@ -15,0 +16 @@
 +#include "math_util.h"
 @@ -16,0 +18 @@
 +#include "game/game_init.h"
-@@ -385,0 +388,5 @@ static struct Surface *read_surface_data(s16 *vertexData, s16 **vertexIndices) {
+@@ -127,0 +130,8 @@ static void clear_static_surfaces(void) {
++/**
++ * When the level goes away its surfaces do too, but its last picture can still be drawn, and quicksand.c looks at them.
++ */
++void clear_all_surfaces(void) {
++    clear_static_surfaces();
++    clear_spatial_partition(&gDynamicSurfacePartition[0][0]);
++}
++
+@@ -385,0 +396,5 @@ static struct Surface *read_surface_data(s16 *vertexData, s16 **vertexIndices) {
 +    vec3s_copy(surface->prevVertex1, surface->vertex1);
 +    vec3s_copy(surface->prevVertex2, surface->vertex2);
 +    vec3s_copy(surface->prevVertex3, surface->vertex3);
 +    surface->modifiedTimestamp = gGlobalTimer;
 +
-@@ -846,0 +854 @@ void load_object_collision_model(void) {
+@@ -846,0 +862 @@ void load_object_collision_model(void) {
 +        gCurrentObject->header.gfx.node.flags &= ~GRAPH_RENDER_FAR;
-@@ -848,0 +857 @@ void load_object_collision_model(void) {
+@@ -848,0 +865 @@ void load_object_collision_model(void) {
 +        gCurrentObject->header.gfx.node.flags |= GRAPH_RENDER_FAR;
+diff --git a/src/engine/surface_load.h b/src/engine/surface_load.h
+index e41a04a..dcd72e9 100644
+--- a/src/engine/surface_load.h
++++ b/src/engine/surface_load.h
+@@ -36,0 +37 @@ void alloc_surface_pools(void);
++void clear_all_surfaces(void);
 diff --git a/src/game/area.c b/src/game/area.c
 index c5660ca..4da0ab6 100644
 --- a/src/game/area.c

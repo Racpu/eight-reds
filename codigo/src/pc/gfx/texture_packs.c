@@ -206,6 +206,33 @@ static bool ends_with(const char *text, const char *end) {
     return a >= b && strcmp(text + a - b, end) == 0;
 }
 
+static void keep_shape(struct HdImage *image) {
+    int width = image->width, height = image->height;
+    const uint8_t *pixels = image->pixels;
+    bool holes = false;
+
+    for (int i = 1; i < image->mips && (width > HD_SHAPE_SIZE || height > HD_SHAPE_SIZE); i++) {
+        pixels += (size_t) 4 * width * height;
+        width = width > 1 ? width / 2 : 1;
+        height = height > 1 ? height / 2 : 1;
+    }
+    if (image->shape != NULL || width > HD_SHAPE_SIZE || height > HD_SHAPE_SIZE) {
+        return;
+    }
+    for (int i = 0; i < width * height && !holes; i++) {
+        holes = pixels[4 * i + 3] < 128;
+    }
+    uint8_t *shape = holes ? malloc(width * height) : NULL;
+    if (shape != NULL) {
+        for (int i = 0; i < width * height; i++) {
+            shape[i] = pixels[4 * i + 3];
+        }
+        image->shape_width = width;
+        image->shape_height = height;
+        image->shape = shape;
+    }
+}
+
 static void load_image(struct HdImage *image) {
     int width, height, channels;
     uint32_t size = image->file_size;
@@ -240,6 +267,9 @@ static void load_image(struct HdImage *image) {
         image->mips = mips;
     }
     image->pixels = pixels;
+    if (pixels != NULL && image->sky_tile < 0 && !ends_with(image->path, "_relevo.png")) {
+        keep_shape(image);
+    }
 }
 
 static int run_loader(void *argument) {
@@ -564,6 +594,18 @@ static int which_of(const uint8_t *data, size_t size, const char *const *names, 
 bool hd_textures_railing(const uint8_t *data, size_t size) {
     static const char *const names[] = { "textures/inside/inside_castle_textures.08800.rgba16" };
     return which_of(data, size, names, 1) >= 0;
+}
+
+bool hd_textures_bars(const uint8_t *data, size_t size) {
+    static const char *const names[] = {
+        "actors/haunted_cage/bbh_cage_bars.rgba16", "levels/bbh/2.rgba16", "levels/bitfs/0.rgba16", "levels/bob/0.rgba16", "levels/castle_grounds/0.rgba16",
+        "levels/ddd/1.rgba16", "levels/jrb/0.rgba16", "levels/ssl/4.rgba16", "levels/vcutm/0.rgba16", "textures/cave/hmc_textures.01000.rgba16",
+        "textures/fire/lll_textures.00000.rgba16", "textures/fire/lll_textures.00800.rgba16", "textures/generic/bob_textures.00000.rgba16",
+        "textures/generic/bob_textures.08800.rgba16", "textures/grass/wf_textures.00000.rgba16", "textures/machine/ttc_textures.00000.rgba16",
+        "textures/outside/castle_grounds_textures.05800.rgba16", "textures/sky/rr_textures.03800.rgba16", "textures/spooky/bbh_textures.00000.rgba16",
+        "textures/spooky/bbh_textures.08000.rgba16",
+    };
+    return which_of(data, size, names, sizeof(names) / sizeof(names[0])) >= 0;
 }
 
 int hd_textures_lawn(const uint8_t *data, size_t size) {

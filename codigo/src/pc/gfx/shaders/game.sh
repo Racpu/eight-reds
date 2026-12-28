@@ -15,8 +15,7 @@ float random3(vec3 value)
 	return fract(sin(dot(sin(value), vec3(12.9898, 78.233, 37.719))) * 143758.5453);
 }
 
-// Shine is light that comes on top, or less than 0 for what has none
-vec4 combined(vec4 tex0, vec4 tex1, vec3 shine, vec4 fog, vec4 in1, vec4 in2, vec4 in3, vec4 in4, vec2 pixel)
+vec4 mixed_inputs(vec4 tex0, vec4 tex1, vec4 in1, vec4 in2, vec4 in3, vec4 in4)
 {
 	vec4 texel;
 
@@ -41,11 +40,12 @@ vec4 combined(vec4 tex0, vec4 tex1, vec3 shine, vec4 fog, vec4 in1, vec4 in2, ve
 			texel.a = 1.0;
 		}
 	}
-	if (shine.x >= 0.0)
-	{
-		texel.rgb = saturate(texel.rgb);
-		texel.rgb += shine * (vec3_splat(1.0) - texel.rgb);
-	}
+	return texel;
+}
+
+// And noise
+vec4 with_fog(vec4 texel, vec4 fog, vec2 pixel)
+{
 	if (u_options.y > 0.5)
 	{
 		texel.rgb = mix(texel.rgb, fog.rgb, fog.a);
@@ -55,6 +55,18 @@ vec4 combined(vec4 tex0, vec4 tex1, vec3 shine, vec4 fog, vec4 in1, vec4 in2, ve
 		texel.a *= floor(random3(vec3(floor(pixel * (240.0 / u_frame.y)), u_frame.x)) + 0.5);
 	}
 	return texel;
+}
+
+// Shine is light that comes on top, or less than 0 for what has none
+vec4 combined(vec4 tex0, vec4 tex1, vec3 shine, vec4 fog, vec4 in1, vec4 in2, vec4 in3, vec4 in4, vec2 pixel)
+{
+	vec4 texel = mixed_inputs(tex0, tex1, in1, in2, in3, in4);
+	if (shine.x >= 0.0)
+	{
+		texel.rgb = saturate(texel.rgb);
+		texel.rgb += shine * (vec3_splat(1.0) - texel.rgb);
+	}
+	return with_fog(texel, fog, pixel);
 }
 
 vec4 game_color(vec2 tex, vec4 fog, vec4 in1, vec4 in2, vec4 in3, vec4 in4, vec2 pixel)

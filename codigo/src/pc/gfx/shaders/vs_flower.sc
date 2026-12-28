@@ -20,6 +20,7 @@ void main()
 	vec3 up = vec3(t.lean.x, sqrt(max(1.0 - dot(t.lean, t.lean), 0.0)), t.lean.y);
 	vec3 pound = pounded(p);
 	vec2 push = mix(t.push, pound.xy * 0.95, pound.z);
+	grown *= outside_mud(before_turn(p), up);
 
 	// Mostly small yellow ones, with larger pink and white ones between them, like in the original image
 	bool large = r0 > 0.84;

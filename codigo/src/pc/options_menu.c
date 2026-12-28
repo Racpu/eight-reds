@@ -33,12 +33,12 @@ static s8 sSlot;       // Which of the two keys of an action
 static s8 sListening;  // Waiting for the new key
 
 static const char *const sSchemes[] = { "Jogo de PC", "Original", "Proprio" };
-#ifdef ENABLE_METAL
+#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
 static const char *const sQuality[] = { "Baixa", "Media", "Alta", "Maxima", "Propria" };
 #endif
 static const char *const sOffOn[] = { "Nao", "Sim" };
 static const char *const sWeather[] = { "Automatico", "Desligado", "Suave", "Normal", "Forte" };
-#ifdef ENABLE_METAL
+#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
 static const char *const sDaytime[] = { "Sempre dia", "Automatico", "Por do sol", "Noite" };
 #endif
 static const char *const sGrass[] = { "Nao", "Normal", "Densa" };
@@ -98,11 +98,13 @@ static const char *const sActions[NUM_ACTIONS] = {
     "Camara: cima", "Camara: baixo", "Camara: esquerda", "Camara: direita", "Camara: modo",
 };
 
-#ifdef ENABLE_METAL
+#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
 // The resolution is apart, on the same page
 static const struct { unsigned int *value; unsigned int levels[4]; } sQualityLists[] = {
     { &configAntialiasing, { 1, 2, 4, 4 } },
+#ifdef ENABLE_METAL
     { &configFilter, { 1, 2, 3, 4 } },
+#endif
     { &configRelief, { 0, 1, 1, 1 } },
     { &configGrass, { 0, 1, 1, 2 } },
     { &configParticles, { 0, 1, 1, 2 } },
@@ -161,7 +163,7 @@ static const struct {
     s32 count;
     const char *help;
 } sOptions[] = {
-#ifdef ENABLE_METAL
+#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
     { PAGE_GRAPHICS, "Qualidade", OPTION_QUALITY, NULL, NULL, 4, "Muda varias opcoes de uma vez" },
 #endif
     { PAGE_GRAPHICS, "Ecra inteiro", OPTION_FULLSCREEN, &configFullscreen, sOffOn, 2, FULLSCREEN_HELP },
@@ -175,7 +177,7 @@ static const struct {
     { PAGE_GRAPHICS, "Resolucao 3D", OPTION_RESOLUTION, &configResolution, NULL, 4, "" },
 #endif
     { PAGE_GRAPHICS, "Tempo", OPTION_LIST, &configWeather, sWeather, 5, "Automatico: muda conforme o nivel" },
-#ifdef ENABLE_METAL
+#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
     { PAGE_GRAPHICS, "Dia e noite", OPTION_LIST, &configDaytime, sDaytime, 4, "Castelo e niveis 1, 2, 12, 13. Dia: 20 minutos" },
 #endif
     { PAGE_CONTROLS, "Esquema", OPTION_SCHEME, NULL, NULL, 2, "" },
@@ -206,21 +208,17 @@ static const struct {
     { PAGE_SCENERY, "Relva em 3D", OPTION_LIST, &configGrass, sGrass, 3, "Mexe com o vento e com os passos" },
     { PAGE_SCENERY, "Arvores reais", OPTION_BOOL, &configTrees, sOffOn, 2, "Com folhas, vento, chuva e neve" },
     { PAGE_SCENERY, "Sombras reais", OPTION_BOOL, &configShadows, sOffOn, 2, "Com a forma das personagens" },
-#endif
-#ifdef ENABLE_METAL
     { PAGE_SCENERY, "Pegadas", OPTION_BOOL, &configFootprints, sOffOn, 2, "E marcas de deslizar, em chao mole" },
     { PAGE_SCENERY, "Pocas e lama", OPTION_BOOL, &configPuddles, sOffOn, 2, "Quando chove, e a lama fica depois" },
     { PAGE_SCENERY, "Estrelas e moedas", OPTION_BOOL, &configTreasures, sOffOn, 2, "Cores mais vivas, luz e cintilas" },
     { PAGE_SCENERY, "Personagem e o tempo", OPTION_BOOL, &configPlayerWeather, sOffOn, 2, "Fica molhado, com neve, e o chapeu mexe" },
-#endif
-#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
     { PAGE_SCENERY, "Agua realista", OPTION_BOOL, &configWater, sOffOn, 2, "Ondas, reflexos e profundidade" },
 #endif
     { PAGE_EFFECTS, "Chuva", OPTION_BOOL, &configRain, sOffOn, 2, "So onde faz sentido chover" },
     { PAGE_EFFECTS, "Nuvens a mexer", OPTION_BOOL, &configClouds, sOffOn, 2, "Andam com o vento e escurecem com a chuva" },
     { PAGE_EFFECTS, "Vento", OPTION_BOOL, &configWind, sOffOn, 2, "Folhas, areia e rajadas" },
     { PAGE_EFFECTS, "Vento empurra", OPTION_BOOL, &configWindPush, sOffOn, 2, "So o vento forte, e so um pouco" },
-#ifdef ENABLE_METAL
+#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
     { PAGE_EFFECTS, "Particulas", OPTION_LIST, &configParticles, sParticles, 3, "Gotas, flocos, areia, folhas e bolhas" },
     { PAGE_EFFECTS, "Nevoeiro ao longe", OPTION_BOOL, &configHaze, sOffOn, 2, "Da distancia as montanhas" },
     { PAGE_EFFECTS, "Sombras de contacto", OPTION_BOOL, &configAmbientOcclusion, sOffOn, 2, "Escurece cantos e apoios" },
@@ -242,6 +240,15 @@ static bool is_option(s32 row) {
     return row >= 0 && row < ROW_ACTION;
 }
 
+#ifdef ENABLE_BGFX
+// The old renderer doesn't know what these are about
+static bool needs_effects(s32 option) {
+    const void *value = sOptions[option].value;
+    return sOptions[option].type == OPTION_QUALITY || value == &configAntialiasing || value == &configDaytime || value == &configParticles || value == &configHaze
+           || value == &configAmbientOcclusion || value == &configBloom || value == &configRealisticColor;
+}
+#endif
+
 static s32 page_rows(s8 *rows) {
     s32 n = 0;
 
@@ -250,8 +257,8 @@ static s32 page_rows(s8 *rows) {
     }
     for (s32 i = 0; i < NUM_OPTIONS; i++) {
 #ifdef ENABLE_BGFX
-        if (sOptions[i].type == OPTION_SAMPLES && gfx_bgfx_current() == RENDERER_CLASSIC) {
-            continue; // Not in the old one
+        if (gfx_bgfx_current() == RENDERER_CLASSIC && needs_effects(i)) {
+            continue;
         }
 #endif
         if (sOptions[i].page == (enum Page) sPage) {
@@ -361,7 +368,7 @@ static void change_option(s32 index, s32 step) {
             controls_set_scheme(controls_scheme() == SCHEME_PC ? SCHEME_ORIGINAL : SCHEME_PC);
             break;
         case OPTION_QUALITY:
-#ifdef ENABLE_METAL
+#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
             value = current_quality();
             set_quality(value == 4 ? 2 : (value + step + count) % count);
 #endif
@@ -418,7 +425,7 @@ static void option_text(s32 index, char *buf, size_t size) {
             snprintf(buf, size, "%s", sSchemes[controls_scheme()]);
             break;
         case OPTION_QUALITY:
-#ifdef ENABLE_METAL
+#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
             snprintf(buf, size, "%s", sQuality[current_quality()]);
 #endif
             break;

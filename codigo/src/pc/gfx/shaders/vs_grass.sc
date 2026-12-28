@@ -26,6 +26,7 @@ void main()
 	vec3 pound = pounded(p);
 	vec2 push = mix(t.push, pound.xy * 0.95, pound.z);
 	vec3 place = before_turn(p);
+	grown *= outside_mud(place, up);
 	float patches = noise3(place / 260.0 + vec3_splat(3.0));
 	float height = (9.0 + 9.0 * r0) * (0.7 + 0.6 * patches) * grown * (1.0 - 0.45 * pound.z);
 
