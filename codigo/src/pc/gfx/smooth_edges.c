@@ -75,6 +75,9 @@ bool smooth_edges_wanted(const void *vertices) {
     const uintptr_t first = (uintptr_t) &__ImageBase;
     const IMAGE_NT_HEADERS *headers = (const IMAGE_NT_HEADERS *) (first + __ImageBase.e_lfanew);
     return (uintptr_t) vertices >= first && (uintptr_t) vertices < first + headers->OptionalHeader.SizeOfImage;
+#elif defined(__linux__)
+    extern char __executable_start[], _end[];
+    return (uintptr_t) vertices >= (uintptr_t) __executable_start && (uintptr_t) vertices < (uintptr_t) _end;
 #else
     (void) vertices;
     return false;

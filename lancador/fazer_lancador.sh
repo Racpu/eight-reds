@@ -18,13 +18,15 @@ strip -S "$app/Contents/MacOS/launcher"
 clang -fobjc-arc -framework Cocoa "$aqui/icone.m" -o "$temp/icone"
 "$temp/icone" "$temp/icone.iconset"
 iconutil -c icns "$temp/icone.iconset" -o "$app/Contents/Resources/icone.icns"
-cp "$aqui"/{construir.sh,transferir.py,imagens_dos_modelos.py,transferencias.txt,CREDITOS.txt,LICENCA.txt} "$app/Contents/Resources/"
+cp "$aqui"/{construir.sh,bgfx_unix.sh,transferir.py,imagens_dos_modelos.py,transferencias.txt,CREDITOS.txt,LICENCA.txt} "$app/Contents/Resources/"
 if [ -f "$aqui/../alteracoes.patch" ]; then # No repositorio ja estao feitas
     cp -R "$aqui/../alteracoes.patch" "$aqui/../codigo" "$app/Contents/Resources/"
 else
     "$aqui/fazer_alteracoes.sh" "$app/Contents/Resources"
 fi
-cp "$aqui"/{LEIA-ME.txt,CREDITOS.txt,LICENCA.txt} "$pasta/"
+cp "$aqui/LEIA-ME.txt" "$pasta/README.txt"
+cp "$aqui/CREDITOS.txt" "$pasta/CREDITS.txt"
+cp "$aqui/LICENCA.txt" "$pasta/LICENSE.txt"
 cat >"$app/Contents/Info.plist" <<'FIM'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -35,13 +37,13 @@ cat >"$app/Contents/Info.plist" <<'FIM'
     <key>CFBundleIconFile</key><string>icone</string>
     <key>CFBundleIdentifier</key><string>io.github.eight-reds-launcher</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleDevelopmentRegion</key><string>pt-PT</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleShortVersionString</key><string>1.0</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>11.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
     <key>NSHighResolutionCapable</key><true/>
-    <key>NSHumanReadableCopyright</key><string>Projeto de fãs, sem ligação à Nintendo.</string>
+    <key>NSHumanReadableCopyright</key><string>Fan project, not affiliated with Nintendo.</string>
 </dict>
 </plist>
 FIM

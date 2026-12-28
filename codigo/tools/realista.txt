@@ -1,4 +1,4 @@
-# Realistic pack made with photographs from Poly Haven (CC0), and images that keep the original look. See make_texture_pack.m
+# Realistic pack made with photographs from Poly Haven (CC0), and images that keep the original look. See make_texture_pack.c
 photo aerial_grass_rock natural 900 0.016 .3 .6 .1
 photo aerial_sand natural 900 0.016 .3 .6 .1
 photo brown_planks_03 uv 0 .012 .3 .6 .1

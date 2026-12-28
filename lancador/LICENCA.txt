@@ -1,6 +1,6 @@
-Esta licença cobre apenas o launcher e o código próprio deste projeto (a pasta codigo e as linhas acrescentadas em
-alteracoes.patch). Não cobre o código do sm64-port, em que as alterações se aplicam, nem as texturas, os
-modelos ou qualquer conteúdo da Nintendo. Ver CREDITOS.txt.
+This license covers only the launcher and this project's own code (the "codigo" folder and the lines added in
+alteracoes.patch). It doesn't cover the sm64-port code, to which the changes are applied, nor the textures, the
+models or any Nintendo content. See the credits file.
 
 MIT License
 

@@ -79,46 +79,46 @@ static NSStackView *row(NSArray<NSView *> *views) {
     NSMenu *bar = [NSMenu new], *menu = [NSMenu new], *edit = [NSMenu new];
     [bar addItem:[NSMenuItem new]];
     [bar addItem:[NSMenuItem new]];
-    [menu addItemWithTitle:@"Créditos e licenças" action:@selector(showCredits:) keyEquivalent:@""].target = self;
+    [menu addItemWithTitle:@"Credits and licenses" action:@selector(showCredits:) keyEquivalent:@""].target = self;
     [menu addItem:NSMenuItem.separatorItem];
-    [menu addItemWithTitle:@"Sair do Eight Reds Launcher" action:@selector(terminate:) keyEquivalent:@"q"];
-    [edit addItemWithTitle:@"Copiar" action:@selector(copy:) keyEquivalent:@"c"];
-    [edit addItemWithTitle:@"Fechar janela" action:@selector(performClose:) keyEquivalent:@"w"];
-    edit.title = @"Edição";
+    [menu addItemWithTitle:@"Quit Eight Reds Launcher" action:@selector(terminate:) keyEquivalent:@"q"];
+    [edit addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];
+    [edit addItemWithTitle:@"Close Window" action:@selector(performClose:) keyEquivalent:@"w"];
+    edit.title = @"Edit";
     bar.itemArray[0].submenu = menu;
     bar.itemArray[1].submenu = edit;
     NSApp.mainMenu = bar;
 
     NSColor *soft = NSColor.secondaryLabelColor;
-    _romLabel = label(@"Nenhuma ROM escolhida. Também a podes arrastar para esta janela.", 13, NSFontWeightRegular, soft);
-    _chooseButton = [self button:@"Escolher ROM…" action:@selector(chooseRom:)];
-    _textures = [self option:@"Texturas realistas (440 MB, Poly Haven e SM64 Reloaded)"];
-    _models = [self option:@"Personagens em HD (64 MB, Render96)"];
-    _cleanUp = [self option:@"Apagar os ficheiros temporários no fim"];
+    _romLabel = label(@"No ROM chosen. You can also drag it onto this window.", 13, NSFontWeightRegular, soft);
+    _chooseButton = [self button:@"Choose ROM…" action:@selector(chooseRom:)];
+    _textures = [self option:@"Realistic textures (440 MB, Poly Haven and SM64 Reloaded)"];
+    _models = [self option:@"HD characters (64 MB, Render96)"];
+    _cleanUp = [self option:@"Delete the temporary files at the end"];
     _progress = [NSProgressIndicator new];
     _progress.indeterminate = NO;
     _progress.maxValue = 1;
     _status = label(@"", 13, NSFontWeightRegular, NSColor.labelColor);
-    _mainButton = [self button:@"Compilar" action:@selector(start:)];
-    _playButton = [self button:@"Jogar" action:@selector(play:)];
-    _logButton = [self button:@"Ver registo" action:@selector(showLog:)];
-    NSButton *credits = [self button:@"Créditos e licenças" action:@selector(showCredits:)];
+    _mainButton = [self button:@"Build" action:@selector(start:)];
+    _playButton = [self button:@"Play" action:@selector(play:)];
+    _logButton = [self button:@"Show log" action:@selector(showLog:)];
+    NSButton *credits = [self button:@"Credits and licenses" action:@selector(showCredits:)];
     NSView *space = [NSView new];
     [space setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
     NSStackView *buttons = row(@[ credits, _logButton, space, _playButton, _mainButton ]);
 
     NSStackView *all = [NSStackView stackViewWithViews:@[
         label(@"Eight Reds Launcher", 24, NSFontWeightBold, NSColor.labelColor),
-        label(@"Compila o jogo neste Mac, a partir da tua cópia. Não traz a ROM nem nada tirado dela.", 13, NSFontWeightRegular, soft),
-        label(@"1. A tua ROM", 14, NSFontWeightSemibold, NSColor.labelColor),
-        label(@"Versão US, em .z64, .v64 ou .n64. Fica no teu Mac e não é enviada para lado nenhum.", 12, NSFontWeightRegular, soft),
+        label(@"Builds the game on this Mac, from your own copy. It doesn't include the ROM or anything taken from it.", 13, NSFontWeightRegular, soft),
+        label(@"1. Your ROM", 14, NSFontWeightSemibold, NSColor.labelColor),
+        label(@"US version, as .z64, .v64 or .n64. It stays on your Mac and isn't sent anywhere.", 12, NSFontWeightRegular, soft),
         row(@[ _chooseButton, _romLabel ]),
-        label(@"2. O que instalar", 14, NSFontWeightSemibold, NSColor.labelColor),
+        label(@"2. What to install", 14, NSFontWeightSemibold, NSColor.labelColor),
         _textures, _models, _cleanUp,
-        label(@"As texturas e as personagens são descarregadas dos sítios dos autores. As do SM64 Reloaded e do Render96 não têm licença indicada: são só para uso pessoal.", 12, NSFontWeightRegular, soft),
-        label(@"3. Compilar", 14, NSFontWeightSemibold, NSColor.labelColor),
+        label(@"The textures and characters are downloaded from their authors' sites. SM64 Reloaded and Render96 state no license: they are for personal use only.", 12, NSFontWeightRegular, soft),
+        label(@"3. Build", 14, NSFontWeightSemibold, NSColor.labelColor),
         _progress, _status, buttons,
-        label(@"Projeto de fãs, gratuito. Não é afiliado, patrocinado nem aprovado pela Nintendo. Precisas de uma cópia legal do jogo original.", 11, NSFontWeightRegular, soft),
+        label(@"Free fan project. Not affiliated with, sponsored or endorsed by Nintendo. You need a legal copy of the original game.", 11, NSFontWeightRegular, soft),
     ]];
     all.orientation = NSUserInterfaceLayoutOrientationVertical;
     all.alignment = NSLayoutAttributeLeading;
@@ -163,7 +163,7 @@ static NSStackView *row(NSArray<NSView *> *views) {
     [_window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
     [self refresh];
-    if ([NSFileManager.defaultManager fileExistsAtPath:app_path()]) [self say:@"O jogo já está instalado neste Mac. Podes jogar ou compilar outra vez." bad:NO];
+    if ([NSFileManager.defaultManager fileExistsAtPath:app_path()]) [self say:@"The game is already installed on this Mac. You can play or build it again." bad:NO];
 }
 
 - (BOOL)busy {
@@ -173,7 +173,7 @@ static NSStackView *row(NSArray<NSView *> *views) {
 - (void)refresh {
     BOOL busy = self.busy, installed = [NSFileManager.defaultManager fileExistsAtPath:app_path()];
     for (NSButton *b in @[ _chooseButton, _textures, _models, _cleanUp ]) b.enabled = !busy;
-    _mainButton.title = busy ? @"Cancelar" : installed ? @"Compilar outra vez" : @"Compilar";
+    _mainButton.title = busy ? @"Cancel" : installed ? @"Build again" : @"Build";
     _mainButton.enabled = busy || _rom != nil;
     _mainButton.keyEquivalent = installed || busy ? @"" : @"\r";
     _playButton.hidden = !installed;
@@ -191,8 +191,8 @@ static NSStackView *row(NSArray<NSView *> *views) {
 
 - (void)chooseRom:(id)sender {
     NSOpenPanel *panel = [NSOpenPanel openPanel];
-    panel.message = @"Escolhe a tua ROM (versão US)";
-    panel.prompt = @"Escolher";
+    panel.message = @"Choose your ROM (US version)";
+    panel.prompt = @"Choose";
     NSMutableArray<UTType *> *types = [NSMutableArray array];
     for (NSString *e in @[ @"z64", @"v64", @"n64", @"rom", @"bin" ]) {
         UTType *t = [UTType typeWithFilenameExtension:e];
@@ -237,11 +237,11 @@ static NSString *sha1(NSData *data) {
     BOOL good = data != nil && [sha1(data) isEqual:ROM_SHA1];
     _rom = good ? data : nil;
     if (good) {
-        _romLabel.stringValue = [NSString stringWithFormat:@"✓ %@ é a versão US certa.", url.lastPathComponent];
+        _romLabel.stringValue = [NSString stringWithFormat:@"✓ %@ is the right US version.", url.lastPathComponent];
         _romLabel.textColor = NSColor.systemGreenColor;
-        if (![NSFileManager.defaultManager fileExistsAtPath:app_path()]) [self say:@"Tudo pronto para compilar." bad:NO];
+        if (![NSFileManager.defaultManager fileExistsAtPath:app_path()]) [self say:@"Ready to build." bad:NO];
     } else {
-        _romLabel.stringValue = [NSString stringWithFormat:@"✗ %@ não é a versão US original (o código SHA-1 não corresponde).", url.lastPathComponent];
+        _romLabel.stringValue = [NSString stringWithFormat:@"✗ %@ is not the original US version (the SHA-1 code doesn't match).", url.lastPathComponent];
         _romLabel.textColor = NSColor.systemRedColor;
         [self say:@"" bad:NO];
     }
@@ -275,7 +275,7 @@ static BOOL has_tools(void) {
     _waitingForTools = YES;
     _progress.indeterminate = YES;
     [_progress startAnimation:nil];
-    [self say:@"Faltam as ferramentas de programação da Apple. Carrega em \"Instalar\" na janela que apareceu. A compilação começa sozinha quando acabar." bad:NO];
+    [self say:@"Apple's developer tools are missing. Click \"Install\" in the window that appeared. The build starts by itself when that is done." bad:NO];
     [self refresh];
     _toolsTimer = [NSTimer scheduledTimerWithTimeInterval:4 repeats:YES block:^(__unused NSTimer *timer) {
         if (has_tools()) {
@@ -319,12 +319,12 @@ static BOOL has_tools(void) {
     NSError *error = nil;
     if (![_rom writeToFile:_romCopy options:0 error:&error] || ![task launchAndReturnError:&error]) {
         [fm removeItemAtPath:folder error:nil];
-        [self say:[NSString stringWithFormat:@"Não foi possível começar: %@", error.localizedDescription] bad:YES];
+        [self say:[NSString stringWithFormat:@"Could not start: %@", error.localizedDescription] bad:YES];
         return;
     }
     _task = task;
-    _activity = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiated | NSActivityIdleSystemSleepDisabled reason:@"A compilar o jogo"];
-    [self say:@"A começar…" bad:NO];
+    _activity = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiated | NSActivityIdleSystemSleepDisabled reason:@"Building the game"];
+    [self say:@"Starting…" bad:NO];
     [self refresh];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         for (NSData *d; (d = pipe.fileHandleForReading.availableData).length > 0;) {
@@ -369,13 +369,13 @@ static BOOL has_tools(void) {
     _activity = nil;
     if (_cancelled) {
         _progress.doubleValue = 0;
-        [self say:@"Cancelado. O que já foi descarregado fica guardado para a próxima vez." bad:NO];
+        [self say:@"Canceled. What was already downloaded is kept for next time." bad:NO];
     } else if (status == 0) {
         _progress.doubleValue = 1;
-        [self say:[NSString stringWithFormat:@"Pronto. O jogo está em %@.", app_path().stringByAbbreviatingWithTildeInPath] bad:NO];
+        [self say:[NSString stringWithFormat:@"Done. The game is in %@.", app_path().stringByAbbreviatingWithTildeInPath] bad:NO];
         [NSApp requestUserAttention:NSInformationalRequest];
     } else {
-        [self say:_error ?: @"Algo correu mal. Vê o registo." bad:YES];
+        [self say:_error ?: @"Something went wrong. See the log." bad:YES];
     }
     [self refresh];
 }
@@ -383,12 +383,12 @@ static BOOL has_tools(void) {
 - (void)cancel {
     if (_waitingForTools) {
         [self stopWaiting];
-        [self say:@"Cancelado." bad:NO];
+        [self say:@"Canceled." bad:NO];
         [self refresh];
         return;
     }
     _cancelled = YES;
-    [self say:@"A cancelar…" bad:NO];
+    [self say:@"Canceling…" bad:NO];
     // O script e tudo o que ele abriu
     pid_t pid = _task.processIdentifier;
     if (getpgid(pid) == pid) kill(-pid, SIGTERM);
@@ -421,10 +421,10 @@ static void open_text(NSString *path) {
 - (BOOL)confirmStop {
     if (_task == nil) return YES;
     NSAlert *alert = [NSAlert new];
-    alert.messageText = @"Parar a compilação?";
-    alert.informativeText = @"O que já foi descarregado fica guardado para a próxima vez.";
-    [alert addButtonWithTitle:@"Continuar a compilar"];
-    [alert addButtonWithTitle:@"Parar e sair"];
+    alert.messageText = @"Stop the build?";
+    alert.informativeText = @"What was already downloaded is kept for next time.";
+    [alert addButtonWithTitle:@"Keep building"];
+    [alert addButtonWithTitle:@"Stop and quit"];
     if ([alert runModal] == NSAlertFirstButtonReturn) return NO;
     if (_task != nil) {
         [self cancel];

@@ -97,24 +97,24 @@ void controls_bind(bool pad, enum Action action, int slot, unsigned int code) {
 
 void controls_code_name(bool pad, unsigned int code, char *buf, size_t size) {
     static const char *const padNames[NUM_PAD_BUTTONS] = {
-        "-", "A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Start", "Back", "L3", "R3", "Cruz cima", "Cruz baixo", "Cruz esq", "Cruz dir",
-        "Man. cima", "Man. baixo", "Man. esq", "Man. dir",
+        "-", "A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Start", "Back", "L3", "R3", "D-pad up", "D-pad down", "D-pad left", "D-pad right",
+        "Stick up", "Stick down", "Stick left", "Stick right",
     };
-    static const char *const mouse[] = { "Rato", "Rato esq", "Rato meio", "Rato dir", "Rato 4", "Rato 5" };
+    static const char *const mouse[] = { "Mouse", "Mouse left", "Mouse mid", "Mouse right", "Mouse 4", "Mouse 5" };
     static const char letters[] = "\0\0" "1234567890\0\0\0\0QWERTYUIOP\0\0\0\0ASDFGHJKL\0\0\0\0\0ZXCVBNM";
     static const struct { u16 code; const char *name; } others[] = {
-        { 0x01, "Esc" }, { 0x0E, "Apagar" }, { 0x0F, "Tab" }, { 0x1C, "Enter" }, { 0x1D, "Ctrl esq" }, { 0x2A, "Shift esq" }, { 0x36, "Shift dir" },
-        { 0x38, "Alt esq" }, { 0x39, "Espaco" }, { 0x3A, "Caps" }, { 0x11D, "Ctrl dir" }, { 0x138, "Alt dir" }, { 0x11C, "Enter num" },
-        { 0x148, "Cima" }, { 0x150, "Baixo" }, { 0x14B, "Esquerda" }, { 0x14D, "Direita" }, { 0x147, "Inicio" }, { 0x14F, "Fim" },
-        { 0x149, "Pag cima" }, { 0x151, "Pag baixo" }, { 0x152, "Insert" }, { 0x153, "Delete" }, { 0x47, "Num 7" }, { 0x48, "Num 8" },
+        { 0x01, "Esc" }, { 0x0E, "Backspace" }, { 0x0F, "Tab" }, { 0x1C, "Enter" }, { 0x1D, "Left Ctrl" }, { 0x2A, "Left Shift" }, { 0x36, "Right Shift" },
+        { 0x38, "Left Alt" }, { 0x39, "Space" }, { 0x3A, "Caps" }, { 0x11D, "Right Ctrl" }, { 0x138, "Right Alt" }, { 0x11C, "Num Enter" },
+        { 0x148, "Up" }, { 0x150, "Down" }, { 0x14B, "Left" }, { 0x14D, "Right" }, { 0x147, "Home" }, { 0x14F, "End" },
+        { 0x149, "Page up" }, { 0x151, "Page down" }, { 0x152, "Insert" }, { 0x153, "Delete" }, { 0x47, "Num 7" }, { 0x48, "Num 8" },
         { 0x49, "Num 9" }, { 0x4B, "Num 4" }, { 0x4C, "Num 5" }, { 0x4D, "Num 6" }, { 0x4F, "Num 1" }, { 0x50, "Num 2" }, { 0x51, "Num 3" },
-        { 0x52, "Num 0" }, { 0x53, "Num ponto" }, { 0x4A, "Num menos" }, { 0x4E, "Num mais" }, { 0x5B, "Cmd esq" }, { 0x5C, "Cmd dir" },
+        { 0x52, "Num 0" }, { 0x53, "Num dot" }, { 0x4A, "Num minus" }, { 0x4E, "Num plus" }, { 0x5B, "Left Cmd" }, { 0x5C, "Right Cmd" },
         { 0x57, "F11" }, { 0x58, "F12" },
     };
     static const struct { const char *character, *name; } signs[] = {
-        { ",", "Virgula" }, { ".", "Ponto" }, { "-", "Hifen" }, { ";", "Ponto virg" }, { "/", "Barra" }, { "'", "Plica" }, { "=", "Igual" },
-        { "+", "Mais" }, { "<", "Menor" }, { "[", "Parentese [" }, { "`", "Acento" }, { "\\", "Barra inv" }, { "\xC3\xA7", "C cedilha" },
-        { "\xC3\x87", "C cedilha" }, { "~", "Til" }, { "\xC2\xBA", "Ordinal" }, { "\xC2\xB4", "Acento" }, { "#", "Cardinal" },
+        { ",", "Comma" }, { ".", "Period" }, { "-", "Hyphen" }, { ";", "Semicolon" }, { "/", "Slash" }, { "'", "Apostrophe" }, { "=", "Equals" },
+        { "+", "Plus" }, { "<", "Less than" }, { "[", "Bracket [" }, { "`", "Accent" }, { "\\", "Backslash" }, { "\xC3\xA7", "C cedilla" },
+        { "\xC3\x87", "C cedilla" }, { "~", "Tilde" }, { "\xC2\xBA", "Ordinal" }, { "\xC2\xB4", "Accent" }, { "#", "Hash" },
     };
 
     if (pad) {
@@ -126,7 +126,7 @@ void controls_code_name(bool pad, unsigned int code, char *buf, size_t size) {
         return;
     }
     if (code >= KEY_MOUSE) {
-        snprintf(buf, size, "%s", code - KEY_MOUSE < ARRAY_COUNT(mouse) ? mouse[code - KEY_MOUSE] : "Rato");
+        snprintf(buf, size, "%s", code - KEY_MOUSE < ARRAY_COUNT(mouse) ? mouse[code - KEY_MOUSE] : "Mouse");
         return;
     }
     for (size_t i = 0; i < ARRAY_COUNT(others); i++) {
@@ -158,7 +158,7 @@ void controls_code_name(bool pad, unsigned int code, char *buf, size_t size) {
     if (code < sizeof(letters) && letters[code] != '\0') {
         snprintf(buf, size, "%c", letters[code]);
     } else {
-        snprintf(buf, size, "Tecla %u", code);
+        snprintf(buf, size, "Key %u", code);
     }
 }
 

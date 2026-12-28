@@ -18,21 +18,21 @@ preparar_bgfx() {
     local pasta=$1 v pids=() p certo=1 feito
     feito=$pasta/feito-$MSYSTEM.txt
     [ -f "$feito" ] && [ "$(cat "$feito")" = "$BGFX_VERSOES" ] && return 0
-    passo "A descarregar e compilar o bgfx, de github.com/bkaradzic. É só da primeira vez"
+    passo "Downloading and building bgfx, from github.com/bkaradzic. Only the first time"
     parte -1
     mkdir -p "$pasta" || return 1
     for v in $BGFX_VERSOES; do
         descarregar_bgfx "$pasta" "${v%%=*}" "${v#*=}" & pids+=($!)
     done
     for p in "${pids[@]}"; do wait "$p" || certo=0; done
-    [ $certo = 1 ] || { echo "Não foi possível descarregar o bgfx. Verifica a Internet." >&2; return 1; }
+    [ $certo = 1 ] || { echo "Could not download bgfx. Check your Internet connection." >&2; return 1; }
     if ! (
         cd "$pasta/bgfx" && export MINGW=$MINGW_PREFIX &&
         ../bx/tools/bin/windows/genie.exe --gcc=mingw-gcc gmake &&
         make -R -C .build/projects/gmake-mingw-gcc config=release64 -j"$(nproc)" bx bimg bgfx
     ) >"$pasta/compilar.log" 2>&1; then
         grep -nE 'error|\*\*\*' "$pasta/compilar.log" | head -10
-        echo "Não foi possível compilar o bgfx. O registo está em $(cygpath -w "$pasta/compilar.log")" >&2
+        echo "Could not build bgfx. The log is in $(cygpath -w "$pasta/compilar.log")" >&2
         return 1
     fi
     echo "$BGFX_VERSOES" >"$feito"

@@ -213,7 +213,7 @@ static void draw_grass(const float *vertices, size_t num_floats, size_t num_tria
     const float spacing = (configGrass == 1 ? 8.5f : 6.5f) * (meadow ? 2.2f : flowers ? 1.1f : 1.0f);
     const bool sides = sTextures[sSelected[0]].lawn == 3;
 
-    grass_begin((float) sScene.width / sScene.height, spacing);
+    grass_begin((float) sSceneWidth / sSceneHeight, spacing);
     sNumTufts = 0;
     for (size_t i = 0; i < num_triangles; i++) {
         const float *v = vertices + 3 * i * num_floats;
@@ -582,7 +582,7 @@ static void draw_tree_shadows(void) {
 // Leaves out the round shadows painted below trees that have a real one, and returns how many triangles are left
 static size_t without_tree_shadows(float *vertices, size_t num_floats, size_t num_triangles) {
     const struct SceneEffects *scene = &gSceneEffects;
-    const float aspect = (float) sScene.width / sScene.height;
+    const float aspect = (float) sSceneWidth / sSceneHeight;
     size_t kept = 0;
     for (size_t i = 0; i < num_triangles; i++) {
         float *v = vertices + 3 * i * num_floats, middle[3];

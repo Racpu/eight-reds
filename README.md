@@ -1,104 +1,308 @@
 # Eight Reds
 
-*[English version](README.en.md)*
+*[Versão em Português](README.pt.md)*
 
-Um projeto de fãs, gratuito e não oficial: uma versão para computador do clássico de plataformas de 1996, com gráficos novos em Metal para Mac, tempo e outros efeitos, e comandos de jogo de PC.
+A free, unofficial fan project: a native desktop port of the 1996 platforming classic, featuring a unified **bgfx** graphics engine (Metal on Mac, DirectX 11/12, OpenGL and Vulkan on Windows, Vulkan and OpenGL on Linux), realistic relief textures, dynamic weather, a day-and-night cycle, and modern PC controls.
 
-> **Aqui só há código.** Não há ROM, nem imagens, sons, músicas ou modelos do jogo, nem o jogo compilado. Cada pessoa compila no seu computador, com a sua própria cópia legal do jogo original.
+> [!IMPORTANT]
+> **There is only code here.** There is no ROM, no images, sounds, music, or models from the game, and no precompiled game executable. Everyone builds it locally from their own legal copy of the original game.
 >
-> Este projeto não é afiliado, patrocinado nem aprovado pela Nintendo. Super Mario 64 e as suas personagens são propriedade da Nintendo.
+> This project is not affiliated with, sponsored, or endorsed by Nintendo. *Super Mario 64* and its characters are the property of Nintendo.
 
-## O que tem
+---
 
-| | Mac | Windows |
-|---|---|---|
-| Teclado, rato e comando configuráveis, câmara livre | Sim | Sim |
-| 60 FPS, ecrã inteiro, menu de opções | Sim | Sim |
-| Motor gráfico | Metal | DirectX 11, DirectX 12, OpenGL ou Vulkan |
-| Chuva, neve, vento e folhas, ícones animados, ver mais longe | Sim | Sim |
-| Texturas realistas com relevo e personagens em HD (opcionais) | Sim | Sim |
-| Relva, flores, árvores e corrimões em 3D, água realista, sombras reais | Sim | Sim |
-| Grades de metal em 3D | Sim | Sim |
-| Dia e noite, poças e lama, pegadas, luz e cores vivas | Sim | Sim |
-| Escolher o filtro das texturas e a resolução 3D | Sim | Sim |
+## Contents
 
-No Windows, o motor escolhe-se em Opções > Gráficos, e os efeitos em "Mais: cenário" e "Mais: tempo e efeitos". O "OpenGL antigo" só mostra os originais.
+- [Features](#features)
+- [Before you start (requirements)](#before-you-start-requirements)
+- [Step-by-step build guide](#step-by-step-build-guide)
+  - [macOS](#macos)
+  - [Windows](#windows)
+  - [Linux](#linux)
+- [How to play and configure](#how-to-play-and-configure)
+- [Save files and texture folders](#save-files-and-texture-folders)
+- [Troubleshooting](#troubleshooting)
+- [For developers (modifying the code)](#for-developers-modifying-the-code)
+- [What gets downloaded automatically](#what-gets-downloaded-automatically)
+- [Contributing, license and credits](#contributing-license-and-credits)
 
-**A versão de Windows é experimental:** ainda só foi testada num PC, com Windows 11 e uma placa AMD. Se a experimentares, conta como correu nos *Issues*.
+---
 
-## Compilar
+## Features
 
-Precisas da tua ROM, versão US, tirada de uma cópia legal do jogo. Não peças nem partilhes ROMs aqui.
+| Feature | macOS | Windows | Linux |
+|---|:---:|:---:|:---:|
+| Configurable keyboard, mouse and gamepad, free camera | Yes | Yes | Yes |
+| 60 FPS, fullscreen, in-game options menu | Yes | Yes | Yes |
+| Graphics engine (via `bgfx`) | Metal | DirectX 11, DirectX 12, OpenGL, Vulkan | Vulkan, OpenGL |
+| Legacy fallback (`Old OpenGL`) | Yes | Yes | Yes |
+| Rain, snow, wind, leaves, animated 3D HUD icons, extended draw distance | Yes | Yes | Yes |
+| Realistic relief textures and HD characters (optional) | Yes | Yes | Yes |
+| 3D grass, flowers, trees, railings, and metal grilles | Yes | Yes | Yes |
+| Realistic water, real shadows, puddles, mud, footprints | Yes | Yes | Yes |
+| Day and night cycle, distant haze, ambient occlusion, bloom, vivid colors | Yes | Yes | Yes |
+| Texture filter and 3D resolution scaling | Yes | Yes | Yes |
 
-Descarrega este projeto em **Code > Download ZIP** e abre o ZIP.
+> [!NOTE]
+> **Platform status:** the unified `bgfx` renderer replaced the old separate Mac renderer. Windows and Linux are still experimental — if you hit an issue, please open a GitHub Issue with your build log and GPU model.
 
-### Mac
+---
 
-Requisitos: Apple silicon (M1 ou mais recente), Internet e cerca de 3 GB livres enquanto compila.
+## Before you start (requirements)
 
-1. Abre `Eight Reds Launcher.command`. Da primeira vez o Mac bloqueia-o: vai a Definições do Sistema > Privacidade e segurança e carrega em "Abrir mesmo assim".
-2. Na janela, escolhe a tua ROM e se queres as texturas realistas e as personagens em HD.
-3. Carrega em "Compilar" e espera. No fim, carrega em "Jogar".
+1. **Your own original US ROM**:
+   - Supports `.z64`, `.n64`, and `.v64` (byte order is converted automatically if needed).
+   - The script checks the US ROM's SHA-1 hash before building. **Do not ask for or share ROMs here.**
+2. **Internet connection** (to download `sm64-port`, `bgfx`, build tools, and optionally the HD texture and character packs).
+3. **Free disk space while building**:
+   - ~1.5 GB without HD textures/models, or **3 to 5 GB** with realistic textures and HD characters.
+4. **Download this repository**:
+   - Click **Code > Download ZIP** on GitHub and extract the entire ZIP to a simple folder, **or** clone with Git:
+     ```bash
+     git clone https://github.com/Racpu/eight-reds.git
+     cd eight-reds
+     ```
 
-O jogo fica na pasta Aplicações da tua conta. Quem preferir o Terminal pode usar `./compilar_mac.command`, com `--sem-texturas --sem-modelos` para o aspeto original.
+---
+
+## Step-by-step build guide
+
+### macOS
+
+**Requirements:** macOS 11 or newer (Apple silicon recommended), Apple Command Line Tools (`xcode-select --install`), and Internet.
+
+#### Option A — Graphical Launcher (easiest)
+1. Open `Eight Reds Launcher.command`.
+   - The first time macOS blocks it: open **System Settings > Privacy & Security**, scroll down, and click **Open Anyway**.
+2. Choose (or drag) your US ROM.
+3. Choose whether to include **realistic textures** and **HD characters**.
+4. Click **Build** and wait a few minutes (the first build also compiles `bgfx`, `gmake`, and `SDL2`).
+5. When finished, click **Play**.
+
+The app is installed at `~/Applications/Eight Reds.app`.
+
+#### Option B — Terminal
+```bash
+# Opens a file picker for your ROM and builds everything:
+./compilar_mac.command
+
+# Or pass the ROM path directly:
+./compilar_mac.command /path/to/baserom.us.z64
+
+# Original look (skip realistic textures and HD models, faster build):
+./compilar_mac.command /path/to/baserom.us.z64 --sem-texturas --sem-modelos
+```
+
+The full build log is saved in `compilar_mac.log`.
+
+---
 
 ### Windows
 
-Requisitos: Windows 10 ou 11 de 64 bits, Internet e cerca de 5 GB livres enquanto compila.
+**Requirements:** 64-bit Windows 10 or 11, Internet, and ~5 GB free while building.
 
-1. Extrai o ZIP inteiro e abre `Eight Reds Launcher.bat`. Se o Windows avisar, carrega em "Mais informações" e "Executar mesmo assim".
-2. Na janela, escolhe a tua ROM e se queres as texturas realistas e as personagens em HD.
-3. Carrega em "Compilar". Se faltar o [MSYS2](https://www.msys2.org), que traz as ferramentas, o launcher propõe instalá-lo.
-4. Espera uns minutos. No fim, carrega em "Jogar".
+#### Option A — Graphical Launcher (easiest)
+1. **Extract the entire ZIP** to a folder (do not run from inside the ZIP).
+2. Open `Eight Reds Launcher.bat`.
+   - If Windows SmartScreen appears, click **More info > Run anyway**.
+3. Choose (or drag) your US ROM and pick whether you want realistic textures and HD characters.
+4. Click **Build**.
+   - If [MSYS2](https://www.msys2.org) is not installed at `C:\msys64`, the launcher offers to install it for you.
+5. Wait a few minutes, then click **Play**.
 
-O jogo fica em `jogo\Eight Reds.exe`, e as texturas e personagens em `%APPDATA%\Eight Reds`. Se falhar, carrega em "Ver registo".
+The executable is saved to `jogo\Eight Reds.exe`. If something fails, click **Show log** (or check `compilar_windows.log`).
 
-Sem a janela: com o MSYS2 já instalado, arrasta a ROM para cima de `compilar_windows.bat`.
+#### Option B — Without the launcher window
+With [MSYS2](https://www.msys2.org) installed, drag your ROM onto `compilar_windows.bat` (or run `compilar_windows.bat` and enter the ROM path).
 
-#### Alterar o código no Windows
+---
 
-1. `abrir_codigo_windows.bat` junta o código completo em `C:\eight-reds-codigo`. Da primeira vez, arrasta a tua ROM para cima dele. Repete-o depois de cada Pull.
-2. Altera o código nessa pasta e compila com `compilar_codigo_windows.bat`.
-3. `guardar_codigo_windows.bat` traz as mudanças para `codigo/` e `alteracoes.patch`. Depois faz o commit.
+### Linux
 
-### O que é descarregado
+**Requirements:** 64-bit Linux, Internet, and standard build/dev packages (`gcc`, `g++`, `make`, `python3`, `git`, `SDL2`, `libusb-1.0`, `ALSA`, `PulseAudio`, `OpenGL`, `X11`, `Xrandr`, and `7z` or `bsdtar` for HD characters).
 
-Sempre dos sítios oficiais, e nunca a partir daqui: o código do [sm64-port](https://github.com/sm64-port/sm64-port) e as ferramentas de compilação. Se quiseres, também as fotografias do [Poly Haven](https://polyhaven.com), as imagens do [SM64 Reloaded](https://github.com/GhostlyDark/SM64-Reloaded-PC) e o [Render96 ModelPack](https://github.com/Render96/ModelPack).
+#### 1. Install dependencies
 
-## Comandos
+* **Debian / Ubuntu / Linux Mint / Pop!_OS:**
+  ```bash
+  sudo apt update
+  sudo apt install build-essential git python3 python3-tk pkg-config libsdl2-dev libusb-1.0-0-dev libasound2-dev libpulse-dev libgl-dev libx11-dev libxrandr-dev p7zip-full
+  ```
+* **Fedora:**
+  ```bash
+  sudo dnf install gcc gcc-c++ make git python3 python3-tkinter pkgconf-pkg-config SDL2-devel libusb1-devel alsa-lib-devel pulseaudio-libs-devel mesa-libGL-devel libX11-devel libXrandr-devel p7zip-plugins
+  ```
+* **Arch Linux / Manjaro / SteamOS:**
+  ```bash
+  sudo pacman -S base-devel git python tk pkgconf sdl2 libusb alsa-lib libpulse libgl libx11 libxrandr p7zip
+  ```
 
-Tudo se muda em **Comandos**, no menu. Cada ação pode ter duas teclas.
+#### 2. Build and play
 
-| Ação | Teclado e rato | Comando |
+##### Option A — Graphical Launcher (easiest)
+```bash
+chmod +x "Eight Reds Launcher.sh"
+./"Eight Reds Launcher.sh"
+```
+1. Click **Choose ROM...** and select your US ROM.
+2. Choose whether to install realistic textures and HD characters.
+3. Click **Build** and wait a few minutes. When done, click **Play**.
+
+##### Option B — Terminal
+```bash
+chmod +x compilar_linux.sh
+
+# Pass the ROM path directly:
+./compilar_linux.sh /path/to/baserom.us.z64
+
+# Or run without arguments (opens zenity/kdialog picker or prompts in terminal):
+./compilar_linux.sh
+
+# Optional — skip realistic textures and HD characters:
+./compilar_linux.sh /path/to/baserom.us.z64 --sem-texturas --sem-modelos
+```
+
+To launch from the terminal later:
+```bash
+./jogo/eight-reds
+```
+
+The full build log is saved in `compilar_linux.log`.
+
+---
+
+## How to play and configure
+
+The in-game menu is in English. It opens on startup (configurable) or from the pause screen with `R` / `RT`.
+
+### Default controls (`PC game` scheme)
+
+Every action can be rebound in **Controls** (two bindings per action).
+
+| Action | Keyboard & mouse | Gamepad |
 |---|---|---|
-| Andar | W A S D | Manípulo esquerdo |
-| Saltar | Espaço | A |
-| Atacar e agarrar | Botão esquerdo ou E | X ou B |
-| Agachar | Shift ou Ctrl esquerdo | LT ou LB |
-| Câmara | Rato ou setas | Manípulo direito |
-| Afastar a câmara | R ou botão do meio | RT ou RB |
-| Pausa | Enter ou Esc | Start |
-| Menu, na pausa | R | RT |
+| Move | `W` `A` `S` `D` | Left stick |
+| Jump | `Space` | `A` |
+| Attack / grab | Left mouse button or `E` | `X` or `B` |
+| Crouch | Left `Shift` or `Ctrl` | `LT` or `LB` |
+| Camera | Mouse or arrow keys | Right stick |
+| Camera distance / mode | `R` or middle mouse button | `RT` or `RB` |
+| Pause | `Enter` or `Esc` | `Start` |
+| Open menu (while paused) | `R` | `RT` |
+| Toggle fullscreen | `Cmd + F` (Mac) / `F10` (Windows & Linux) | Menu > Graphics |
 
-O esquema "Original" usa as teclas do sm64-port e as câmaras do jogo de 1996.
+> Switching **Controls > Scheme** to **Original** restores the classic `sm64-port` keys and 1996 camera.
 
-## Onde ficam os jogos gravados
+### Graphics options overview
 
-- Mac: `~/Library/Application Support/sm64-port`
-- Windows: `%APPDATA%\Eight Reds`
+- **Graphics**: **Quality** presets (`Low` / `Medium` / `High` / `Maximum`), **Full screen**, **Graphics engine** (reopen the game to apply), **FPS** (`30` or `60`), **3D resolution** (`100%`, `75%`, `60%`, `50%` — HUD and text stay native resolution), **Weather**, and **Day and night**.
+- **More: screen**: **Texture filter** (`Pixels`, `Smooth`, `Sharp 4x/8x/16x`), **Smooth edges** (1x/2x/4x MSAA), **See farther**, **Animated icons**, and on-screen FPS/resolution display.
+- **More: scenery**: **Textures** (`Realistic` / `original`), **Characters** (`Render96` / `original`), **Relief**, **3D grass**, **Real trees**, **Real shadows**, **Footprints**, **Puddles and mud**, **Stars and coins**, **Player and weather**, and **Realistic water**.
+- **More: weather and effects**: rain, moving clouds, wind, particles, distant haze, contact shadows (AO), glow (bloom), and vivid colors.
 
-## Como está organizado
+---
 
-- `codigo/`: os ficheiros novos, feitos para este projeto
-- `alteracoes.patch`: o que muda nos ficheiros do sm64-port
-- `lancador/`: os programas que descarregam, aplicam as alterações e compilam
+## Save files and texture folders
 
-## Contribuir
+Save data (`sm64_save_file.bin`), settings (`sm64config.txt`), texture packs (`texturas/`), and HD models (`personagens/`) live in your user data folder:
 
-Erros e melhorias são bem-vindos. Não envies ROMs, ficheiros tirados do jogo, o jogo compilado, nem ligações para nada disso: serão apagados.
+| Platform | User data folder | Executable |
+|---|---|---|
+| **macOS** | `~/Library/Application Support/sm64-port` | `~/Applications/Eight Reds.app` |
+| **Windows** | `%APPDATA%\Eight Reds` | `jogo\Eight Reds.exe` |
+| **Linux** | `~/.local/share/Eight Reds` | `jogo/eight-reds` |
 
-## Licença e créditos
+---
 
-O código próprio deste projeto tem licença MIT ([LICENSE](LICENSE)). A licença não cobre o sm64-port, que não indica licença, nem nada que pertença à Nintendo ou a outros autores. Todos os créditos estão em [CREDITOS.txt](CREDITOS.txt).
+## Troubleshooting
 
-Não vendas isto nem peças dinheiro por isto, e não partilhes o jogo compilado: tem dados da tua ROM.
+<details>
+<summary><strong>ROM rejected ("SHA-1 doesn't match")</strong></summary>
+
+Only the original 8 MB **US (NTSC-U)** ROM is supported (`.z64`, `.n64`, or `.v64`). European (PAL), Japanese, modified, or zipped ROMs will be rejected — extract compressed archives first.
+</details>
+
+<details>
+<summary><strong>Game closes on startup or shows a black screen</strong></summary>
+
+The game automatically detects if a graphics engine crashes during startup and falls back to the next engine on the next launch. You can also switch engines manually in **Graphics > Graphics engine** (or delete/edit `gfx_renderer` in `sm64config.txt`).
+</details>
+
+<details>
+<summary><strong>Low framerate (below 60 FPS)</strong></summary>
+
+1. Lower **Graphics > Quality** to `Medium` or `Low`.
+2. Lower **Graphics > 3D resolution** to `75%`, `60%`, or `50%` (big speedup with sharp HUD/text).
+3. Reduce **More: screen > Smooth edges** (`2x` or `Off`) or **More: scenery > 3D grass** (`Normal` or `Off`).
+</details>
+
+<details>
+<summary><strong>macOS: Xcode license or developer tools error</strong></summary>
+
+Run in Terminal:
+```bash
+xcode-select --install
+```
+If full Xcode is installed, open it once to accept its license (or run `sudo xcodebuild -license accept`).
+</details>
+
+<details>
+<summary><strong>Linux: Wayland issues or missing libraries</strong></summary>
+
+If your GPU driver has issues under Wayland, force XWayland/X11:
+```bash
+SDL_VIDEODRIVER=x11 ./jogo/eight-reds
+```
+</details>
+
+---
+
+## For developers (modifying the code)
+
+This repository contains only project-authored files (`codigo/`), the minimal diff against `sm64-port` (`alteracoes.patch`), and build/launcher scripts (`lancador/`). **Do not hand-edit `codigo/` or `alteracoes.patch`** — use the working-folder workflow:
+
+### macOS & Linux
+```bash
+# 1. Create or sync the full working source tree in ~/eight-reds-codigo
+./lancador/codigo.sh abrir /path/to/baserom.us.z64
+
+# 2. Edit code in ~/eight-reds-codigo and build there (pass BGFX_DIR)
+
+# 3. If you modify shaders in src/pc/gfx/shaders/:
+bash tools/compile_shaders.sh "$BGFX_DIR"          # Windows/Linux -> gfx_bgfx_shaders.h
+bash tools/compile_shaders.sh "$BGFX_DIR" metal    # macOS         -> gfx_bgfx_shaders_mtl.h
+
+# 4. Export changes back into codigo/ and alteracoes.patch (with automated cleanliness checks)
+./lancador/codigo.sh guardar
+```
+
+### Windows
+1. Run `abrir_codigo_windows.bat` (drag your ROM onto it the first time) to assemble the full source tree in `C:\eight-reds-codigo`. Re-run after every `git pull`.
+2. Edit files in `C:\eight-reds-codigo` and rebuild incrementally with `compilar_codigo_windows.bat`.
+3. Run `guardar_codigo_windows.bat` to update `codigo/` and `alteracoes.patch` and verify no ROM data is present.
+
+### Repository layout
+- `codigo/` — new Eight Reds source files (`src/pc/`, `bgfx` shaders, tools).
+- `alteracoes.patch` — minimal patch applied onto the pinned `sm64-port` commit.
+- `lancador/` — downloaders, `bgfx` build helpers, cleanliness checker (`confirmar_limpo.py`), and native launchers.
+- `compilar_mac.command`, `compilar_windows.bat`, `compilar_linux.sh` — one-step platform build entry points.
+
+---
+
+## What gets downloaded automatically
+
+Always fetched from official upstream sources, never hosted here:
+- Base code: [sm64-port](https://github.com/sm64-port/sm64-port)
+- Graphics library: [bgfx](https://github.com/bkaradzic/bgfx), [bx](https://github.com/bkaradzic/bx), and [bimg](https://github.com/bkaradzic/bimg)
+- Build tools (macOS): GNU Make and [SDL2](https://github.com/libsdl-org/SDL)
+- Optional HD packs (never hosted or redistributed here; downloaded directly from upstream only if enabled): CC0 photos from [Poly Haven](https://polyhaven.com), images from [SM64 Reloaded](https://github.com/GhostlyDark/SM64-Reloaded-PC) *(no stated license — personal use only)*, and models from [Render96 ModelPack](https://github.com/Render96/ModelPack) *(no stated license — personal use only)*
+
+---
+
+## Contributing, license and credits
+
+Bug reports, suggestions, and Pull Requests are welcome. **Never upload ROMs, extracted game assets, compiled game binaries, or links to any of them** — they will be deleted immediately.
+
+This project's own code is licensed under the **MIT License** ([LICENSE](LICENSE)). This license does not cover `sm64-port` (which specifies no license) or any content belonging to Nintendo or third-party authors. Full credits are listed in [CREDITOS.txt](CREDITOS.txt).
+
+Do not sell this project, ask for money for it, or redistribute the compiled game or generated texture packs: they contain data derived from your ROM and third-party packs. Rights holders with any concern may open an issue for prompt resolution.

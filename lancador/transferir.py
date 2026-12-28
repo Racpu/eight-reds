@@ -68,8 +68,8 @@ def main():
         if attempt < 2:
             fetch(missing, total - sum(i["size"] for i in missing), total)
     for i in missing[:10]:
-        print("falhou: " + i["url"], file=sys.stderr)
-    sys.exit("%d ficheiros nao foram descarregados ou nao sao os esperados" % len(missing))
+        print("failed: " + i["url"], file=sys.stderr)
+    sys.exit("%d files were not downloaded or are not the expected ones" % len(missing))
 
 
 main()

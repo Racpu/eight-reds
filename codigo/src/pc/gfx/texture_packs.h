@@ -1,9 +1,8 @@
 #ifndef TEXTURE_PACKS_H
 #define TEXTURE_PACKS_H
 
-// The same as hd_textures.h, for bgfx instead of Metal.
 // Replacement textures from folders in "texturas", next to the settings. Each folder holds images with the same paths as
-// in this repository, optionally inside "gfx", and maybe materiais.txt, see tools/make_texture_pack.m
+// in this repository, optionally inside "gfx", and maybe materiais.txt, see tools/make_texture_pack.c
 
 #include <stdbool.h>
 #include <stddef.h>

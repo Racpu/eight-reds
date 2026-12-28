@@ -23,7 +23,7 @@ JOGO=$NOSSO/jogo
 etapa() { echo; echo "== $1"; }
 falha() {
     echo
-    echo "[ERRO] $1" >&2
+    echo "[ERROR] $1" >&2
     exit 1
 }
 
@@ -39,23 +39,23 @@ while [ $# -gt 0 ]; do
     a=$1
     shift
     case "$a" in
-        --pasta) PASTA=${1:-}; shift; [ -d "$PASTA" ] || falha "Não encontro a pasta: $PASTA" ;;
+        --pasta) PASTA=${1:-}; shift; [ -d "$PASTA" ] || falha "Folder not found: $PASTA" ;;
         --sem-texturas) TEXTURAS=0 ;;
         --sem-modelos) MODELOS=0 ;;
         --guardar) GUARDAR=1 ;;
-        -*) falha "Opção desconhecida: $a" ;;
+        -*) falha "Unknown option: $a" ;;
         *) ROM=$a ;;
     esac
 done
 if [ -n "$PASTA" ]; then
     ROM=$PASTA/baserom.us.z64
 fi
-[ -n "$ROM" ] || falha "Falta a ROM. Arrasta-a para cima de compilar_windows.bat."
+[ -n "$ROM" ] || falha "The ROM is missing. Drag it onto compilar_windows.bat."
 case "$ROM" in *\\* | ?:*) ROM=$(cygpath -u "$ROM") ;; esac
-[ -f "$ROM" ] || falha "Não encontro a ROM: $ROM"
-[ -n "$VERSAO_DO_CODIGO" ] || falha "O ficheiro construir.sh não está completo. Descarrega o projeto outra vez."
+[ -f "$ROM" ] || falha "ROM not found: $ROM"
+[ -n "$VERSAO_DO_CODIGO" ] || falha "The file construir.sh is incomplete. Download the project again."
 
-etapa "1/5 Ferramentas de compilação"
+etapa "1/5 Build tools"
 . "$AQUI/ferramentas_windows.sh"
 . "$AQUI/bgfx_windows.sh"
 . "$AQUI/texturas_windows.sh"
@@ -70,25 +70,25 @@ TRABALHO=$HOME/eight-reds-compilar
 case "$TRABALHO" in *[[:space:]]*) TRABALHO=/var/tmp/eight-reds-compilar ;; esac
 FONTE=$TRABALHO/codigo
 BGFX=${ER_BGFX:-$TRABALHO/bgfx}
-mkdir -p "$TRABALHO" || falha "Não foi possível criar $TRABALHO"
+mkdir -p "$TRABALHO" || falha "Could not create $TRABALHO"
 
-etapa "2/5 Código do jogo"
+etapa "2/5 Game code"
 if [ ! -d "$TRABALHO/codigo.git" ]; then
-    git init -q --bare "$TRABALHO/codigo.git" || falha "Não foi possível preparar o git."
+    git init -q --bare "$TRABALHO/codigo.git" || falha "Could not set up git."
 fi
 if ! git -C "$TRABALHO/codigo.git" cat-file -e "$VERSAO_DO_CODIGO^{tree}" 2>/dev/null; then
-    git -C "$TRABALHO/codigo.git" fetch -q --depth 1 "$CODIGO" "$VERSAO_DO_CODIGO" || falha "Não foi possível descarregar o código de github.com/sm64-port. Verifica a Internet."
+    git -C "$TRABALHO/codigo.git" fetch -q --depth 1 "$CODIGO" "$VERSAO_DO_CODIGO" || falha "Could not download the code from github.com/sm64-port. Check your Internet connection."
 fi
-rm -rf "$FONTE" && mkdir -p "$FONTE" || falha "Não foi possível preparar a pasta do código."
-git -C "$TRABALHO/codigo.git" -c core.autocrlf=false archive "$VERSAO_DO_CODIGO" | tar -x -C "$FONTE" || falha "Não foi possível copiar o código."
-cd "$FONTE" || falha "Falta a pasta do código."
-cp -R "$NOSSO/codigo/." . || falha "Não foi possível copiar o código do Eight Reds."
-GIT_CEILING_DIRECTORIES=$TRABALHO git -c core.autocrlf=false apply --unidiff-zero --whitespace=nowarn "$NOSSO/alteracoes.patch" || falha "Não foi possível aplicar as alterações ao código."
-python3 -I "$AQUI/preparar_rom.py" "$ROM" baserom.us.z64 || falha "Sem a ROM certa não é possível compilar."
+rm -rf "$FONTE" && mkdir -p "$FONTE" || falha "Could not set up the code folder."
+git -C "$TRABALHO/codigo.git" -c core.autocrlf=false archive "$VERSAO_DO_CODIGO" | tar -x -C "$FONTE" || falha "Could not copy the code."
+cd "$FONTE" || falha "The code folder is missing."
+cp -R "$NOSSO/codigo/." . || falha "Could not copy the Eight Reds code."
+GIT_CEILING_DIRECTORIES=$TRABALHO git -c core.autocrlf=false apply --unidiff-zero --whitespace=nowarn "$NOSSO/alteracoes.patch" || falha "Could not apply the changes to the code."
+python3 -I "$AQUI/preparar_rom.py" "$ROM" baserom.us.z64 || falha "The game can't be built without the right ROM."
 fi
 
-etapa "3/5 Compilar com a tua ROM (demora alguns minutos)"
-preparar_bgfx "$BGFX" || falha "Falta o bgfx, que desenha o jogo."
+etapa "3/5 Building with your ROM (takes a few minutes)"
+preparar_bgfx "$BGFX" || falha "bgfx, which draws the game, is missing."
 registo=$NOSSO/compilar_windows.log
 opcoes=(VERSION=us ENABLE_OPENGL=1 "BGFX_DIR=$BGFX")
 # O make nao repara quando mudam as opcoes: nesse caso compila-se outra vez o que depende delas
@@ -98,7 +98,7 @@ if [ "$(cat build/opcoes.txt 2>/dev/null)" != "${opcoes[*]}" ]; then
 fi
 compilar() { make -j"$(nproc)" COLOR=0 "${opcoes[@]}" >"$registo" 2>&1; }
 if [ -n "${ER_LANCADOR:-}" ]; then # So aqui em segundo plano: numa janela de texto, o Ctrl+C deixava de o parar
-    passo "A compilar o jogo com a tua ROM"
+    passo "Building the game with your ROM"
     parte 0
     compilar &
     compilador=$!
@@ -112,28 +112,28 @@ else
 fi
 if [ $? != 0 ]; then
     grep -nE 'error:|\*\*\*|undefined reference|No rule' "$registo" | head -20
-    falha "A compilação falhou. O registo está em compilar_windows.log"
+    falha "The build failed. The log is in compilar_windows.log"
 fi
 exe=build/us_pc/sm64.us
 [ -f "$exe.exe" ] && exe=$exe.exe
-[ -f "$exe" ] || falha "A compilação acabou, mas falta o programa. O registo está em compilar_windows.log"
+[ -f "$exe" ] || falha "The build finished, but the program is missing. The log is in compilar_windows.log"
 
-etapa "4/5 Preparar a pasta do jogo"
-mkdir -p "$JOGO" && strip -o "$JOGO/Eight Reds.exe" "$exe" || falha "Não foi possível escrever em $JOGO. O jogo está aberto?"
+etapa "4/5 Preparing the game folder"
+mkdir -p "$JOGO" && strip -o "$JOGO/Eight Reds.exe" "$exe" || falha "Could not write to $JOGO. Is the game open?"
 # As bibliotecas do MSYS2 de que o programa precisa. O SDL2 pode ser o sdl2-compat, que so abre o SDL3 ao arrancar: o ldd nao o mostra
 programas=("$exe")
 if grep -q 'SDL3\.dll' "$MINGW_PREFIX/bin/SDL2.dll" 2>/dev/null; then
     programas+=("$MINGW_PREFIX/bin/SDL3.dll")
-    cp "$MINGW_PREFIX/bin/SDL3.dll" "$JOGO/" || falha "Falta o SDL3.dll, de que o SDL2 precisa."
+    cp "$MINGW_PREFIX/bin/SDL3.dll" "$JOGO/" || falha "SDL3.dll, which SDL2 needs, is missing."
 fi
 for programa in "${programas[@]}"; do ldd "$programa"; done | awk -v p="$MINGW_PREFIX/" 'index($3, p) == 1 { print $3 }' | sort -u | while read -r dll; do
     cp "$dll" "$JOGO/" || exit 1
-done || falha "Não foi possível copiar as bibliotecas."
+done || falha "Could not copy the libraries."
 
 # O jogo ja funciona sem isto, por isso uma falha aqui nao o estraga
 conjuntos=1
 if [ -z "$PASTA" ] && [ "$TEXTURAS$MODELOS" != 00 ]; then
-    etapa "5/5 Texturas e personagens em HD"
+    etapa "5/5 HD textures and characters"
     preparar_conjuntos "$TRABALHO" "$FONTE" "$TEXTURAS" "$MODELOS" || conjuntos=0
 fi
 
@@ -142,9 +142,9 @@ cd "$TRABALHO" || exit 1
 [ "$GUARDAR" = 1 ] || rm -rf "$FONTE"
 [ "$GUARDAR" = 1 ] || [ "$conjuntos" = 0 ] || rm -rf "$TRABALHO/transferencias"
 echo
-echo "Pronto: jogo\\Eight Reds.exe"
-echo "Tem dados da tua ROM: é só para ti, não o partilhes."
+echo "Done: jogo\\Eight Reds.exe"
+echo "It has data from your ROM: it's only for you, don't share it."
 if [ "$conjuntos" = 0 ]; then
     echo
-    echo "[AVISO] O jogo está pronto, mas sem as texturas e personagens em HD. Tenta outra vez para as ter."
+    echo "[WARNING] The game is ready, but without the HD textures and characters. Try again to get them."
 fi

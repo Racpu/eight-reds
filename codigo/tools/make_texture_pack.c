@@ -1,7 +1,40 @@
-// The same as make_texture_pack.m, which describes the recipes, but without the libraries of macOS: used on Windows.
-// The drawings and the numbers must be those of that file.
+// Makes a texture pack for the port from photographs, following a recipe such as tools/realista.txt
 // usage: make_texture_pack RECIPE PHOTO_DIR OUTPUT_DIR [IMAGE_DIR]   (run in the root of the repository)
 // Compile with -O2 -pthread -lm
+//
+// IMAGE_DIR has larger versions of the original images, with the same paths. Those that no photo replaces are
+// copied to the pack, and skies are cut into tiles.
+//
+// photo NAME MAPPING SIZE DEPTH R G B [FILE [LAYOUT [ROUND GLOSS]]]   describes a photo (FILE when its name is another one).
+//   With the layout blocks, a wall is built from it like that of the castle: an image is two by two repetitions of the
+//   original. Any other word keeps it as it is.
+//   Instead of a file, =metal (not colors, but how light, rusty and rough it is), =marble, =fluted (marble with grooves), =wood and =door (as large as a door) are drawn.
+//   ROUND: how far from an edge the surface bends towards the next one. GLOSS: how much light it reflects, 0 to 1.
+//   MAPPING: natural (projected from all sides, for terrain), masonry (upright on walls) or uv (like the original)
+//   SIZE:    of the photo in the world. The player is 160 tall. Not used with uv.
+//   DEPTH:   of the relief as a part of the size
+//   R G B:   what is high, when there is no height map NAME_disp.jpg next to the photo
+// TEXTURE MODE PHOTO TINT [PHOTO2]      describes what replaces a texture:
+//   replace: the photo, with its color moved towards the original by TINT
+//   detail:  the original colors with the surface of the photo
+//   grass:   PHOTO where the original is green, PHOTO2 elsewhere
+// TEXTURE grain STRENGTH                adds the grain of wood to the orange places of the image from IMAGE_DIR
+// TEXTURE smooth RADIUS                 the original image, enlarged, when that from IMAGE_DIR has other colors
+// TEXTURE cloud RADIUS                  the cloud of the original with finer edges, and nothing around it
+// TEXTURE glyph line|=|star|coin        a letter of the small font: the original drawn with lines, or with its pixels rounded
+// TEXTURE railing PHOTO TINT PHOTO2     the solid shape of a railing: PHOTO on the handrail, PHOTO2 on the posts
+// TEXTURE#relva MODE ...                the same, for what is under the grass or flowers that grow on a texture
+// TEXTURE strokes WIDTH X,Y ... / X,Y ...  draws lines through these places of the original, for handwriting
+// TEXTURE own DEPTH [on PHOTO AMOUNT] [draw box] [metal SHINE RUST [cool]]
+//                                       gives the image from IMAGE_DIR (or the original, enlarged) a relief of its own
+//   on:    with the grain of a photo, as if painted on it
+//   draw box: a side of the metal box instead: a riveted red frame around a steel plate
+//   metal: reflects its surroundings, and has scratches and rust from the photo called metal. With cool only where the
+//          image is grey, green or blue, for metal parts on wood.
+//
+// Images of replacement models are called modelos/NAME, and are looked for in IMAGE_DIR.
+//
+// The output is materiais.txt and for each photo its colors and its relief (normal, height and hollows).
 #include <dirent.h>
 #include <math.h>
 #include <pthread.h>
@@ -14,6 +47,8 @@
 #include <sys/stat.h>
 #ifdef _WIN32
 #include <direct.h>
+#else
+#include <unistd.h>
 #endif
 
 #define STB_IMAGE_IMPLEMENTATION
@@ -68,8 +103,14 @@ static void *worker(void *argument) {
 static void in_parallel(int count, void (*work)(int i, void *data), void *data) {
     pthread_t threads[64];
     struct Work w = { work, data, count, 0 };
+#ifdef _WIN32
     const char *number = getenv("NUMBER_OF_PROCESSORS");
-    const int wanted = MIN(MIN(MAX(number != NULL ? atoi(number) : 4, 1), 64), count);
+    const int cpus = number != NULL ? atoi(number) : 4;
+#else
+    const long online = sysconf(_SC_NPROCESSORS_ONLN);
+    const int cpus = online > 0 ? (int) online : 4;
+#endif
+    const int wanted = MIN(MIN(MAX(cpus, 1), 64), count);
     int started = 0;
     while (started < wanted && pthread_create(&threads[started], NULL, worker, &w) == 0) started++;
     worker(&w);

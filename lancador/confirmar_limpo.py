@@ -10,14 +10,17 @@ import sys
 
 RES = "Eight Reds Launcher.app/Contents/Resources/"
 LAUNCHER = {
-    "LEIA-ME.txt", "CREDITOS.txt", "LICENCA.txt",
+    "README.txt", "CREDITS.txt", "LICENSE.txt",
     "Eight Reds Launcher.app/Contents/Info.plist", "Eight Reds Launcher.app/Contents/MacOS/launcher",
     "Eight Reds Launcher.app/Contents/_CodeSignature/CodeResources",
-} | {RES + n for n in ("icone.icns", "construir.sh", "transferir.py", "imagens_dos_modelos.py", "transferencias.txt", "CREDITOS.txt",
+} | {RES + n for n in ("icone.icns", "construir.sh", "bgfx_unix.sh", "transferir.py", "imagens_dos_modelos.py", "transferencias.txt", "CREDITOS.txt",
                        "LICENCA.txt", "alteracoes.patch")}
 TEXT = r"\.(c|h|m|cpp|sc|py|sh|command|bat|cs|patch|md|txt)$|(^|/)(Makefile|LICENSE|\.gitignore|\.gitattributes)$"
 TABLE = r"(?:0x[0-9A-Fa-f]{2,8}\s*,\s*){24}"
-SHADERS = "codigo/src/pc/gfx/gfx_bgfx_shaders.h"  # A unica tabela permitida: os shaders de src/pc/gfx/shaders, compilados
+SHADERS = {
+    "codigo/src/pc/gfx/gfx_bgfx_shaders.h",
+    "codigo/src/pc/gfx/gfx_bgfx_shaders_mtl.h",
+}  # As unicas tabelas permitidas: os shaders de src/pc/gfx/shaders, compilados
 
 
 def main():
@@ -52,7 +55,7 @@ def main():
             text = "\0"
         if "\0" in text:
             problems.append("nao e texto: " + name)
-        elif re.search(TABLE, text) and name != prefix + SHADERS:
+        elif re.search(TABLE, text) and name not in {prefix + s for s in SHADERS}:
             problems.append("uma tabela de dados, que pode ter vindo da ROM, em " + name)
 
     patch = found.get(prefix + "alteracoes.patch", b"").decode()
@@ -70,8 +73,11 @@ def main():
             data = f.read()
         blocks = {data[i:i + 32] for i in range(0, len(data) - 31, 32)}
         blocks = {b for b in blocks if len(set(b)) > 12}
-        shaders = found.get(prefix + SHADERS, b"").decode()
-        compiled = {prefix + SHADERS + " (os numeros)": bytes(int(n, 16) for n in re.findall(r"\b0x([0-9A-Fa-f]{2})\b", shaders))}
+        compiled = {}
+        for shader_path in SHADERS:
+            shaders = found.get(prefix + shader_path, b"").decode()
+            if shaders:
+                compiled[prefix + shader_path + " (os numeros)"] = bytes(int(n, 16) for n in re.findall(r"\b0x([0-9A-Fa-f]{2})\b", shaders))
         for name, content in {**found, **compiled}.items():
             if any(content[i:i + 32] in blocks for i in range(len(content) - 31)):
                 problems.append("dados iguais aos da ROM em " + name)

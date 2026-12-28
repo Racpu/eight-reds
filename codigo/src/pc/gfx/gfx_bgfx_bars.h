@@ -271,7 +271,7 @@ static bool bars_are_near(const float *triangle, size_t num_floats, const struct
         turns += hypotf(t[0] - uv[0], t[1] - uv[1]);
     }
     const float thick = fminf(2.0f * places->thickest / fmaxf(places->width, places->height) * (lengths[0] + lengths[1]) / fmaxf(turns, 0.001f), 32.0f);
-    return thick > 1.5f * 2.0f * places->tan / sScene.height * (closest - fmaxf(lengths[0], lengths[1]) * 0.5f);
+    return thick > 1.5f * 2.0f * places->tan / sSceneHeight * (closest - fmaxf(lengths[0], lengths[1]) * 0.5f);
 }
 
 // Draws the triangles whose bars are solid, and moves the others to the start of the list. Returns how many of those there are.
@@ -293,7 +293,7 @@ static size_t draw_bars(float *vertices, size_t num_floats, size_t num_triangles
         t->has_bars_map = true;
         memcpy(t->bars_wrap, t->wrap, sizeof(t->wrap));
     }
-    const struct BarsPlaces places = { image->shape_width, image->shape_height, t->bars_thickest, scene->tan_half_fov, (float) sScene.width / sScene.height, scene->near, scene->far };
+    const struct BarsPlaces places = { image->shape_width, image->shape_height, t->bars_thickest, scene->tan_half_fov, (float) sSceneWidth / sSceneHeight, scene->near, scene->far };
 
     size_t flat = 0;
     for (size_t i = 0; i < num_triangles; i++) {
@@ -320,7 +320,7 @@ static size_t draw_bars(float *vertices, size_t num_floats, size_t num_triangles
     }
     if (count > 0) {
         const float u[2][4] = {
-            { places.width, places.height, places.thickest, 2.0f * scene->tan_half_fov / sScene.height },
+            { places.width, places.height, places.thickest, 2.0f * scene->tan_half_fov / sSceneHeight },
             { scene->near, scene->far, sScene.samples, sDecal ? 2e-6f : 0.0f },
         };
         // The alpha of the shader is how much of the pixel is covered. That of the scene is 0 for casters, and otherwise 1.

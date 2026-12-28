@@ -127,7 +127,7 @@ static void draw_particles(void) {
         memcpy(u[20], waters[sScene.water], sizeof(waters[0]));
     }
     update_particle_picture();
-    next_view(sScene.scene.buffer, 0, 0, sScene.width, sScene.height, BGFX_CLEAR_NONE, 0);
+    next_view(sScene.scene.buffer, 0, 0, sSceneWidth, sSceneHeight, BGFX_CLEAR_NONE, 0);
     sViewportChanged = true;
 
     if (scene->num_treasures > 0) {

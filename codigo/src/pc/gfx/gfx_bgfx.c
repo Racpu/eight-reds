@@ -1,4 +1,4 @@
-// Draws with DirectX 11, DirectX 12, OpenGL 4.3 or Vulkan, through bgfx (https://github.com/bkaradzic/bgfx)
+// Draws with Metal, DirectX 11, DirectX 12, OpenGL 4.3 or Vulkan, through bgfx (https://github.com/bkaradzic/bgfx)
 #ifdef ENABLE_BGFX
 
 #include <math.h>
@@ -12,16 +12,24 @@
 #include <PR/gbi.h>
 
 #include "SDL.h"
-#include "SDL_syswm.h" // With windows.h
+#ifndef __APPLE__
+#include "SDL_syswm.h" // With windows.h on Windows
+#ifdef _WIN32
 #undef near
 #undef far
+#endif
+#endif
 
 #include <bgfx/c99/bgfx.h>
 
 #include "../configfile.h"
 #include "../graphics_options.h"
 #include "gfx_bgfx.h"
+#ifdef __APPLE__
+#include "gfx_bgfx_shaders_mtl.h"
+#else
 #include "gfx_bgfx_shaders.h"
+#endif
 #include "gfx_cc.h"
 #include "gfx_pc.h"
 #include "gfx_sdl.h"
@@ -94,16 +102,26 @@ static const struct {
     bgfx_renderer_type_t type;
     const char *name;
 } sRenderers[NUM_RENDERERS] = {
+#if defined(__APPLE__)
+    [RENDERER_METAL] = { BGFX_RENDERER_TYPE_METAL, "Metal" },
+    [RENDERER_CLASSIC] = { BGFX_RENDERER_TYPE_COUNT, "Old OpenGL" },
+#elif defined(__linux__)
+    [RENDERER_VULKAN] = { BGFX_RENDERER_TYPE_VULKAN, "Vulkan" },
+    [RENDERER_OPENGL] = { BGFX_RENDERER_TYPE_OPENGL, "OpenGL" },
+    [RENDERER_CLASSIC] = { BGFX_RENDERER_TYPE_COUNT, "Old OpenGL" },
+#else
     [RENDERER_DX11] = { BGFX_RENDERER_TYPE_DIRECT3D11, "DirectX 11" },
     [RENDERER_DX12] = { BGFX_RENDERER_TYPE_DIRECT3D12, "DirectX 12" },
     [RENDERER_OPENGL] = { BGFX_RENDERER_TYPE_OPENGL, "OpenGL" },
     [RENDERER_VULKAN] = { BGFX_RENDERER_TYPE_VULKAN, "Vulkan" },
-    [RENDERER_CLASSIC] = { BGFX_RENDERER_TYPE_COUNT, "OpenGL classico" },
+    [RENDERER_CLASSIC] = { BGFX_RENDERER_TYPE_COUNT, "Old OpenGL" },
+#endif
 };
 
 static enum Renderer sCurrent;
 static bool sHomogeneousDepth;
 static uint32_t sWidth, sHeight;
+static uint32_t sSceneWidth, sSceneHeight;
 static uint32_t sFrame;
 
 static struct ShaderProgram sPrograms[MAX_PROGRAMS];
@@ -139,7 +157,7 @@ static void on_fatal(bgfx_callback_interface_t *self, const char *file, uint16_t
         return; // bgfx_init says that it failed
     }
     char message[512];
-    snprintf(message, sizeof(message), "O motor %s parou: %s\nAbre o jogo outra vez, ou escolhe outro motor nos Graficos.", sRenderers[sCurrent].name, text);
+    snprintf(message, sizeof(message), "The %s engine stopped: %s\nOpen the game again, or choose another engine in Graphics.", sRenderers[sCurrent].name, text);
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Eight Reds", message, NULL);
     _Exit(1);
 }
@@ -209,15 +227,38 @@ static uint32_t reset_flags(void) {
     return (sSmoothHud ? BGFX_RESET_MSAA_X4 : 0) | BGFX_RESET_VSYNC | BGFX_RESET_MAXANISOTROPY | sResetToggle;
 }
 
+static bgfx_native_window_handle_type_t sWindowType = BGFX_NATIVE_WINDOW_HANDLE_TYPE_DEFAULT;
+
 static bgfx_swap_chain_t swap_chain(const bgfx_swap_chain_t *defaults) {
     static bgfx_swap_chain_t chain;
     if (defaults != NULL) {
+        chain = *defaults;
+#if defined(__APPLE__)
+        chain.nwh = gfx_sdl_get_metal_layer();
+#else
         SDL_SysWMinfo info;
         SDL_VERSION(&info.version);
-        chain = *defaults;
         if (SDL_GetWindowWMInfo(gfx_sdl_get_window(), &info)) {
+#if defined(_WIN32)
             chain.nwh = info.info.win.window;
+#elif defined(__linux__)
+#ifdef SDL_VIDEO_DRIVER_WAYLAND
+            if (info.subsystem == SDL_SYSWM_WAYLAND) {
+                chain.ndt = info.info.wl.display;
+                chain.nwh = info.info.wl.surface;
+                sWindowType = BGFX_NATIVE_WINDOW_HANDLE_TYPE_WAYLAND;
+            } else
+#endif
+#ifdef SDL_VIDEO_DRIVER_X11
+            if (info.subsystem == SDL_SYSWM_X11) {
+                chain.ndt = info.info.x11.display;
+                chain.nwh = (void *) (uintptr_t) info.info.x11.window;
+                sWindowType = BGFX_NATIVE_WINDOW_HANDLE_TYPE_DEFAULT;
+            }
+#endif
+#endif
         }
+#endif
     }
     chain.width = sWidth;
     chain.height = sHeight;
@@ -253,6 +294,7 @@ static bool start_renderer(enum Renderer renderer) {
     sSmoothHud = wants_smooth_hud();
     init.reset = reset_flags();
     init.swapChain = swap_chain(&init.swapChain);
+    init.platformData.type = sWindowType;
     init.limits.minTransientVbSize = 32 << 20;
     sCurrent = renderer;
     bgfx_render_frame(-1); // Before bgfx_init: everything stays in this thread
@@ -266,41 +308,84 @@ static bool start_renderer(enum Renderer renderer) {
     return true;
 }
 
-#define SHADER(name) (renderer == RENDERER_VULKAN ? bgfx_copy(name##_spv, sizeof(name##_spv)) \
-                      : renderer == RENDERER_OPENGL ? bgfx_copy(name##_glsl, sizeof(name##_glsl)) \
+#if defined(__APPLE__)
+#define SHADER(name) ((void) renderer, bgfx_copy(name##_mtl, sizeof(name##_mtl)))
+#elif defined(__linux__)
+#define SHADER(name) (sRenderers[renderer].type == BGFX_RENDERER_TYPE_VULKAN ? bgfx_copy(name##_spv, sizeof(name##_spv)) \
+                      : bgfx_copy(name##_glsl, sizeof(name##_glsl)))
+#else
+#define SHADER(name) (sRenderers[renderer].type == BGFX_RENDERER_TYPE_VULKAN ? bgfx_copy(name##_spv, sizeof(name##_spv)) \
+                      : sRenderers[renderer].type == BGFX_RENDERER_TYPE_OPENGL ? bgfx_copy(name##_glsl, sizeof(name##_glsl)) \
                       : bgfx_copy(name##_dxbc, sizeof(name##_dxbc)))
+#endif
 
 static int clamp(int value, int low, int high) {
     return value < low ? low : value > high ? high : value;
 }
 
-#define SMOOTH_FILTER (BGFX_SAMPLER_MIN_ANISOTROPIC | BGFX_SAMPLER_MAG_ANISOTROPIC)
 #define WRAP_FLAGS (BGFX_SAMPLER_U_MASK | BGFX_SAMPLER_V_MASK)
+
+static uint32_t hd_filter_flags(void) {
+    const unsigned int filter = sInScene && configFilter < 5 ? configFilter : 3;
+    if (filter == 0) {
+        return BGFX_SAMPLER_MAG_POINT;
+    }
+    return filter >= 2 ? (BGFX_SAMPLER_MIN_ANISOTROPIC | BGFX_SAMPLER_MAG_ANISOTROPIC) : 0;
+}
+
+static uint32_t texture_sampler_flags(const struct Texture *texture) {
+    if (sInScene && configFilter == 0) {
+        return (texture->sampler & WRAP_FLAGS) | BGFX_SAMPLER_MIN_POINT | BGFX_SAMPLER_MAG_POINT | BGFX_SAMPLER_MIP_POINT;
+    }
+    return texture->sampler;
+}
+
+static bool scale_scene_size(uint32_t *width, uint32_t *height) {
+    static const float scales[] = { 1.0f, 0.75f, 0.6f, 0.5f };
+    if (*height > 1000) {
+        const float scale = scales[configResolution <= 3 ? configResolution : 1];
+        *width = (uint32_t) lroundf(*width * scale);
+        *height = (uint32_t) lroundf(*height * scale);
+        if (*width < 1) {
+            *width = 1;
+        }
+        if (*height < 1) {
+            *height = 1;
+        }
+        return true;
+    }
+    return false;
+}
+
+bool gfx_bgfx_get_scene_size(uint32_t *width, uint32_t *height) {
+    gfx_sdl.get_dimensions(width, height);
+    return scale_scene_size(width, height);
+}
+
+#define SMOOTH_FILTER hd_filter_flags()
 
 #include "gfx_bgfx_scene.h"
 
-// From the window to what is drawn now
-static int scaled_x(int x) {
-    return sInScene ? lroundf((float) x * sScene.width / sWidth) : x;
-}
-static int scaled_y(int y) {
-    return sInScene ? lroundf((float) y * sScene.height / sHeight) : y;
-}
-
 // Makes sure that there is a view for what is drawn next. Returns false when nothing of it could be seen.
 static bool prepare_view(void) {
+    const uint32_t target_w = sInScene ? sSceneWidth : sWidth;
+    const uint32_t target_h = sInScene ? sSceneHeight : sHeight;
+    const float sx = sWidth > 0 ? (float) target_w / sWidth : 1.0f;
+    const float sy = sHeight > 0 ? (float) target_h / sHeight : 1.0f;
+    const int sc_x = (int) lroundf(sScissor.x * sx), sc_y = (int) lroundf(sScissor.y * sy);
+    const int sc_w = (int) lroundf(sScissor.width * sx), sc_h = (int) lroundf(sScissor.height * sy);
     // From the lower left corner to the upper left one
-    const int width = scaled_x(sWidth), height = scaled_y(sHeight);
-    const int left = clamp(scaled_x(sScissor.x), 0, width), right = clamp(scaled_x(sScissor.x + sScissor.width), 0, width);
-    const int top = clamp(height - scaled_y(sScissor.y + sScissor.height), 0, height), bottom = clamp(height - scaled_y(sScissor.y), 0, height);
+    const int left = clamp(sc_x, 0, target_w), right = clamp(sc_x + sc_w, 0, target_w);
+    const int top = clamp((int) target_h - sc_y - sc_h, 0, target_h), bottom = clamp((int) target_h - sc_y, 0, target_h);
     if (left >= right || top >= bottom || sViewport.width <= 0 || sViewport.height <= 0) {
         return false;
     }
     const int scissor[4] = { left, top, right - left, bottom - top };
     memcpy(sDrawScissor, scissor, sizeof(scissor));
     if (sViewportChanged) {
-        const int x = scaled_x(sViewport.x), y = scaled_y(sViewport.y + sViewport.height);
-        next_view(current_buffer(), x, height - y, scaled_x(sViewport.x + sViewport.width) - x, y - scaled_y(sViewport.y), BGFX_CLEAR_NONE, 0);
+        const int vp_x = (int) lroundf(sViewport.x * sx), vp_y = (int) lroundf(sViewport.y * sy);
+        const int vp_w = (int) lroundf(sViewport.width * sx), vp_h = (int) lroundf(sViewport.height * sy);
+        next_view(current_buffer(), vp_x, (int) target_h - vp_y - vp_h, vp_w, vp_h, BGFX_CLEAR_NONE, 0);
         sViewportChanged = false;
     }
     return true;
@@ -342,7 +427,6 @@ static const float *read_vertex(const float *in, struct Vertex *out) {
 #include "gfx_bgfx_objects.h"
 
 static void set_textures(void);
-static uint32_t photo_filter(void);
 static void set_material(const struct HdMaterial *material);
 #include "gfx_bgfx_bars.h"
 
@@ -402,7 +486,7 @@ static void create_resources(enum Renderer renderer) {
 
 static void gfx_bgfx_init(void) {
     const int failed = failed_before();
-    const enum Renderer wanted = configRenderer < RENDERER_CLASSIC ? configRenderer : RENDERER_DX11;
+    const enum Renderer wanted = configRenderer < RENDERER_CLASSIC ? configRenderer : 0;
 
     gfx_sdl.get_dimensions(&sWidth, &sHeight);
 
@@ -414,7 +498,7 @@ static void gfx_bgfx_init(void) {
     if (!started) {
         remove(STARTING_FILE);
         configRenderer = RENDERER_CLASSIC;
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Eight Reds", "Nenhum dos motores graficos arrancou.\nAbre o jogo outra vez: vai usar o OpenGL classico.", NULL);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Eight Reds", "None of the graphics engines could start.\nOpen the game again: it will use the old OpenGL.", NULL);
         exit(1); // This saves the settings
     }
     if (sCurrent != configRenderer) {
@@ -695,37 +779,25 @@ static void set_material(const struct HdMaterial *material) {
     bgfx_set_uniform(sPartsUniform, parts, 4);
     bgfx_set_uniform(sMaterialUniform, values, 7);
     for (int i = 0; i < 4; i++) {
-        bgfx_set_texture(2 + i, sMaterialTextures[i], images[i]->handle, i % 2 == 0 ? photo_filter() : SMOOTH_FILTER);
+        bgfx_set_texture(2 + i, sMaterialTextures[i], images[i]->handle, SMOOTH_FILTER);
     }
     bgfx_set_texture(6, sMaterialTextures[4], images[1]->handle, 0);
     bgfx_set_texture(7, sMaterialTextures[5], images[3]->handle, 0);
 }
 
 // And what else the combiner of the N64 needs, for the next thing that is drawn
-// The chosen one is only for the scene
-static unsigned int current_filter(void) {
-    return sInScene && gSceneEffects.valid && configFilter < 5 ? configFilter : 3;
-}
-
-static uint32_t photo_filter(void) {
-    const unsigned int filter = current_filter();
-    return filter == 0 ? BGFX_SAMPLER_MAG_POINT : filter == 1 ? 0 : SMOOTH_FILTER; // Far away large images would glitter without any
-}
-
 static void set_textures(void) {
     const struct CCFeatures *cc = &sProgram->cc;
-    // bgfx always takes up to 16 samples at an angle. Fewer are up to the shaders.
-    const unsigned int filter = current_filter();
-    const float frame[4] = { sFrame, scaled_y(sViewport.height), filter == 2 ? 4 : filter == 3 ? 8 : 0, 0 };
+    const float frame[4] = { sFrame, sInScene && sHeight > 0 ? sViewport.height * (float) sSceneHeight / sHeight : sViewport.height, 0, 0 };
     for (int i = 0; i < 2; i++) {
         const struct Texture *texture = &sTextures[cc->used_textures[i] ? sSelected[i] : 0];
         if (!texture->valid) {
             texture = &sTextures[0];
         }
         if (texture->image != NULL && hd_image_ready(texture->image)) {
-            bgfx_set_texture(i, sTexUniforms[i], texture->image->handle, (texture->sampler & WRAP_FLAGS) | photo_filter());
+            bgfx_set_texture(i, sTexUniforms[i], texture->image->handle, (texture->sampler & WRAP_FLAGS) | SMOOTH_FILTER);
         } else {
-            bgfx_set_texture(i, sTexUniforms[i], texture->handle, texture->sampler | (filter == 0 ? BGFX_SAMPLER_MIN_POINT | BGFX_SAMPLER_MAG_POINT : 0));
+            bgfx_set_texture(i, sTexUniforms[i], texture->handle, texture_sampler_flags(texture));
         }
     }
     bgfx_set_uniform(sColorUniform, sProgram->color, 1);
@@ -744,7 +816,9 @@ static void lift_triangle(float *a, float *b, float *c) {
     if (det > 1e-12 || det < -1e-12) {
         const double x = (a[2] * (by * cw - bw * cy) - ay * (b[2] * cw - bw * c[2]) + aw * (b[2] * cy - by * c[2])) / det;
         const double y = (ax * (b[2] * cw - bw * c[2]) - a[2] * (bx * cw - bw * cx) + aw * (bx * c[2] - b[2] * cx)) / det;
-        const double slope = fmax(fabs(x) * 2 / sViewport.width, fabs(y) * 2 / sViewport.height);
+        const double vw = sInScene && sWidth > 0 ? sViewport.width * (double) sSceneWidth / sWidth : sViewport.width;
+        const double vh = sInScene && sHeight > 0 ? sViewport.height * (double) sSceneHeight / sHeight : sViewport.height;
+        const double slope = fmax(fabs(x) * 2 / vw, fabs(y) * 2 / vh);
         offset = 2.0f * fmin(slope, 0.05);
     }
     offset += (sHomogeneousDepth ? 4.0f : 2.0f) / 8388608.0f;
@@ -890,7 +964,7 @@ static void gfx_bgfx_start_frame(void) {
         bgfx_swap_chain_t chain = swap_chain(NULL);
         bgfx_reset(reset_flags(), &chain);
         framesToRepeat = FRAMES_TO_SETTLE;
-    } else if (framesToRepeat > 0 && --framesToRepeat == 0 && gfx_bgfx_current() == RENDERER_VULKAN) {
+    } else if (framesToRepeat > 0 && --framesToRepeat == 0 && sRenderers[sCurrent].type == BGFX_RENDERER_TYPE_VULKAN) {
         // After leaving fullscreen the driver still says the old size for a moment, and the image would stay in a corner
         sResetToggle ^= BGFX_RESET_FLUSH_AFTER_RENDER;
         bgfx_swap_chain_t chain = swap_chain(NULL);
