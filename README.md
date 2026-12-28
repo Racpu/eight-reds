@@ -295,7 +295,7 @@ Always fetched from official upstream sources, never hosted here:
 - Base code: [sm64-port](https://github.com/sm64-port/sm64-port)
 - Graphics library: [bgfx](https://github.com/bkaradzic/bgfx), [bx](https://github.com/bkaradzic/bx), and [bimg](https://github.com/bkaradzic/bimg)
 - Build tools (macOS): GNU Make and [SDL2](https://github.com/libsdl-org/SDL)
-- Optional HD packs: CC0 photos from [Poly Haven](https://polyhaven.com), images from [SM64 Reloaded](https://github.com/GhostlyDark/SM64-Reloaded-PC), and models from [Render96 ModelPack](https://github.com/Render96/ModelPack)
+- Optional HD packs (never hosted or redistributed here; downloaded directly from upstream only if enabled): CC0 photos from [Poly Haven](https://polyhaven.com), images from [SM64 Reloaded](https://github.com/GhostlyDark/SM64-Reloaded-PC) *(no stated license — personal use only)*, and models from [Render96 ModelPack](https://github.com/Render96/ModelPack) *(no stated license — personal use only)*
 
 ---
 
@@ -305,4 +305,4 @@ Bug reports, suggestions, and Pull Requests are welcome. **Never upload ROMs, ex
 
 This project's own code is licensed under the **MIT License** ([LICENSE](LICENSE)). This license does not cover `sm64-port` (which specifies no license) or any content belonging to Nintendo or third-party authors. Full credits are listed in [CREDITOS.txt](CREDITOS.txt).
 
-Do not sell this project, ask for money for it, or redistribute the compiled game: it contains data extracted from your ROM.
+Do not sell this project, ask for money for it, or redistribute the compiled game or generated texture packs: they contain data derived from your ROM and third-party packs. Rights holders with any concern may open an issue for prompt resolution.

@@ -38,6 +38,7 @@ preparar_bgfx() {
     [ $certo = 1 ] || { echo "Could not download bgfx. Check your Internet connection." >&2; return 1; }
     if ! (
         cd "$pasta/bgfx" &&
+        if [ "$os" = Darwin ]; then export MACOSX_DEPLOYMENT_TARGET=11.0; fi &&
         "$genie" --gcc="$alvo" gmake &&
         "$make_bin" -R -C ".build/projects/gmake-$alvo" "config=$config" -j"$jobs" bx bimg bgfx
     ) >"$pasta/compilar.log" 2>&1; then

@@ -29,7 +29,7 @@ PROGRAMS USED TO BUILD (downloaded from the official sites)
 - SDL 2.32.10, zlib license, https://www.libsdl.org
 - GNU Make 4.4.1, GPL license 3 or later, https://www.gnu.org/software/make
 - On Windows: MSYS2, GCC and GLEW, https://www.msys2.org
-- On Windows: bgfx, bx and bimg, by Branimir Karadzic, 2-clause BSD license, https://github.com/bkaradzic/bgfx
+- Graphics engine (Mac, Windows and Linux): bgfx, bx and bimg, by Branimir Karadzic, 2-clause BSD license, https://github.com/bkaradzic/bgfx
 
 MADE FOR THIS PROJECT (MIT license, see the license file)
-- The launcher, the "codigo" folder and the changes in alteracoes.patch: Mac version with Metal, configurable controls, free camera, relief, water, grass, flowers, trees, weather, day and night, shadows, footprints, puddles, options menu and the texture recipe.
+- The launchers, the "codigo" folder and the changes in alteracoes.patch: Mac, Windows and Linux versions via bgfx, configurable controls, free camera, relief, water, grass, flowers, trees, weather, day and night, shadows, footprints, puddles, options menu and the texture recipe.
