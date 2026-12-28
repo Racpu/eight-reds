@@ -199,8 +199,14 @@ static bgfx_callback_interface_t sCallback = { &sCallbackFunctions };
 
 static uint32_t sResetToggle; // Changes nothing in Vulkan, but without a difference bgfx ignores a reset
 
+static bool sSmoothHud; // The window has 4 samples for each pixel, for the edges of the models next to the numbers
+
+static bool wants_smooth_hud(void) {
+    return configAntialiasing >= 2 && configHudModels;
+}
+
 static uint32_t reset_flags(void) {
-    return BGFX_RESET_VSYNC | BGFX_RESET_MAXANISOTROPY | sResetToggle;
+    return (sSmoothHud ? BGFX_RESET_MSAA_X4 : 0) | BGFX_RESET_VSYNC | BGFX_RESET_MAXANISOTROPY | sResetToggle;
 }
 
 static bgfx_swap_chain_t swap_chain(const bgfx_swap_chain_t *defaults) {
@@ -215,6 +221,7 @@ static bgfx_swap_chain_t swap_chain(const bgfx_swap_chain_t *defaults) {
     }
     chain.width = sWidth;
     chain.height = sHeight;
+    chain.flags = (chain.flags & ~BGFX_SWAP_CHAIN_MSAA_MASK) | (sSmoothHud ? BGFX_SWAP_CHAIN_MSAA_X4 : 0);
     return chain;
 }
 
@@ -243,6 +250,7 @@ static bool start_renderer(enum Renderer renderer) {
     init.type = sRenderers[renderer].type;
     init.fallback = false;
     init.callback = &sCallback;
+    sSmoothHud = wants_smooth_hud();
     init.reset = reset_flags();
     init.swapChain = swap_chain(&init.swapChain);
     init.limits.minTransientVbSize = 32 << 20;
@@ -852,7 +860,8 @@ static void gfx_bgfx_start_frame(void) {
     uint32_t width, height;
 
     gfx_sdl.get_dimensions(&width, &height);
-    if ((width != sWidth || height != sHeight) && width > 0 && height > 0) { // It has no size when minimized
+    if ((width != sWidth || height != sHeight || sSmoothHud != wants_smooth_hud()) && width > 0 && height > 0) { // It has no size when minimized
+        sSmoothHud = wants_smooth_hud();
         sWidth = width;
         sHeight = height;
         bgfx_swap_chain_t chain = swap_chain(NULL);

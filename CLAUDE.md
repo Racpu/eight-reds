@@ -54,13 +54,16 @@ No Mac, a pasta de trabalho tem scripts próprios que geram este repositório e 
 - Os efeitos no Windows, incluídos por `gfx_bgfx.c`: `gfx_bgfx_sky.h` (céu, dia e noite, candeeiros), `gfx_bgfx_effects.h` (pegadas, sombras de contacto, brilho), `gfx_bgfx_particles.h`, `gfx_bgfx_objects.h` (personagem com o tempo, moedas, canhões, transparências) e `gfx_bgfx_bars.h` (grades e correntes). Poças e lama estão em `gfx/shaders/puddles.sh`; neblina, cores vivas e a junção de tudo em `fs_final.sc`.
 - No bgfx, o fragment shader tem de declarar exactamente as mesmas variáveis que saem do vertex shader, mesmo as que não usa, ou não desenha e não avisa.
 - Cada vértice é enviado à placa em cada imagem, por isso o tamanho de `struct Vertex` pesa muito: as cores vão em 8 bits.
+- `smooth_edges.c` (arestas suavizadas e mistura entre texturas vizinhas) só trata o que faz parte do próprio programa. `smooth_edges_wanted` tem uma versão para cada sistema: se devolver sempre `false`, o efeito desaparece sem aviso.
+- A janela do bgfx tem 4 amostras quando a suavização e os "Icones animados" estão ligados, para os contornos dos ícones 3D do HUD (`sSmoothHud`).
+- No Windows, quem limita a velocidade é quase sempre o processador, não a placa: o trabalho por triângulo está em `gfx_sp_tri1` (`gfx_pc.c`) e na relva (`grass.c`).
 - `clear_all_surfaces` (`src/engine/surface_load.c`), comum ao Mac, evita que o jogo feche ao sair do deserto.
 - Não há no Windows: escolha do filtro das texturas e da resolução 3D.
 
 ## A seguir
 
-As fases 1 (jogo base nos quatro motores, com escolha no menu), 2 (texturas e modelos HD, com relevo), 3 (relva, árvores, sombras e água) e 4 (céu, dia e noite, poças, pegadas, partículas, brilho, sombras de contacto e grades) estão feitas. Falta, sobre o bgfx:
+As cinco fases da versão de Windows estão feitas: jogo base nos quatro motores, texturas e modelos HD, relva e água, céu e efeitos, velocidade e comparação com o Mac.
 
-5. Velocidade e comparação com o Mac.
+A comparação com o Mac foi feita pelo código (shaders e valores), sem fotografias. Falta comparar imagens das mesmas cenas nos dois computadores, e confirmar no Mac as mudanças de `gfx_pc.c`, `quicksand.c` e `smooth_edges.c`, que são comuns.
 
 A versão de Mac continua com o Metal actual.

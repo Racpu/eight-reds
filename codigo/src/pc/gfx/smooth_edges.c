@@ -4,6 +4,8 @@
 #ifdef __APPLE__
 #include <mach-o/getsect.h>
 #include <mach-o/ldsyms.h>
+#elif defined(_WIN32)
+#include <windows.h>
 #endif
 
 #include "smooth_edges.h"
@@ -68,6 +70,11 @@ bool smooth_edges_wanted(const void *vertices) {
         }
     }
     return (uintptr_t) vertices >= first && (uintptr_t) vertices < last;
+#elif defined(_WIN32)
+    extern IMAGE_DOS_HEADER __ImageBase; // Where the program itself begins
+    const uintptr_t first = (uintptr_t) &__ImageBase;
+    const IMAGE_NT_HEADERS *headers = (const IMAGE_NT_HEADERS *) (first + __ImageBase.e_lfanew);
+    return (uintptr_t) vertices >= first && (uintptr_t) vertices < first + headers->OptionalHeader.SizeOfImage;
 #else
     (void) vertices;
     return false;
