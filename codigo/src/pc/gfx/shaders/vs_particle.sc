@@ -115,11 +115,17 @@ bool splash_at(inout Particle o, uint n, vec4 q)
 	if (part == 0u)
 	{
 		vec2 slope = clamp(cell.yz, vec2_splat(-1.5), vec2_splat(1.5));
-		float radius = 2.0 + 13.0 * age;
+		// Expanding impact rings only form on flat wet ground, never sideways on steep rocks or tilted bridges
+		float level = smoothstep(0.22, 0.05, length(cell.yz));
+		if (level <= 0.01)
+		{
+			return false;
+		}
+		float radius = 2.0 + 11.0 * age;
 		o.a = vec3(1.0, slope.x, 0.0) * radius;
 		o.b = vec3(0.0, slope.y, 1.0) * radius;
 		o.shape = SHAPE_RING;
-		o.alpha = 0.34 * (1.0 - age);
+		o.alpha = 0.28 * level * (1.0 - age);
 		o.p = at;
 	}
 	else

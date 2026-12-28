@@ -500,26 +500,27 @@ static void update_micro_details(struct MarioState *m, const struct WeatherHere 
         sDripTimer = 0;
     }
 
-    // Water runoff droplets sliding off tilted wet bridges and seesaw platforms
-    if (configPuddles && (gSceneEffects.puddles > 0.12f || gSceneEffects.wetness > 0.15f)
+    // Water runoff droplets dripping off tilted wet bridges and seesaw platforms
+    if (configPuddles && (gSceneEffects.wetness > 0.18f || gSceneEffects.puddles > 0.35f)
         && m->floor != NULL && m->floor->object != NULL
-        && m->pos[1] < m->floorHeight + 25.0f && m->floor->normal.y < 0.992f && m->floor->normal.y > 0.70f) {
+        && m->pos[1] < m->floorHeight + 25.0f && m->floor->normal.y < 0.990f && m->floor->normal.y > 0.70f) {
         static int sRunoffTimer;
-        float tilt = fminf(1.0f, (0.992f - m->floor->normal.y) / 0.05f);
-        int period = tilt > 0.6f ? 4 : 7;
+        float tilt = fminf(1.0f, (0.990f - m->floor->normal.y) / 0.055f);
+        int period = tilt > 0.6f ? 8 : 13;
         if (++sRunoffTimer >= period) {
             sRunoffTimer = 0;
             float nx = m->floor->normal.x, nz = m->floor->normal.z;
             float nlen = sqrtf(nx * nx + nz * nz);
             if (nlen > 0.001f) {
-                nx /= nlen;
-                nz /= nlen;
-                float along = 35.0f + (float) ((gGlobalTimer * 29) % 110);
-                float across = (float) ((gGlobalTimer * 37) % 90) - 45.0f;
-                float bx = m->pos[0] + nx * along - nz * across;
-                float bz = m->pos[2] + nz * along + nx * across;
-                float by = m->floorHeight - (nx * (bx - m->pos[0]) + nz * (bz - m->pos[2])) / m->floor->normal.y + 4.0f;
-                particles_burst(BURST_WATER, bx, by, bz, 0.18f + 0.18f * tilt);
+                float dx_dir = nx / nlen, dz_dir = nz / nlen;
+                float along = 45.0f + (float) ((gGlobalTimer * 29) % 100);
+                float across = (float) ((gGlobalTimer * 37) % 80) - 40.0f;
+                float ox = dx_dir * along - dz_dir * across;
+                float oz = dz_dir * along + dx_dir * across;
+                float bx = m->pos[0] + ox;
+                float bz = m->pos[2] + oz;
+                float by = m->floorHeight - (nx * ox + nz * oz) / m->floor->normal.y + 2.0f;
+                particles_burst(BURST_WATER, bx, by, bz, 0.10f + 0.10f * tilt);
             }
         }
     }
