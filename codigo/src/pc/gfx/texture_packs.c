@@ -577,6 +577,19 @@ int hd_textures_lawn(const uint8_t *data, size_t size) {
     return k < 0 ? 0 : k < 4 ? 1 : k < 6 ? 2 : 3;
 }
 
+int hd_textures_water(const uint8_t *data, size_t size) {
+    static const char *const names[] = {
+        "textures/segment2/segment2.11C58.rgba16", "textures/segment2/segment2.12458.rgba16", "textures/segment2/segment2.12C58.rgba16",
+    };
+    return which_of(data, size, names, 3) + 1;
+}
+
+bool hd_textures_tree_shadow(const uint8_t *data, size_t size) {
+    static const char *const names[] = { "textures/outside/castle_grounds_textures.0BC00.ia16", "textures/grass/wf_textures.0B000.ia16",
+                                         "textures/generic/bob_textures.0B000.ia16", "levels/ssl/1.ia16", "levels/ccm/9.ia16" };
+    return which_of(data, size, names, 5) >= 0;
+}
+
 /* What replaces a texture */
 
 struct HdMaterial *hd_textures_material(const uint8_t *data, size_t size, bool overgrown) {

@@ -25,7 +25,9 @@
 #include "gfx_cc.h"
 #include "gfx_pc.h"
 #include "gfx_sdl.h"
+#include "grass.h"
 #include "texture_packs.h"
+#include "trees.h"
 
 #define MAX_TEXTURES 4096
 #define MAX_PROGRAMS 128
@@ -70,6 +72,8 @@ struct Texture {
     struct HdMaterial *material, *overgrown;  // Used instead, or NULL. The other one is for places that are green.
     float average[3];
     int wrap[2];                              // 0 = repeat, 1 = mirror, 2 = clamp
+    int water, lawn;                          // Which kind, or 0
+    bool railing, tree_shadow;                // The last one: painted on the ground
 };
 
 static const struct {
@@ -99,7 +103,7 @@ static int sActiveTile;
 
 static bool sDepthTest, sDepthMask, sDecal, sUseAlpha;
 static struct { int x, y, width, height; } sViewport, sScissor;
-static int sView;           // Each change of the viewport needs another one. 0 only clears the window.
+static int sView;           // The last one that was used
 static bool sViewportChanged;
 static bool sInScene;       // Until the HUD begins
 static float sTime;         // In seconds
@@ -108,6 +112,9 @@ static bgfx_vertex_layout_t sLayout, sMaterialLayout;
 static bgfx_program_handle_t sGameProgram, sDecalProgram, sMaterialProgram;
 static bgfx_uniform_handle_t sTexUniforms[2], sColorUniform, sAlphaUniform, sOptionsUniform, sFrameUniform;
 static bgfx_uniform_handle_t sMaterialTextures[6], sPartsUniform, sMaterialUniform;
+
+static int sDrawScissor[4]; // Inside the window, from the upper left corner
+static float sGrassPlace[4]; // Of the object: x and z, then the cosine and sine of its turn
 
 /* What bgfx asks of us */
 
@@ -241,6 +248,34 @@ static bool start_renderer(enum Renderer renderer) {
                       : renderer == RENDERER_OPENGL ? bgfx_copy(name##_glsl, sizeof(name##_glsl)) \
                       : bgfx_copy(name##_dxbc, sizeof(name##_dxbc)))
 
+static int clamp(int value, int low, int high) {
+    return value < low ? low : value > high ? high : value;
+}
+
+#define SMOOTH_FILTER (BGFX_SAMPLER_MIN_ANISOTROPIC | BGFX_SAMPLER_MAG_ANISOTROPIC)
+#define WRAP_FLAGS (BGFX_SAMPLER_U_MASK | BGFX_SAMPLER_V_MASK)
+
+#include "gfx_bgfx_scene.h"
+
+// Makes sure that there is a view for what is drawn next. Returns false when nothing of it could be seen.
+static bool prepare_view(void) {
+    // From the lower left corner to the upper left one
+    const int left = clamp(sScissor.x, 0, sWidth), right = clamp(sScissor.x + sScissor.width, 0, sWidth);
+    const int top = clamp((int) sHeight - sScissor.y - sScissor.height, 0, sHeight), bottom = clamp((int) sHeight - sScissor.y, 0, sHeight);
+    if (left >= right || top >= bottom || sViewport.width <= 0 || sViewport.height <= 0) {
+        return false;
+    }
+    const int scissor[4] = { left, top, right - left, bottom - top };
+    memcpy(sDrawScissor, scissor, sizeof(scissor));
+    if (sViewportChanged) {
+        next_view(current_buffer(), sViewport.x, (int) sHeight - sViewport.y - sViewport.height, sViewport.width, sViewport.height, BGFX_CLEAR_NONE, 0);
+        sViewportChanged = false;
+    }
+    return true;
+}
+
+#include "gfx_bgfx_plants.h"
+
 static void create_resources(enum Renderer renderer) {
     static const uint8_t white[4] = { 255, 255, 255, 255 };
 
@@ -281,6 +316,10 @@ static void create_resources(enum Renderer renderer) {
 
     sTextures[0].handle = bgfx_create_texture_2d(1, 1, false, 1, BGFX_TEXTURE_FORMAT_RGBA8, 0, bgfx_copy(white, sizeof(white)), 0);
     sTextures[0].valid = true;
+    init_scene(renderer);
+    init_grass(renderer);
+    init_railings(renderer);
+    init_trees(renderer);
 }
 
 static void gfx_bgfx_init(void) {
@@ -395,6 +434,8 @@ static void gfx_bgfx_upload_texture(const uint8_t *rgba32_buf, int width, int he
     texture->valid = true;
     texture->image = NULL;
     texture->material = texture->overgrown = NULL;
+    texture->water = texture->lawn = 0;
+    texture->railing = texture->tree_shadow = false;
     if (width * height <= 64 * 64) {
         unsigned int sum[3] = { 0, 0, 0 };
         for (int i = 0; i < 4 * width * height; i++) {
@@ -413,10 +454,11 @@ static void gfx_bgfx_set_texture_source(int tile, const uint8_t *data, size_t si
     struct Texture *texture = &sTextures[sSelected[tile]];
 
     texture->material = hd_textures_material(data, size, false);
-    // There is no 3D grass yet, so lawns stay green, and what a railing has instead is for its solid shape
-    if (hd_textures_lawn(data, size) == 0 && !hd_textures_railing(data, size)) {
-        texture->overgrown = hd_textures_material(data, size, true);
-    }
+    texture->overgrown = hd_textures_material(data, size, true);
+    texture->water = hd_textures_water(data, size);
+    texture->lawn = hd_textures_lawn(data, size);
+    texture->railing = hd_textures_railing(data, size);
+    texture->tree_shadow = hd_textures_tree_shadow(data, size);
     if (texture->material == NULL || texture->material->mode >= 3) {
         texture->image = hd_textures_find(data, size);
         if (texture->image != NULL) {
@@ -491,13 +533,6 @@ static void gfx_bgfx_set_use_alpha(bool use_alpha) {
 
 /* Drawing */
 
-static int clamp(int value, int low, int high) {
-    return value < low ? low : value > high ? high : value;
-}
-
-#define SMOOTH_FILTER (BGFX_SAMPLER_MIN_ANISOTROPIC | BGFX_SAMPLER_MAG_ANISOTROPIC)
-#define WRAP_FLAGS (BGFX_SAMPLER_U_MASK | BGFX_SAMPLER_V_MASK)
-
 // Whether the first corner of what is drawn has a green color
 static bool is_green(const float *vertex) {
     const float *color = vertex + (sProgram->cc.opt_fog ? 10 : 6);
@@ -511,7 +546,9 @@ static struct HdMaterial *current_material(const float *vertices) {
         return NULL;
     }
     struct HdMaterial *material = texture->material;
-    if (material != NULL && texture->overgrown != NULL && is_green(vertices) && hd_material_ready(texture->overgrown)) {
+    // What a railing has instead is for its solid shape
+    const bool overgrown = texture->overgrown != NULL && !texture->railing && (texture->lawn != 0 ? configGrass != 0 : is_green(vertices));
+    if (material != NULL && overgrown && hd_material_ready(texture->overgrown)) {
         material = texture->overgrown;
     }
     return material != NULL && hd_material_ready(material) ? material : NULL;
@@ -587,30 +624,39 @@ static void gfx_bgfx_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t 
     const struct CCFeatures *cc = &sProgram->cc;
     const bool has_tex = cc->used_textures[0] || cc->used_textures[1];
     const int input_size = cc->opt_alpha ? 4 : 3;
-    const uint32_t count = 3 * buf_vbo_num_tris;
+    uint32_t count = 3 * buf_vbo_num_tris;
     const float frame[4] = { sFrame, sViewport.height, 0, 0 };
 
-    // From the lower left corner to the upper left one
-    const int left = clamp(sScissor.x, 0, sWidth), right = clamp(sScissor.x + sScissor.width, 0, sWidth);
-    const int top = clamp((int) sHeight - sScissor.y - sScissor.height, 0, sHeight), bottom = clamp((int) sHeight - sScissor.y, 0, sHeight);
-    if (count == 0 || left >= right || top >= bottom || sViewport.width <= 0 || sViewport.height <= 0) {
+    const size_t num_floats = buf_vbo_num_tris > 0 ? buf_vbo_len / count : 0;
+    struct Texture *own = &sTextures[cc->used_textures[0] ? sSelected[0] : 0];
+    const bool in_world = sInScene && gSceneEffects.valid;
+
+    if (count == 0 || !prepare_view()) {
         return;
     }
-
-    if (sViewportChanged) {
-        if (sView + 1 < (int) bgfx_get_caps()->limits.maxViews) {
-            sView++;
+    if (own->railing && in_world && draw_railings(buf_vbo, num_floats, buf_vbo_num_tris)) {
+        return;
+    }
+    if (own->tree_shadow && in_world && gSceneEffects.num_trees > 0) {
+        buf_vbo_num_tris = without_tree_shadows(buf_vbo, num_floats, buf_vbo_num_tris);
+        buf_vbo_len = 3 * buf_vbo_num_tris * num_floats;
+        count = 3 * buf_vbo_num_tris;
+        if (count == 0) {
+            return;
         }
-        bgfx_set_view_mode(sView, BGFX_VIEW_MODE_SEQUENTIAL);
-        bgfx_set_view_clear(sView, BGFX_CLEAR_NONE, 0, 1.0f, 0);
-        bgfx_set_view_rect(sView, sViewport.x, (int) sHeight - sViewport.y - sViewport.height, sViewport.width, sViewport.height, 0.0f, 1.0f);
-        sViewportChanged = false;
+    }
+    const bool water = own->water != 0 && configWater && in_world;
+    if (water) {
+        sScene.water = own->water;
+        copy_behind_water();
+        prepare_view();
     }
 
-    const struct HdMaterial *material = current_material(buf_vbo);
-    const size_t stride = material != NULL ? sizeof(struct MaterialVertex) : sizeof(struct Vertex);
+    const struct HdMaterial *material = water ? NULL : current_material(buf_vbo);
+    const bool with_surface = material != NULL || water;
+    const size_t stride = with_surface ? sizeof(struct MaterialVertex) : sizeof(struct Vertex);
     bgfx_transient_vertex_buffer_t buffer;
-    bgfx_alloc_transient_vertex_buffer(&buffer, count, material != NULL ? &sMaterialLayout : &sLayout);
+    bgfx_alloc_transient_vertex_buffer(&buffer, count, with_surface ? &sMaterialLayout : &sLayout);
     const float *in = buf_vbo;
     for (uint32_t i = 0; i < count; i++) {
         struct Vertex *out = (struct Vertex *) (buffer.data + i * stride);
@@ -630,7 +676,7 @@ static void gfx_bgfx_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t 
             memcpy(out->inputs[j], in, input_size * sizeof(float));
             in += input_size;
         }
-        if (material != NULL) {
+        if (with_surface) {
             struct MaterialVertex *m = (struct MaterialVertex *) out;
             memcpy(m->surface, in, sizeof(m->surface));
             memcpy(m->smooth, in + 3, 3 * sizeof(float));
@@ -666,23 +712,41 @@ static void gfx_bgfx_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t 
     if (material != NULL) {
         set_material(material);
     }
+    if (water) {
+        float average[4]; // The last one: the smallest version of the image has it, if there is more than one
+        const bool replaced = own->image != NULL && hd_image_ready(own->image) && own->image->mips > 1;
+        memcpy(average, own->average, sizeof(own->average));
+        average[3] = replaced ? own->image->mips : 0.0f;
+        set_water(average);
+    }
 
-    uint64_t state = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A;
+    uint64_t state = WRITE_COLOR | BGFX_STATE_MSAA;
     if (sDepthTest) { // Without the test OpenGL doesn't write the depth either
         state |= BGFX_STATE_DEPTH_TEST_LEQUAL | (sDepthMask ? BGFX_STATE_WRITE_Z : 0);
     }
-    if (sUseAlpha) {
-        state |= BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_SRC_ALPHA, BGFX_STATE_BLEND_INV_SRC_ALPHA);
+    // In the scene the alpha is kept for its end: 1 for what is solid, 0 for casters, which have no shadow of their own on them,
+    // and for water how much of the ground is seen
+    const bool caster = sScene.caster != 0 && in_world;
+    const uint64_t source = sUseAlpha && !water ? BGFX_STATE_BLEND_SRC_ALPHA : BGFX_STATE_BLEND_ONE;
+    const uint64_t rest = sUseAlpha && !water ? BGFX_STATE_BLEND_INV_SRC_ALPHA : BGFX_STATE_BLEND_ZERO;
+    if (caster) {
+        state |= BGFX_STATE_BLEND_FUNC_SEPARATE(source, rest, BGFX_STATE_BLEND_ZERO, BGFX_STATE_BLEND_ZERO);
+    } else if (sUseAlpha && !water) {
+        state |= BGFX_STATE_BLEND_FUNC_SEPARATE(source, rest, BGFX_STATE_BLEND_ONE, BGFX_STATE_BLEND_INV_SRC_ALPHA);
     }
     bgfx_set_state(state, 0);
-    bgfx_set_scissor(left, top, right - left, bottom - top);
+    bgfx_set_scissor(sDrawScissor[0], sDrawScissor[1], sDrawScissor[2], sDrawScissor[3]);
     bgfx_set_transient_vertex_buffer(0, &buffer, 0, count);
-    bgfx_submit(sView, material != NULL ? sMaterialProgram : sDecal ? sDecalProgram : sGameProgram, 0, BGFX_DISCARD_ALL);
-}
+    bgfx_submit(sView, water ? sScene.water_program : material != NULL ? sMaterialProgram : sDecal ? sDecalProgram : sGameProgram, 0, BGFX_DISCARD_ALL);
 
-// What comes after this is the HUD
-static void gfx_bgfx_scene_end(void) {
-    sInScene = false;
+    keep_for_shadow(&buffer, count, own);
+    if (configGrass != 0 && in_world && sDepthTest && own->lawn != 0) {
+        const bool meadow = gSceneEffects.chosen_pools && own->lawn == 1;
+        draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, false, false);
+        if (own->lawn == 2 || meadow) {
+            draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, true, meadow);
+        }
+    }
 }
 
 static void on_parallel_for(bgfx_callback_interface_t *self, uint32_t num, uint32_t grain, bgfx_job_fn_t fn, void *data) {
@@ -715,16 +779,12 @@ static void gfx_bgfx_start_frame(void) {
     hd_textures_poll();
     sFrame++;
     sTime = fmodf(sTime + 1.0f / (30 * gFramesPerUpdate), 3600.0f);
-    sInScene = true;
-    sView = 0;
-    sViewportChanged = true;
-    bgfx_set_view_mode(0, BGFX_VIEW_MODE_SEQUENTIAL);
-    bgfx_set_view_clear(0, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH, 0x000000FF, 1.0f, 0);
-    bgfx_set_view_rect(0, 0, 0, sWidth, sHeight, 0.0f, 1.0f);
-    bgfx_touch(0);
+    sView = -1;
+    begin_scene();
 }
 
 static void gfx_bgfx_end_frame(void) {
+    gfx_bgfx_scene_end(); // Unless the game already did, before the HUD
 }
 
 static void gfx_bgfx_finish_render(void) {
@@ -765,6 +825,8 @@ struct GfxRenderingAPI gfx_bgfx_api = {
     .set_texture_source = gfx_bgfx_set_texture_source,
     .texture_reload_needed = gfx_bgfx_texture_reload_needed,
     .scene_end = gfx_bgfx_scene_end,
+    .set_caster = gfx_bgfx_set_caster,
+    .draw_tree = gfx_bgfx_draw_tree,
     .seam_color = gfx_bgfx_seam_color,
     .wants_surface = true,
 };

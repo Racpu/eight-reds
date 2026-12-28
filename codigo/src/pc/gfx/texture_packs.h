@@ -71,4 +71,10 @@ bool hd_textures_railing(const uint8_t *data, size_t size);
 // Whether this is an original texture of short grass (1), flowers (2) or the sides of a flower bed (3)
 int hd_textures_lawn(const uint8_t *data, size_t size);
 
+// Whether this is an original texture of water. Returns which one, from 1 on, or 0.
+int hd_textures_water(const uint8_t *data, size_t size);
+
+// Whether this is an original texture of the round shadow below a tree
+bool hd_textures_tree_shadow(const uint8_t *data, size_t size);
+
 #endif

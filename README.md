@@ -17,10 +17,11 @@ Um projeto de fãs, gratuito e não oficial: uma versão para computador do clá
 | Motor gráfico | Metal | DirectX 11, DirectX 12, OpenGL ou Vulkan |
 | Chuva, neve, vento e folhas, ícones animados, ver mais longe | Sim | Sim |
 | Texturas realistas com relevo e personagens em HD (opcionais) | Sim | Sim |
-| Relva, árvores e grades em 3D, água realista, sombras reais | Sim | Não |
+| Relva, flores, árvores e corrimões em 3D, água realista, sombras reais | Sim | Sim |
+| Grades de metal em 3D | Sim | Não |
 | Dia e noite, poças e lama, pegadas, luz e cores vivas | Sim | Não |
 
-Os efeitos que faltam no Windows foram feitos em Metal, que só existe em aparelhos da Apple. No Windows, o motor escolhe-se em Opções > Gráficos, e as texturas, as personagens e o relevo em "Mais: cenário". O "OpenGL antigo" só mostra os originais.
+Os efeitos que faltam no Windows foram feitos em Metal, que só existe em aparelhos da Apple. No Windows, o motor escolhe-se em Opções > Gráficos, e as texturas, as personagens, o relevo, a relva, as árvores, a água e as sombras em "Mais: cenário". O "OpenGL antigo" só mostra os originais.
 
 **A versão de Windows é experimental:** ainda só foi testada num PC, com Windows 11 e uma placa AMD. Se a experimentares, conta como correu nos *Issues*.
 

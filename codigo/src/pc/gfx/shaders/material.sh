@@ -1,6 +1,7 @@
 // Surfaces made from photographs or HD images, with relief: the same as surface_source in gfx_metal.m, without what is not
 // drawn here yet: puddles, mud and bars.
 #include "game.sh"
+#include "noise.sh"
 
 SAMPLER2D(s_color0, 2);
 SAMPLER2D(s_relief0, 3);
@@ -63,27 +64,6 @@ vec2 wrapped(vec2 uv, vec2 kind, out vec2 direction)
 	at.y = wrapped_one(uv.y, kind.y, y);
 	direction = vec2(x, y);
 	return at;
-}
-
-// Four hashes at once: of the corners of a cube with the same z
-vec4 hash4(vec4 x, vec4 y, float z)
-{
-	x = fract(x * 0.1031);
-	y = fract(y * 0.1030);
-	z = fract(z * 0.0973);
-	vec4 mixed = x * (y + vec4_splat(33.33)) + y * (x + vec4_splat(33.33)) + vec4_splat(z * (z + 33.33));
-	return fract((x + y + 2.0 * mixed) * (vec4_splat(z) + mixed));
-}
-float noise3(vec3 p)
-{
-	vec3 i = floor(p);
-	vec3 f = p - i;
-	f = f * f * (vec3_splat(3.0) - 2.0 * f);
-	vec4 x = i.xxxx + vec4(0.0, 1.0, 0.0, 1.0);
-	vec4 y = i.yyyy + vec4(0.0, 0.0, 1.0, 1.0);
-	vec4 c = mix(hash4(x, y, i.z), hash4(x, y, i.z + 1.0), f.z);
-	vec2 e = mix(c.xz, c.yw, f.x);
-	return mix(e.x, e.y, f.y);
 }
 
 float height_at(sampler2D heights, vec2 uv, vec2 kind, vec2 uvdx, vec2 uvdy)

@@ -84,10 +84,8 @@ static const struct {
     [PAGE_CONTROLS] = { PAGE_MAIN, "Comandos", "Teclado, rato, comando e camara" },
     [PAGE_CREDITS] = { PAGE_MAIN, "Creditos", "Quem fez o que foi usado" },
     [PAGE_SCREEN] = { PAGE_GRAPHICS, "Mais: ecra", "Filtro, contornos e o que se mostra" },
-#ifdef ENABLE_METAL
+#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
     [PAGE_SCENERY] = { PAGE_GRAPHICS, "Mais: cenario", "Texturas, modelos, sombras e agua" },
-#elif defined(ENABLE_BGFX)
-    [PAGE_SCENERY] = { PAGE_GRAPHICS, "Mais: cenario", "Texturas, modelos e relevo" },
 #endif
     [PAGE_EFFECTS] = { PAGE_GRAPHICS, "Mais: tempo e efeitos", "Chuva, vento, luz e cores" },
     [PAGE_KEYS] = { PAGE_CONTROLS, "Teclado e rato", "Escolher cada tecla" },
@@ -194,6 +192,8 @@ static const struct {
 #endif
 #ifdef ENABLE_METAL
     { PAGE_SCREEN, "Filtro das texturas", OPTION_LIST, &configFilter, sFilter, 5, "Nitido: melhor ao longe. Pixeis: como antigamente" },
+#endif
+#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
     { PAGE_SCREEN, "Suavizar contornos", OPTION_SAMPLES, &configAntialiasing, NULL, 3, "Menos serrilhado nas arestas" },
 #endif
     { PAGE_SCREEN, "Ver mais longe", OPTION_BOOL, &configFarView, sOffOn, 2, "Objectos e cenario a toda a distancia" },
@@ -203,15 +203,17 @@ static const struct {
     { PAGE_SCENERY, "Texturas", OPTION_PACK, configTexturePack, NULL, 0, "Superficies feitas com fotografias" },
     { PAGE_SCENERY, "Personagens", OPTION_PACK, configModelPack, NULL, 0, "Modelos em alta definicao" },
     { PAGE_SCENERY, "Relevo", OPTION_LIST, &configRelief, sRelief, 3, "Profundidade das pedras e do chao" },
-#endif
-#ifdef ENABLE_METAL
     { PAGE_SCENERY, "Relva em 3D", OPTION_LIST, &configGrass, sGrass, 3, "Mexe com o vento e com os passos" },
     { PAGE_SCENERY, "Arvores reais", OPTION_BOOL, &configTrees, sOffOn, 2, "Com folhas, vento, chuva e neve" },
     { PAGE_SCENERY, "Sombras reais", OPTION_BOOL, &configShadows, sOffOn, 2, "Com a forma das personagens" },
+#endif
+#ifdef ENABLE_METAL
     { PAGE_SCENERY, "Pegadas", OPTION_BOOL, &configFootprints, sOffOn, 2, "E marcas de deslizar, em chao mole" },
     { PAGE_SCENERY, "Pocas e lama", OPTION_BOOL, &configPuddles, sOffOn, 2, "Quando chove, e a lama fica depois" },
     { PAGE_SCENERY, "Estrelas e moedas", OPTION_BOOL, &configTreasures, sOffOn, 2, "Cores mais vivas, luz e cintilas" },
     { PAGE_SCENERY, "Personagem e o tempo", OPTION_BOOL, &configPlayerWeather, sOffOn, 2, "Fica molhado, com neve, e o chapeu mexe" },
+#endif
+#if defined(ENABLE_METAL) || defined(ENABLE_BGFX)
     { PAGE_SCENERY, "Agua realista", OPTION_BOOL, &configWater, sOffOn, 2, "Ondas, reflexos e profundidade" },
 #endif
     { PAGE_EFFECTS, "Chuva", OPTION_BOOL, &configRain, sOffOn, 2, "So onde faz sentido chover" },
@@ -247,6 +249,11 @@ static s32 page_rows(s8 *rows) {
         rows[n++] = ROW_START;
     }
     for (s32 i = 0; i < NUM_OPTIONS; i++) {
+#ifdef ENABLE_BGFX
+        if (sOptions[i].type == OPTION_SAMPLES && gfx_bgfx_current() == RENDERER_CLASSIC) {
+            continue; // Not in the old one
+        }
+#endif
         if (sOptions[i].page == (enum Page) sPage) {
             rows[n++] = i;
         }

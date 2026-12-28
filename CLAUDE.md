@@ -50,12 +50,13 @@ No Mac, a pasta de trabalho tem scripts próprios que geram este repositório e 
 - Windows: SDL + bgfx (`gfx/gfx_bgfx.c`), com DirectX 11, DirectX 12, OpenGL e Vulkan, e "Motor grafico" no menu. "OpenGL antigo" usa o `gfx_opengl.c`. Feito e testado num PC com Windows 11 e placa AMD.
 - O bgfx é descarregado e compilado por `lancador/bgfx_windows.sh`, em `C:\eight-reds-bgfx`. Os shaders estão em `gfx/shaders`; depois de os mudar, correr `tools/compile_shaders.sh`.
 - Texturas, modelos HD e relevo no Windows: `gfx/texture_packs.c` (igual ao `hd_textures.m` do Mac: uma mudança num pede a mesma no outro) e `gfx/shaders/material.sh`. Os conjuntos são feitos por `tools/make_texture_pack.c` e `lancador/texturas_windows.sh` e ficam em `%APPDATA%\Eight Reds`. O "OpenGL antigo" não os mostra.
-- Não há no Windows: relva e árvores 3D, água realista, sombras reais, dia e noite, poças, pegadas, brilho.
+- Relva, árvores, corrimões, água e sombras no Windows: `gfx/gfx_bgfx_plants.h` e `gfx/gfx_bgfx_scene.h`, incluídos por `gfx_bgfx.c`. A cena é desenhada num alvo próprio (com 1, 2 ou 4 amostras) e só no fim vai para a janela, com as sombras; o HUD vem depois. No alfa da cena, 0 é o que faz sombra e 1 é o resto. Os dados de cada cópia (`i_data0`...) têm de ficar em TEXCOORD31, 30, 29, ou os DirectX não os lêem.
+- Não há no Windows: grades de metal em 3D (`gfx_metal_bars.h`), sombras de contacto, dia e noite, poças, pegadas, brilho, cores vivas.
 
 ## A seguir
 
-As fases 1 (jogo base nos quatro motores, com escolha no menu) e 2 (texturas e modelos HD, com relevo) estão feitas. Faltam, sobre o bgfx:
+As fases 1 (jogo base nos quatro motores, com escolha no menu), 2 (texturas e modelos HD, com relevo) e 3 (relva, árvores, sombras e água) estão feitas. Faltam, sobre o bgfx:
 
-3. Relva, árvores, sombras e água. 4. Céu, dia e noite, poças, partículas, brilho. 5. Velocidade e comparação com o Mac.
+4. Céu, dia e noite, poças, pegadas, partículas, brilho, sombras de contacto e grades. 5. Velocidade e comparação com o Mac.
 
 A versão de Mac continua com o Metal actual.
