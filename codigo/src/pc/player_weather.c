@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "sm64.h"
+#include "audio/external.h"
 #include "engine/math_util.h"
 #include "engine/surface_collision.h"
 #include "game/area.h"
@@ -12,6 +13,7 @@
 #include "game/object_list_processor.h"
 #include "graphics_options.h"
 #include "ground.h"
+#include "particles.h"
 #include "player_weather.h"
 #include "puddles.h"
 #include "weather.h"
@@ -44,8 +46,226 @@ static float sSway[3], sSwaySpeed[3];
 static float sLast[3];
 static bool sKnowsLast;
 
+// Idle cleaning animations: shaking off water or snow, and brushing off mud with both hands
+enum CleanKind { CLEAN_NONE, CLEAN_WATER, CLEAN_SNOW, CLEAN_MUD };
+#define PLAYER_JOINTS 21
+#define JOINT_TORSO 3
+#define JOINT_HEAD 4
+#define JOINT_L_ARM 6
+#define JOINT_L_FOREARM 7
+#define JOINT_R_ARM 10
+#define JOINT_R_FOREARM 11
+
+static enum CleanKind sCleanKind;
+static int sCleanFrame, sCleanDuration;
+static int sIdleFrames, sCleanCooldown;
+static s16 sJointOffset[2][PLAYER_JOINTS][3]; // [0] = previous update, [1] = current update
+
 static float approach(float x, float target, float step) {
     return x < target ? fminf(x + step, target) : fmaxf(x - step, target);
+}
+
+static float smoothstep01(float t) {
+    t = t <= 0.0f ? 0.0f : t >= 1.0f ? 1.0f : t;
+    return t * t * (3.0f - 2.0f * t);
+}
+
+static s16 to_angle(float value) {
+    return (s16) lroundf(value);
+}
+
+static void add_joint(int joint, float x, float y, float z) {
+    sJointOffset[1][joint][0] += to_angle(x);
+    sJointOffset[1][joint][1] += to_angle(y);
+    sJointOffset[1][joint][2] += to_angle(z);
+}
+
+static void reset_clean(void) {
+    sCleanKind = CLEAN_NONE;
+    sCleanFrame = 0;
+    sCleanDuration = 0;
+    sIdleFrames = 0;
+    memset(sJointOffset, 0, sizeof(sJointOffset));
+}
+
+static bool can_clean_now(struct MarioState *m) {
+    if (m->action != ACT_IDLE || m->heldObj != NULL || m->floor == NULL || m->health < 0x100
+        || m->waterLevel - m->pos[1] >= 10.0f || m->quicksandDepth > 0.0f
+        || gCurrDemoInput != NULL || gCurrCreditsEntry != NULL || gTimeStopState != 0) {
+        return false;
+    }
+    return m->floor->normal.y >= 0.7f && m->floor->type != SURFACE_BURNING && m->floor->type != SURFACE_DEATH_PLANE
+           && !SURFACE_IS_QUICKSAND(m->floor->type) && m->floor->type != SURFACE_INSTANT_MOVING_QUICKSAND;
+}
+
+static void spawn_clean_burst(struct MarioState *m, s32 kind, float forward, float side, float height, float strength) {
+    float fx = sins(m->faceAngle[1]), fz = coss(m->faceAngle[1]);
+    float rx = -fz, rz = fx;
+    particles_burst(kind, m->pos[0] + fx * forward + rx * side, m->pos[1] + height, m->pos[2] + fz * forward + rz * side, strength);
+}
+
+static void update_clean(struct MarioState *m, const struct WeatherHere *here) {
+    memcpy(sJointOffset[0], sJointOffset[1], sizeof(sJointOffset[0]));
+    memset(sJointOffset[1], 0, sizeof(sJointOffset[1]));
+
+    if (sCleanCooldown > 0) {
+        sCleanCooldown--;
+    }
+
+    if (!can_clean_now(m)) {
+        // Cancel immediately on any player movement or action; fade joints smoothly to zero
+        sCleanKind = CLEAN_NONE;
+        sCleanFrame = 0;
+        sCleanDuration = 0;
+        sIdleFrames = 0;
+        return;
+    }
+
+    float water_under = puddles_water_under(m);
+    float mud_under = puddles_mud_under(m);
+    bool dry_from_water = here->rain < 0.05f && water_under < 0.35f;
+    bool off_mud = mud_under < 0.25f;
+
+    if (sCleanKind == CLEAN_NONE) {
+        sIdleFrames++;
+        if (sCleanCooldown > 0 || sIdleFrames < 10) {
+            return;
+        }
+        if (dry_from_water && (sWet[1] > 0.35f || sWet[0] > 0.45f)) {
+            sCleanKind = CLEAN_WATER;
+            sCleanDuration = 34;
+        } else if ((here->snow < 0.10f && sSnow > 0.20f) || (sIdleFrames >= 24 && sSnow > 0.35f)) {
+            sCleanKind = CLEAN_SNOW;
+            sCleanDuration = 36;
+        } else if (off_mud && (sMud[0] > 0.30f || sMud[1] > 0.25f)) {
+            sCleanKind = CLEAN_MUD;
+            sCleanDuration = 48;
+        } else {
+            return;
+        }
+        sCleanFrame = 0;
+    }
+
+    int f = sCleanFrame++;
+    float t = (float) f / (float) sCleanDuration;
+    if (f >= sCleanDuration) {
+        enum CleanKind finished = sCleanKind;
+        sCleanKind = CLEAN_NONE;
+        sCleanFrame = 0;
+        sCleanDuration = 0;
+        sIdleFrames = 0;
+        // Longer cooldown when snowing so he does not repeat continuously in a snowstorm
+        sCleanCooldown = finished == CLEAN_SNOW && here->snow >= 0.10f ? 360 : 35;
+        return;
+    }
+
+    float env = smoothstep01(t / 0.16f) * smoothstep01((1.0f - t) / 0.20f);
+
+    if (sCleanKind == CLEAN_WATER || sCleanKind == CLEAN_SNOW) {
+        bool snow = sCleanKind == CLEAN_SNOW;
+        float cycles = snow ? 4.5f : 5.5f;
+        float phase = t * cycles * 6.2831853f;
+        float s = sinf(phase), s_head = sinf(phase - 0.55f), s_arm = sinf(phase + 0.7f);
+
+        // Brisk full-body shake: torso twists around spine, head whips with slight lag, arms shake outward
+        add_joint(JOINT_TORSO, env * (snow ? 6200.0f : 7000.0f) * s, env * 2200.0f * s, env * 2000.0f);
+        add_joint(JOINT_HEAD, env * (snow ? 8200.0f : 9200.0f) * s_head, env * 2600.0f * s_head, env * 1200.0f);
+        add_joint(JOINT_L_ARM, env * (2400.0f * s_arm), env * (-3000.0f + 2200.0f * s_arm), env * (-4200.0f + 1600.0f * s));
+        add_joint(JOINT_L_FOREARM, 0.0f, 0.0f, env * (-3200.0f + 1800.0f * s_arm));
+        add_joint(JOINT_R_ARM, env * (2400.0f * s_arm), env * (3000.0f + 2200.0f * s_arm), env * (-4200.0f - 1600.0f * s));
+        add_joint(JOINT_R_FOREARM, 0.0f, 0.0f, env * (-3200.0f - 1800.0f * s_arm));
+
+        // Whip the cap side to side in sync with the head shake
+        float rx = -coss(m->faceAngle[1]), rz = sins(m->faceAngle[1]);
+        sSwaySpeed[0] += rx * env * s_head * 6.5f;
+        sSwaySpeed[2] += rz * env * s_head * 6.5f;
+
+        if (m->marioBodyState != NULL) {
+            m->marioBodyState->handState = MARIO_HAND_OPEN;
+            if (env > 0.45f) {
+                m->marioBodyState->eyeState = snow ? MARIO_EYES_HALF_CLOSED : MARIO_EYES_CLOSED;
+            }
+        }
+
+        // Remove water or snow from his body during the shake
+        if (snow) {
+            sSnow = approach(sSnow, 0.0f, 0.040f);
+        } else {
+            sWet[0] = approach(sWet[0], 0.0f, 0.045f);
+            sWet[1] = approach(sWet[1], 0.0f, 0.045f);
+        }
+
+        // Spray droplets or snow puffs off his body and play subtle shake sounds
+        if (f >= 4 && f <= sCleanDuration - 6 && (f % 3 == 0)) {
+            float side = ((f / 3) & 1) ? 26.0f : -26.0f;
+            float height = snow ? (85.0f + ((f * 17) % 45)) : (65.0f + ((f * 19) % 50));
+            spawn_clean_burst(m, snow ? BURST_SNOW : BURST_WATER, 8.0f, side, height, snow ? 0.65f : 0.55f);
+        }
+        if (f == 6 || f == 16 || f == 24) {
+            play_sound(snow ? SOUND_ACTION_PAT_BACK : SOUND_ACTION_SWIM, m->marioObj->header.gfx.cameraToObject);
+        }
+    } else if (sCleanKind == CLEAN_MUD) {
+        // Two-phase brushing motion:
+        // Phase 1 (t < 0.48): both hands sweep down across chest and overalls
+        // Phase 2 (t >= 0.48): leans further forward and sweeps down both thighs/legs
+        float phase_blend = smoothstep01((t - 0.42f) / 0.14f);
+        float chest_w = env * (1.0f - phase_blend);
+        float leg_w = env * phase_blend;
+
+        // Brisk alternating brushing strokes (4 strokes total: 2 on chest, 2 on legs)
+        float stroke = t * 4.0f * 6.2831853f;
+        float sl = sinf(stroke);
+        float sr = sinf(stroke + 1.1f); // Slight alternation between left and right hand
+        float twist = 0.5f * (sl - sr);
+
+        // Torso leans forward slightly for chest, further forward for legs; head looks down
+        add_joint(JOINT_TORSO, env * 1400.0f * twist, 0.0f, chest_w * 2600.0f + leg_w * 5400.0f);
+        add_joint(JOINT_HEAD, env * -1200.0f * twist, 0.0f, chest_w * 3600.0f + leg_w * 4800.0f);
+
+        // Chest brushing pose: arms inward across chest, sweeping up and down
+        add_joint(JOINT_L_ARM, chest_w * (9800.0f + 1600.0f * sl), chest_w * (7200.0f - 1400.0f * sl), chest_w * (-10500.0f + 4200.0f * sl));
+        add_joint(JOINT_L_FOREARM, 0.0f, 0.0f, chest_w * (-2600.0f + 3600.0f * sl));
+        add_joint(JOINT_R_ARM, chest_w * (-9800.0f - 1600.0f * sr), chest_w * (-7200.0f + 1400.0f * sr), chest_w * (-10500.0f + 4200.0f * sr));
+        add_joint(JOINT_R_FOREARM, 0.0f, 0.0f, chest_w * (-2600.0f + 3600.0f * sr));
+
+        // Leg brushing pose: arms lower down in front of thighs, sweeping downward along legs
+        add_joint(JOINT_L_ARM, leg_w * (5600.0f + 1200.0f * sl), leg_w * (6200.0f - 1200.0f * sl), leg_w * (-4600.0f + 3400.0f * sl));
+        add_joint(JOINT_L_FOREARM, 0.0f, 0.0f, leg_w * (3200.0f + 4000.0f * sl));
+        add_joint(JOINT_R_ARM, leg_w * (-5600.0f - 1200.0f * sr), leg_w * (-6200.0f + 1200.0f * sr), leg_w * (-4600.0f + 3400.0f * sr));
+        add_joint(JOINT_R_FOREARM, 0.0f, 0.0f, leg_w * (3200.0f + 4000.0f * sr));
+
+        if (m->marioBodyState != NULL) {
+            m->marioBodyState->handState = MARIO_HAND_OPEN;
+        }
+
+        // Clear upper body mud during chest strokes, and leg mud during leg strokes
+        if (t < 0.50f) {
+            sMud[1] = approach(sMud[1], 0.0f, 0.055f);
+            sMud[0] = approach(sMud[0], 0.0f, 0.010f);
+        } else {
+            sMud[1] = approach(sMud[1], 0.0f, 0.040f);
+            sMud[0] = approach(sMud[0], 0.0f, 0.055f);
+        }
+
+        // Spawn mud clumps and play cloth-patting sound at each brushing stroke
+        if (f == 8 || f == 19) {
+            spawn_clean_burst(m, BURST_MUD, 24.0f, f == 8 ? 14.0f : -14.0f, 82.0f, 0.45f);
+            play_sound(SOUND_ACTION_PAT_BACK, m->marioObj->header.gfx.cameraToObject);
+        } else if (f == 29 || f == 39) {
+            spawn_clean_burst(m, BURST_MUD, 26.0f, f == 29 ? 14.0f : -14.0f, 40.0f, 0.50f);
+            play_sound(SOUND_ACTION_PAT_BACK, m->marioObj->header.gfx.cameraToObject);
+        }
+    }
+}
+
+void player_weather_joint_offset(int joint, s16 prev[3], s16 curr[3]) {
+    if (joint > 0 && joint < PLAYER_JOINTS) {
+        memcpy(prev, sJointOffset[0][joint], 3 * sizeof(s16));
+        memcpy(curr, sJointOffset[1][joint], 3 * sizeof(s16));
+    } else {
+        prev[0] = prev[1] = prev[2] = 0;
+        curr[0] = curr[1] = curr[2] = 0;
+    }
 }
 
 static bool slides_on_belly(struct MarioState *m) {
@@ -231,9 +451,11 @@ void player_weather_update(struct MarioState *m) {
         memset(sSway, 0, sizeof(sSway));
         memset(sSwaySpeed, 0, sizeof(sSwaySpeed));
         gSceneEffects.player_flutter = 0.0f;
+        reset_clean();
     } else {
         update_water_and_snow(m, &here);
         update_mud(m, &here);
+        update_clean(m, &here);
         update_cap(m, &here);
     }
     memcpy(gSceneEffects.player_wet, sWet, sizeof(sWet));
