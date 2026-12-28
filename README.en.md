@@ -60,10 +60,10 @@ Without the window: with MSYS2 already installed, drag your ROM onto `compilar_w
 Requirements: 64-bit Linux, `gcc`, `g++`, `make`, `python3`, `git`, `SDL2` (`sdl2-config`), `pkg-config`, `libusb-1.0`, and `7z` or `bsdtar` (for HD characters).
 
 ```bash
-./lancador/construir_linux.sh /path/to/baserom.us.z64
+./compilar_linux.sh /path/to/baserom.us.z64
 ```
 
-The game is built at `jogo/eight-reds` and data is stored in `~/.local/share/Eight Reds`. Pass `--sem-texturas --sem-modelos` for the original look.
+If you omit the path, the script opens a file picker (or prompts in the terminal) and shows the install command for any missing dependencies. The game is built at `jogo/eight-reds` and data is stored in `~/.local/share/Eight Reds`. Pass `--sem-texturas --sem-modelos` for the original look.
 
 ## Controls
 

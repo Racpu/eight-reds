@@ -65,4 +65,4 @@ No Mac, a pasta de trabalho tem scripts próprios que geram este repositório e 
 
 - Testar no Mac uma compilação completa com a ROM US (`./compilar_mac.command` ou `gmake ENABLE_OPENGL=1 BGFX_DIR=~/eight-reds-bgfx app`) para validar visualmente o bgfx com Metal no jogo completo.
 - Testar no Windows a janela do launcher e as novas opções de filtro de texturas e resolução 3D no bgfx.
-- Testar em Linux (`lancador/construir_linux.sh`) numa máquina real (X11 e Wayland).
+- Testar em Linux (`./compilar_linux.sh`) numa máquina real (X11 e Wayland).

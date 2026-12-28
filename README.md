@@ -60,10 +60,10 @@ Sem a janela: com o MSYS2 já instalado, arrasta a ROM para cima de `compilar_wi
 Requisitos: 64 bits, `gcc`, `g++`, `make`, `python3`, `git`, `SDL2` (`sdl2-config`), `pkg-config`, `libusb-1.0` e `7z` ou `bsdtar` (para as personagens em HD).
 
 ```bash
-./lancador/construir_linux.sh /caminho/para/baserom.us.z64
+./compilar_linux.sh /caminho/para/baserom.us.z64
 ```
 
-O jogo fica em `jogo/eight-reds` e os dados em `~/.local/share/Eight Reds`. Usa `--sem-texturas --sem-modelos` para o aspeto original.
+Se omitires o caminho, o script abre um seletor de ficheiros (ou pede o caminho no Terminal) e indica o comando para instalar eventuais dependências em falta. O jogo fica em `jogo/eight-reds` e os dados em `~/.local/share/Eight Reds`. Usa `--sem-texturas --sem-modelos` para o aspeto original.
 
 #### Alterar o código no Windows
 
