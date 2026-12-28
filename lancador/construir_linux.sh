@@ -5,6 +5,9 @@
 #   --sem-texturas  fica com as texturas originais
 #   --sem-modelos   fica com as personagens originais
 #   --guardar       nao apaga o codigo e as transferencias no fim
+#
+# Com ER_LANCADOR=1 (usado por launcher_linux.py) escreve tambem "@passo TEXTO" e "@parte 0..1" (ou "@parte -1").
+# A ROM pode vir em ER_ROM.
 set -uo pipefail
 
 CODIGO=https://github.com/sm64-port/sm64-port.git
@@ -20,8 +23,14 @@ falha() {
     echo "[ERROR] $1" >&2
     exit 1
 }
+passo() {
+    echo "$1"
+    [ -z "${ER_LANCADOR:-}" ] || echo "@passo $1"
+}
+parte() { [ -z "${ER_LANCADOR:-}" ] || echo "@parte $1"; }
+partes() { if [ -n "${ER_LANCADOR:-}" ]; then cat; else cat >/dev/null; fi; }
 
-ROM= TEXTURAS=1 MODELOS=1 GUARDAR=0
+ROM=${ER_ROM:-} TEXTURAS=1 MODELOS=1 GUARDAR=0
 for a in "$@"; do
     case "$a" in
         --sem-texturas) TEXTURAS=0 ;;
@@ -37,6 +46,7 @@ done
 [ -n "$VERSAO_DO_CODIGO" ] || falha "The file construir.sh is incomplete."
 
 etapa "1/5 Build tools"
+parte -1
 for cmd in gcc g++ make python3 git sdl2-config pkg-config; do
     command -v "$cmd" >/dev/null 2>&1 || falha "Missing required tool: $cmd"
 done
@@ -50,6 +60,8 @@ TRANSF=$TRABALHO/transferencias
 mkdir -p "$TRABALHO" "$TRANSF" "$DADOS" || falha "Could not create build folders."
 
 etapa "2/5 Game code"
+passo "Downloading the base code from github.com/sm64-port"
+parte -1
 if [ ! -d "$TRABALHO/codigo.git" ]; then
     git init -q --bare "$TRABALHO/codigo.git" || falha "Could not set up git."
 fi
@@ -64,10 +76,26 @@ GIT_CEILING_DIRECTORIES=$TRABALHO git apply --unidiff-zero --whitespace=nowarn "
 python3 -I "$AQUI/preparar_rom.py" "$ROM" baserom.us.z64 || falha "The game can't be built without the right ROM."
 
 etapa "3/5 Building bgfx and the game (takes a few minutes)"
+passo "Downloading and building bgfx, from github.com/bkaradzic. Only the first time"
+parte -1
 . "$AQUI/bgfx_unix.sh"
 preparar_bgfx "$BGFX" make || falha "Could not prepare bgfx."
 registo=$NOSSO/compilar_linux.log
-if ! make -j"$(nproc)" COLOR=0 VERSION=us ENABLE_OPENGL=1 "BGFX_DIR=$BGFX" >"$registo" 2>&1; then
+compilar() { make -j"$(nproc)" COLOR=0 VERSION=us ENABLE_OPENGL=1 "BGFX_DIR=$BGFX" >"$registo" 2>&1; }
+if [ -n "${ER_LANCADOR:-}" ]; then
+    passo "Building the game with your ROM"
+    parte 0
+    compilar &
+    compilador=$!
+    while kill -0 "$compilador" 2>/dev/null; do
+        sleep 1
+        find build/us_pc -name '*.o' 2>/dev/null | awk '{ n++ } END { p = n / 330; if (p > 0.99) p = 0.99; printf "@parte %.3f\n", p }'
+    done
+    wait "$compilador"
+else
+    compilar
+fi
+if [ $? != 0 ]; then
     grep -nE 'error:|\*\*\*|undefined reference|No rule' "$registo" | head -20
     falha "The build failed. The log is in compilar_linux.log"
 fi
@@ -75,6 +103,7 @@ exe=build/us_pc/sm64.us
 [ -f "$exe" ] || falha "The build finished, but the program is missing. The log is in compilar_linux.log"
 
 etapa "4/5 Preparing the game folder"
+parte -1
 mkdir -p "$JOGO" && strip -o "$JOGO/eight-reds" "$exe" || falha "Could not write to $JOGO."
 
 trocar() {
@@ -88,49 +117,71 @@ trocar() {
     rm -rf "$lugar.anterior"
 }
 
+conjuntos=1
 if [ "$TEXTURAS$MODELOS" != 00 ]; then
     etapa "5/5 HD textures and characters"
     grupos=()
     [ "$MODELOS" = 1 ] && grupos+=(modelos)
     [ "$TEXTURAS" = 1 ] && grupos+=(fotos imagens)
-    python3 -I "$AQUI/transferir.py" "$AQUI/transferencias.txt" "$TRANSF" "${grupos[@]}" || falha "A download failed."
-    rm -rf "$TRABALHO/modelos" "$TRABALHO/texturas"
-    if [ "$MODELOS" = 1 ]; then
-        mkdir -p "$TRABALHO/modelos"
-        if command -v 7z >/dev/null 2>&1; then
-            7z x -y "-o$TRABALHO/modelos" "$TRANSF/modelos/Render96_DynOs_v3.2.7z" >/dev/null || falha "Could not open the characters."
-            sub=$(find "$TRABALHO/modelos" -mindepth 1 -maxdepth 1 -type d | head -1)
-            if [ -n "$sub" ]; then mv "$sub"/* "$TRABALHO/modelos/" && rmdir "$sub"; fi
-        else
-            bsdtar -xf "$TRANSF/modelos/Render96_DynOs_v3.2.7z" -C "$TRABALHO/modelos" --strip-components 1 || falha "Could not open the characters (install 7z or bsdtar)."
-        fi
+    passo "Downloading from polyhaven.com and github.com (up to 503 MB). What was already downloaded is kept"
+    if ! python3 -I "$AQUI/transferir.py" "$AQUI/transferencias.txt" "$TRANSF" "${grupos[@]}" | partes; then
+        conjuntos=0
     fi
-    if [ "$TEXTURAS" = 1 ]; then
-        receita=tools/realista.txt
-        rm -rf "$TRANSF/imagens/gfx/modelos"
+    if [ "$conjuntos" = 1 ]; then
+        parte -1
+        rm -rf "$TRABALHO/modelos" "$TRABALHO/texturas"
         if [ "$MODELOS" = 1 ]; then
-            python3 -I "$AQUI/imagens_dos_modelos.py" "$TRABALHO/modelos" "$TRANSF/imagens/gfx/modelos" || falha "The characters are not the expected ones."
-        else
-            grep -v '^modelos/' tools/realista.txt >"$TRABALHO/receita.txt"
-            receita=$TRABALHO/receita.txt
+            passo "Extracting HD characters"
+            mkdir -p "$TRABALHO/modelos"
+            if command -v 7z >/dev/null 2>&1; then
+                7z x -y "-o$TRABALHO/modelos" "$TRANSF/modelos/Render96_DynOs_v3.2.7z" >/dev/null || conjuntos=0
+                if [ "$conjuntos" = 1 ]; then
+                    sub=$(find "$TRABALHO/modelos" -mindepth 1 -maxdepth 1 -type d | head -1)
+                    if [ -n "$sub" ]; then mv "$sub"/* "$TRABALHO/modelos/" && rmdir "$sub"; fi
+                fi
+            else
+                bsdtar -xf "$TRANSF/modelos/Render96_DynOs_v3.2.7z" -C "$TRABALHO/modelos" --strip-components 1 || conjuntos=0
+            fi
         fi
-        gcc -O2 -pthread tools/make_texture_pack.c -o "$TRABALHO/make_texture_pack" -lm &&
-            "$TRABALHO/make_texture_pack" "$receita" "$TRANSF/fotos" "$TRABALHO/texturas" "$TRANSF/imagens/gfx" || falha "Could not make the textures."
-        [ -f "$TRABALHO/texturas/materiais.txt" ] || falha "The textures are incomplete."
-    fi
-    [ "$TEXTURAS" = 1 ] && { trocar "$TRABALHO/texturas" "$DADOS/texturas/Realista" || falha "Could not install the textures."; }
-    [ "$MODELOS" = 1 ] && { trocar "$TRABALHO/modelos" "$DADOS/personagens/Render96" || falha "Could not install the characters."; }
-    if [ ! -e "$DADOS/sm64config.txt" ]; then
-        {
-            [ "$TEXTURAS" = 1 ] && echo "gfx_textures Realista"
-            [ "$MODELOS" = 1 ] && echo "gfx_models Render96"
-            true
-        } >"$DADOS/sm64config.txt"
+        if [ "$conjuntos" = 1 ] && [ "$TEXTURAS" = 1 ]; then
+            passo "Making the realistic textures"
+            receita=tools/realista.txt
+            rm -rf "$TRANSF/imagens/gfx/modelos"
+            if [ "$MODELOS" = 1 ]; then
+                python3 -I "$AQUI/imagens_dos_modelos.py" "$TRABALHO/modelos" "$TRANSF/imagens/gfx/modelos" || conjuntos=0
+            else
+                grep -v '^modelos/' tools/realista.txt >"$TRABALHO/receita.txt"
+                receita=$TRABALHO/receita.txt
+            fi
+            if [ "$conjuntos" = 1 ]; then
+                gcc -O2 -pthread tools/make_texture_pack.c -o "$TRABALHO/make_texture_pack" -lm &&
+                    "$TRABALHO/make_texture_pack" "$receita" "$TRANSF/fotos" "$TRABALHO/texturas" "$TRANSF/imagens/gfx" &&
+                    [ -f "$TRABALHO/texturas/materiais.txt" ] || conjuntos=0
+            fi
+        fi
+        if [ "$conjuntos" = 1 ]; then
+            passo "Installing textures and characters"
+            [ "$TEXTURAS" = 1 ] && { trocar "$TRABALHO/texturas" "$DADOS/texturas/Realista" || conjuntos=0; }
+            [ "$MODELOS" = 1 ] && { trocar "$TRABALHO/modelos" "$DADOS/personagens/Render96" || conjuntos=0; }
+            if [ "$conjuntos" = 1 ] && [ ! -e "$DADOS/sm64config.txt" ]; then
+                {
+                    [ "$TEXTURAS" = 1 ] && echo "gfx_textures Realista"
+                    [ "$MODELOS" = 1 ] && echo "gfx_models Render96"
+                    true
+                } >"$DADOS/sm64config.txt"
+            fi
+        fi
     fi
 fi
 
 cd "$TRABALHO" || exit 1
-[ "$GUARDAR" = 1 ] || rm -rf "$FONTE" "$TRABALHO/modelos" "$TRABALHO/texturas" "$TRABALHO/receita.txt" "$TRANSF"
+[ "$GUARDAR" = 1 ] || rm -rf "$FONTE"
+[ "$GUARDAR" = 1 ] || [ "$conjuntos" = 0 ] || rm -rf "$TRABALHO/modelos" "$TRABALHO/texturas" "$TRABALHO/receita.txt" "$TRANSF"
+parte 1
 echo
 echo "Done: jogo/eight-reds"
 echo "It has data from your ROM: it's only for you, don't share it."
+if [ "$conjuntos" = 0 ]; then
+    echo
+    echo "[WARNING] The game is ready, but without the HD textures and characters. Try again to get them."
+fi

@@ -126,18 +126,29 @@ Com o [MSYS2](https://www.msys2.org) já instalado, basta **arrastar a tua ROM**
 * **Debian / Ubuntu / Linux Mint / Pop!_OS:**
   ```bash
   sudo apt update
-  sudo apt install build-essential git python3 pkg-config libsdl2-dev libusb-1.0-0-dev libasound2-dev libpulse-dev libgl-dev libx11-dev libxrandr-dev p7zip-full
+  sudo apt install build-essential git python3 python3-tk pkg-config libsdl2-dev libusb-1.0-0-dev libasound2-dev libpulse-dev libgl-dev libx11-dev libxrandr-dev p7zip-full
   ```
 * **Fedora:**
   ```bash
-  sudo dnf install gcc gcc-c++ make git python3 pkgconf-pkg-config SDL2-devel libusb1-devel alsa-lib-devel pulseaudio-libs-devel mesa-libGL-devel libX11-devel libXrandr-devel p7zip-plugins
+  sudo dnf install gcc gcc-c++ make git python3 python3-tkinter pkgconf-pkg-config SDL2-devel libusb1-devel alsa-lib-devel pulseaudio-libs-devel mesa-libGL-devel libX11-devel libXrandr-devel p7zip-plugins
   ```
 * **Arch Linux / Manjaro / SteamOS:**
   ```bash
-  sudo pacman -S base-devel git python pkgconf sdl2 libusb alsa-lib libpulse libgl libx11 libxrandr p7zip
+  sudo pacman -S base-devel git python tk pkgconf sdl2 libusb alsa-lib libpulse libgl libx11 libxrandr p7zip
   ```
 
-#### 2. Compilar
+#### 2. Compilar e jogar
+
+##### Opção A — Com janela gráfica (mais simples)
+```bash
+chmod +x "Eight Reds Launcher.sh"
+./"Eight Reds Launcher.sh"
+```
+1. Na janela, carrega em **Choose ROM...** e seleciona a tua ROM US.
+2. Escolhe se queres as texturas realistas e as personagens em HD.
+3. Carrega em **Build** e aguarda alguns minutos. No fim, carrega em **Play**.
+
+##### Opção B — Pelo Terminal
 ```bash
 chmod +x compilar_linux.sh
 
@@ -151,7 +162,7 @@ chmod +x compilar_linux.sh
 ./compilar_linux.sh /caminho/para/baserom.us.z64 --sem-texturas --sem-modelos
 ```
 
-#### 3. Jogar
+Para jogar depois pelo Terminal:
 ```bash
 ./jogo/eight-reds
 ```

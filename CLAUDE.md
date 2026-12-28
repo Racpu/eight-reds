@@ -19,7 +19,7 @@ Este repositório não tem o jogo completo, só o que é nosso:
 - `codigo/`: ficheiros novos. `alteracoes.patch`: linhas mudadas nos ficheiros do sm64-port. **Não editar estes dois à mão:** são gerados.
 - `lancador/`: scripts que descarregam o sm64-port, aplicam as alterações e compilam. Estes editam-se aqui.
 
-- `Eight Reds Launcher.bat` e `.command`: abrem a janela que compila. A do Windows é `lancador/launcher_windows.cs` (o próprio Windows compila-a ao abrir: só C# 5) e a do Mac é `lancador/lancador.m`. Ambas correm os scripts de sempre e lêem as linhas `@parte`, `@erro`, `@passo`, `== `, `[ERROR]` e `[WARNING]`.
+- `Eight Reds Launcher.bat`, `.command` e `.sh`: abrem a janela que compila. A do Windows é `lancador/launcher_windows.cs` (C# 5), a do Mac é `lancador/lancador.m` e a de Linux é `lancador/launcher_linux.py` (Python 3 + Tkinter). Todas correm os scripts de sempre e lêem as linhas `@parte`, `@erro`, `@passo`, `== `, `[ERROR]` e `[WARNING]`.
 
 O código completo, para ler e alterar, fica noutra pasta: `C:\eight-reds-codigo` no Windows.
 
