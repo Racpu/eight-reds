@@ -181,16 +181,16 @@ levels/castle_grounds/0.rgba16 own .02
 levels/castle_grounds/3.rgba16 own .02
 levels/castle_grounds/4.rgba16 own .02
 levels/castle_inside/1.rgba16 own .02
-levels/castle_inside/23_us.rgba16 own .02
-levels/castle_inside/24_us.rgba16 own .02
-levels/castle_inside/27.rgba16 own .02
+levels/castle_inside/23_us.rgba16 own .016 on canvas .35
+levels/castle_inside/24_us.rgba16 own .016 on canvas .35
+levels/castle_inside/27.rgba16 own .022
 levels/castle_inside/28.rgba16 own .03 metal .70 .40
 levels/castle_inside/3.rgba16 own .02
 levels/castle_inside/37.rgba16 own .02
 levels/castle_inside/38.rgba16 own .02
-levels/castle_inside/39.rgba16 own .02
+levels/castle_inside/39.rgba16 own .016 on plaster .25
 levels/castle_inside/4.rgba16 own .02
-levels/castle_inside/40.rgba16 own .02
+levels/castle_inside/40.rgba16 own .016 on plaster .25
 levels/castle_inside/5.rgba16 own .02
 levels/castle_inside/6.rgba16 own .02
 levels/castle_inside/7.rgba16 replace wood .95
@@ -340,17 +340,17 @@ textures/grass/wf_textures.06000.rgba16 own .02
 textures/grass/wf_textures.07800.rgba16 own .03 on rock_face .7
 textures/grass/wf_textures.0A000.rgba16 own .02
 textures/grass/wf_textures.0A800.rgba16 own .03 on rock_face .7
-textures/inside/inside_castle_textures.00000.rgba16 own .022 on plaster .40
-textures/inside/inside_castle_textures.01000.rgba16 own .022 on plaster .40
-textures/inside/inside_castle_textures.02000.rgba16 own .022 on tiles .45
-textures/inside/inside_castle_textures.04000.rgba16 own .022 on plaster .40
-textures/inside/inside_castle_textures.04800.rgba16 own .024 on brass .45 metal .65 .10
-textures/inside/inside_castle_textures.05000.rgba16 own .012 on plaster .35
-textures/inside/inside_castle_textures.05800.rgba16 own .022 on tiles .45
-textures/inside/inside_castle_textures.06000.rgba16 own .020 on carpet .55
+textures/inside/inside_castle_textures.00000.rgba16 own .016 on plaster .24
+textures/inside/inside_castle_textures.01000.rgba16 own .016 on plaster .24
+textures/inside/inside_castle_textures.02000.rgba16 own .016 on plaster .20
+textures/inside/inside_castle_textures.04000.rgba16 own .014
+textures/inside/inside_castle_textures.04800.rgba16 own .020 on brass .30 metal .65 .10
+textures/inside/inside_castle_textures.05000.rgba16 own .016 on carpet .42
+textures/inside/inside_castle_textures.05800.rgba16 own .020 on wetstone .28
+textures/inside/inside_castle_textures.06000.rgba16 own .022
 textures/inside/inside_castle_textures.08800.rgba16 own .02
-textures/inside/inside_castle_textures.0A000.rgba16 own .022 on tiles .45
-textures/inside/inside_castle_textures.0B800.rgba16 own .022 on carpet .55
+textures/inside/inside_castle_textures.0A000.rgba16 own .016 on plaster .28
+textures/inside/inside_castle_textures.0B800.rgba16 own .014 on plaster .20
 textures/machine/ttc_textures.00000.rgba16 own .024 on brass .50 metal .90 .05
 textures/machine/ttc_textures.00800.rgba16 own .024 on brass .45
 textures/machine/ttc_textures.01000.rgba16 own .024 on brass .50 metal .90 .05

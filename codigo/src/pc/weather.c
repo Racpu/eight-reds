@@ -606,10 +606,15 @@ void weather_at(Vec3f pos, struct WeatherHere *here) {
         here->wind[0] = current_wind(w) * sOutside;
         here->wind[2] = here->wind[0] * 0.35f;
     }
-    if ((w->kind == WEATHER_RAIN || w->kind == WEATHER_SNOW) && landing_height(pos[0], pos[1] + 1400.0f, pos[2]) < pos[1] + 100.0f) {
-        f32 amount = clamp01(sIntensity) * sOutside;
-        here->rain = w->kind == WEATHER_RAIN ? amount : 0.0f;
-        here->snow = w->kind == WEATHER_SNOW ? amount : 0.0f;
+    if (w->kind == WEATHER_RAIN || w->kind == WEATHER_SNOW) {
+        struct Surface *ceil = NULL;
+        f32 ceil_y = find_ceil(pos[0], pos[1] + 50.0f, pos[2], &ceil);
+        bool under_ceil = ceil != NULL && ceil_y > pos[1] + 10.0f && ceil_y < 19000.0f;
+        if (!under_ceil && landing_height(pos[0], pos[1] + 4500.0f, pos[2]) < pos[1] + 100.0f) {
+            f32 amount = clamp01(sIntensity) * sOutside;
+            here->rain = w->kind == WEATHER_RAIN ? amount : 0.0f;
+            here->snow = w->kind == WEATHER_SNOW ? amount : 0.0f;
+        }
     }
 }
 
@@ -731,8 +736,12 @@ Gfx *weather_render(Vec3f camPos, Vec3f camFocus) {
     }
     wind = current_wind(w);
     {
-        // Quieter under a roof
-        f32 open = landing_height(camPos[0], camPos[1] + 1400.0f, camPos[2]) > camPos[1] || sOutside == 0.0f ? 0.35f : 1.0f;
+        // Quieter under a roof or covered porch/archway
+        struct Surface *cam_ceil = NULL;
+        f32 cam_ceil_y = find_ceil(camPos[0], camPos[1] + 30.0f, camPos[2], &cam_ceil);
+        bool under_roof = (cam_ceil != NULL && cam_ceil_y > camPos[1] && cam_ceil_y < 19000.0f)
+                          || landing_height(camPos[0], camPos[1] + 4500.0f, camPos[2]) > camPos[1];
+        f32 open = under_roof || sOutside == 0.0f ? 0.35f : 1.0f;
         sRainVolume = kind == WEATHER_RAIN ? sIntensity * w->amount / 100.0f * open : 0.0f;
         sWindVolume = configWind ? clamp01(wind / 40.0f) * open : 0.0f;
         if (configAmbientAudio && sOutside > 0.3f) {

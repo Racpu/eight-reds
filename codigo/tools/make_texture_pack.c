@@ -451,27 +451,28 @@ static float carpet_at(float u, float v, float *rgb, float *rough) {
 static float tiles_at(float u, float v, float *rgb, float *rough) {
     float gu = fmodf(u * 4.0f, 1.0f), gv = fmodf(v * 4.0f, 1.0f);
     float edge = fminf(fminf(gu, 1.0f - gu), fminf(gv, 1.0f - gv));
-    float bevel = smooth_between(0.018f, 0.068f, edge);
+    float bevel = smooth_between(0.008f, 0.026f, edge);
     int tx = (int) floorf(u * 4.0f), ty = (int) floorf(v * 4.0f);
     float tone = 0.94f + 0.10f * lattice(tx, ty, 4, 4, 461);
     float m[3];
     marble_at(u + 0.13f * tx, v + 0.21f * ty, m);
     for (int k = 0; k < 3; k++) {
-        rgb[k] = fminf(1.0f, (0.48f + 0.52f * bevel) * m[k] * tone);
+        rgb[k] = fminf(1.0f, (0.52f + 0.48f * bevel) * m[k] * tone);
     }
-    if (rough != NULL) *rough = 0.92f - 0.78f * bevel;
-    return 0.14f + 0.76f * bevel + 0.08f * (m[0] - 0.7f);
+    if (rough != NULL) *rough = 0.90f - 0.76f * bevel;
+    return 0.16f + 0.74f * bevel + 0.08f * (m[0] - 0.7f);
 }
 
 static float plaster_at(float u, float v, float *rgb, float *rough) {
     float trowel = layered_noise(u, v, 5, 5, 4, 503);
     float grain = layered_noise(u, v, 48, 48, 3, 521);
-    float light = 0.88f + 0.12f * (trowel - 0.5f) + 0.06f * (grain - 0.5f);
+    float fine = value_noise(u, v, 192, 192, 541);
+    float light = 0.89f + 0.09f * (trowel - 0.5f) + 0.05f * (grain - 0.5f) + 0.05f * (fine - 0.5f);
     rgb[0] = fminf(1.0f, light * 1.00f);
     rgb[1] = fminf(1.0f, light * 0.985f);
     rgb[2] = fminf(1.0f, light * 0.955f);
-    if (rough != NULL) *rough = 0.62f + 0.26f * (1.0f - trowel);
-    return 0.52f + 0.30f * (trowel - 0.5f) + 0.18f * (grain - 0.5f);
+    if (rough != NULL) *rough = 0.58f + 0.28f * (1.0f - trowel);
+    return 0.52f + 0.24f * (trowel - 0.5f) + 0.16f * (grain - 0.5f) + 0.12f * (fine - 0.5f);
 }
 
 static float darkwood_at(float u, float v, float *rgb, float *rough) {
@@ -808,7 +809,7 @@ static bool make_own(const char *path, const char *to, float depth) {
     // Smooth images stay smooth
     depth *= fmin(1, sqrt(var / n) / 0.09);
     normalize_range(height, n);
-    shape = blurred(height, w, 2);
+    shape = blurred(height, w, 1);
     uint8_t *bytes = malloc(n * 4);
     float *around = blurred(shape, w, w / 40);
     write_relief(shape, around, w, depth, bytes);
@@ -890,18 +891,21 @@ static void draw_box(const char *to, const char *relief, float depth) {
 
 // Multiplies an image of the pack with the light and dark places of a photo that is already in it
 static void lay_on(const char *path, const char *photo, float amount) {
-    int w = 1024;
-    float *px = load(path, &w, &w, true), *grain = load(photo, &w, &w, true);
-    uint8_t *bytes = malloc((size_t) w * w * 4);
+    int w = 0, h = 0;
+    float *px = load(path, &w, &h, true);
+    int gw = w, gh = h;
+    float *grain = load(photo, &gw, &gh, true);
+    size_t n = (size_t) w * h;
+    uint8_t *bytes = malloc(n * 4);
     double mean = 0;
-    for (int i = 0; i < w * w; i++) mean += grain[4 * i] = 0.3f * grain[4 * i] + 0.59f * grain[4 * i + 1] + 0.11f * grain[4 * i + 2];
-    mean /= w * w;
-    for (int i = 0; i < w * w; i++) {
+    for (size_t i = 0; i < n; i++) mean += grain[4 * i] = 0.3f * grain[4 * i] + 0.59f * grain[4 * i + 1] + 0.11f * grain[4 * i + 2];
+    mean /= n;
+    for (size_t i = 0; i < n; i++) {
         float k = powf(fminf(1.7f, fmaxf(0.25f, grain[4 * i] / mean)), amount);
         for (int c = 0; c < 3; c++) bytes[4 * i + c] = fminf(1, px[4 * i + c] * k) * 255 + 0.5f;
         bytes[4 * i + 3] = px[4 * i + 3] * 255 + 0.5f;
     }
-    save(path, bytes, w, true);
+    save_sizes(path, bytes, w, h, true);
     free(px), free(grain), free(bytes);
 }
 
