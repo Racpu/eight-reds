@@ -165,7 +165,7 @@ objetos=330
 compilador=$!
 while kill -0 "$compilador" 2>/dev/null; do
     sleep 1
-    find build/us_metal -name '*.o' 2>/dev/null | awk -v t="$objetos" 'END { p = NR / t; printf "@parte %.3f\n", p > 0.99 ? 0.99 : p }'
+    find build/us_metal -name '*.o' 2>/dev/null | awk -v t="$objetos" 'END { p = NR / t; if (p > 0.99) p = 0.99; printf "@parte %.3f\n", p }'
 done
 wait "$compilador" || falha "A compilação falhou. Vê o registo."
 codesign --verify --deep "build/us_metal/$NOME" || falha "O jogo compilado não ficou bem assinado."

@@ -36,27 +36,24 @@ Descarrega este projeto em **Code > Download ZIP** e abre o ZIP.
 
 Requisitos: Apple silicon (M1 ou mais recente), Internet e cerca de 3 GB livres enquanto compila.
 
-1. Abre `compilar_mac.command`. Da primeira vez o Mac bloqueia-o: vai a Definições do Sistema > Privacidade e segurança e carrega em "Abrir mesmo assim".
-2. Escolhe a tua ROM e espera.
-3. O jogo fica na pasta Aplicações da tua conta.
+1. Abre `Eight Reds Launcher.command`. Da primeira vez o Mac bloqueia-o: vai a Definições do Sistema > Privacidade e segurança e carrega em "Abrir mesmo assim".
+2. Na janela, escolhe a tua ROM e se queres as texturas realistas e as personagens em HD.
+3. Carrega em "Compilar" e espera. No fim, carrega em "Jogar".
 
-No Terminal há opções para ficar com o aspeto original: `./compilar_mac.command --sem-texturas --sem-modelos`
-
-Quem preferir uma janela pode compilar também o launcher com `lancador/fazer_lancador.sh`.
+O jogo fica na pasta Aplicações da tua conta. Quem preferir o Terminal pode usar `./compilar_mac.command`, com `--sem-texturas --sem-modelos` para o aspeto original.
 
 ### Windows
 
 Requisitos: Windows 10 ou 11 de 64 bits, Internet e cerca de 5 GB livres enquanto compila.
 
-1. Instala o [MSYS2](https://www.msys2.org), na pasta proposta (`C:\msys64`).
-2. Arrasta a tua ROM para cima de `compilar_windows.bat`.
-3. O MSYS2 mostra as ferramentas que faltam e pede confirmação. Depois espera uns minutos.
-4. No fim são descarregadas e feitas as texturas e personagens em HD (503 MB). Ficam em `%APPDATA%\Eight Reds`.
-5. O jogo fica em `jogo\Eight Reds.exe`.
+1. Extrai o ZIP inteiro e abre `Eight Reds Launcher.bat`. Se o Windows avisar, carrega em "Mais informações" e "Executar mesmo assim".
+2. Na janela, escolhe a tua ROM e se queres as texturas realistas e as personagens em HD.
+3. Carrega em "Compilar". Se faltar o [MSYS2](https://www.msys2.org), que traz as ferramentas, o launcher propõe instalá-lo.
+4. Espera uns minutos. No fim, carrega em "Jogar".
 
-Para ficar com o aspeto original, corre na janela UCRT64 do MSYS2: `lancador/construir_windows.sh ROM --sem-texturas --sem-modelos`
+O jogo fica em `jogo\Eight Reds.exe`, e as texturas e personagens em `%APPDATA%\Eight Reds`. Se falhar, carrega em "Ver registo".
 
-Se falhar, vê `compilar_windows.log`.
+Sem a janela: com o MSYS2 já instalado, arrasta a ROM para cima de `compilar_windows.bat`.
 
 #### Alterar o código no Windows
 

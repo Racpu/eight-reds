@@ -36,25 +36,24 @@ Download this project with **Code > Download ZIP** and open the ZIP.
 
 Requirements: Apple silicon (M1 or newer), Internet, and about 3 GB free while it builds.
 
-1. Open `compilar_mac.command`. The first time, the Mac blocks it: go to System Settings > Privacy & Security and choose "Open Anyway".
-2. Choose your ROM and wait.
-3. The game is put in the Applications folder of your account.
+1. Open `Eight Reds Launcher.command`. The first time, the Mac blocks it: go to System Settings > Privacy & Security and choose "Open Anyway".
+2. In the window, choose your ROM and whether you want the realistic textures and HD characters.
+3. Click "Compilar" (build) and wait. At the end, click "Jogar" (play).
 
-To keep the original look, use the Terminal: `./compilar_mac.command --sem-texturas --sem-modelos`
+The game is put in the Applications folder of your account. If you prefer the Terminal, use `./compilar_mac.command`, with `--sem-texturas --sem-modelos` to keep the original look.
 
 ### Windows
 
 Requirements: 64-bit Windows 10 or 11, Internet, and about 5 GB free while it builds.
 
-1. Install [MSYS2](https://www.msys2.org) in the suggested folder (`C:\msys64`).
-2. Drag your ROM onto `compilar_windows.bat`.
-3. MSYS2 lists the missing tools and asks for confirmation. Then wait a few minutes.
-4. At the end, the HD textures and characters are downloaded and made (503 MB). They go in `%APPDATA%\Eight Reds`.
-5. The game is `jogo\Eight Reds.exe`.
+1. Extract the whole ZIP and open `Eight Reds Launcher.bat`. If Windows warns you, choose "More info" and "Run anyway".
+2. In the window, choose your ROM and whether you want the realistic textures and HD characters.
+3. Click "Compilar" (build). If [MSYS2](https://www.msys2.org), which brings the tools, is missing, the launcher offers to install it.
+4. Wait a few minutes. At the end, click "Jogar" (play).
 
-To keep the original look, run this in the UCRT64 window of MSYS2: `lancador/construir_windows.sh ROM --sem-texturas --sem-modelos`
+The game is `jogo\Eight Reds.exe`, and the textures and characters go in `%APPDATA%\Eight Reds`. If it fails, click "Ver registo" (show log).
 
-If it fails, look at `compilar_windows.log`.
+Without the window: with MSYS2 already installed, drag your ROM onto `compilar_windows.bat`.
 
 ## Controls
 

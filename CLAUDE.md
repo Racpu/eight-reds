@@ -18,6 +18,8 @@ Este repositório não tem o jogo completo, só o que é nosso:
 - `codigo/`: ficheiros novos. `alteracoes.patch`: linhas mudadas nos ficheiros do sm64-port. **Não editar estes dois à mão:** são gerados.
 - `lancador/`: scripts que descarregam o sm64-port, aplicam as alterações e compilam. Estes editam-se aqui.
 
+- `Eight Reds Launcher.bat` e `.command`: abrem a janela que compila. A do Windows é `lancador/launcher_windows.cs` (o próprio Windows compila-a ao abrir: só C# 5) e a do Mac é `lancador/lancador.m`. Ambas correm os scripts de sempre e lêem as linhas `@parte`, `@erro`, `@passo`, `== ` e `[ERRO]`.
+
 O código completo, para ler e alterar, fica noutra pasta: `C:\eight-reds-codigo` no Windows.
 
 ## Trabalhar no Windows
@@ -65,5 +67,7 @@ No Mac, a pasta de trabalho tem scripts próprios que geram este repositório e 
 As cinco fases da versão de Windows estão feitas: jogo base nos quatro motores, texturas e modelos HD, relva e água, céu e efeitos, velocidade e comparação com o Mac.
 
 A comparação com o Mac foi feita pelo código (shaders e valores), sem fotografias. Falta comparar imagens das mesmas cenas nos dois computadores, e confirmar no Mac as mudanças de `gfx_pc.c`, `quicksand.c` e `smooth_edges.c`, que são comuns.
+
+A janela do Windows foi escrita no Mac e **ainda não foi aberta em nenhum PC**. Falta testar: abrir, escolher e arrastar a ROM (certa e errada), compilar com e sem texturas, cancelar a meio, fechar a meio, um PC sem MSYS2, e o tamanho do texto com o ecrã a 100% e a 150%.
 
 A versão de Mac continua com o Metal actual.

@@ -18,7 +18,8 @@ preparar_bgfx() {
     local pasta=$1 v pids=() p certo=1 feito
     feito=$pasta/feito-$MSYSTEM.txt
     [ -f "$feito" ] && [ "$(cat "$feito")" = "$BGFX_VERSOES" ] && return 0
-    echo "O bgfx é descarregado de github.com/bkaradzic e compilado. É só da primeira vez."
+    passo "A descarregar e compilar o bgfx, de github.com/bkaradzic. É só da primeira vez"
+    parte -1
     mkdir -p "$pasta" || return 1
     for v in $BGFX_VERSOES; do
         descarregar_bgfx "$pasta" "${v%%=*}" "${v#*=}" & pids+=($!)
