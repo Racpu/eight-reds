@@ -208,6 +208,7 @@ struct SceneEffects {
     float camera[3];            // In the world
     bool underwater;            // The camera is
     bool open_sky;
+    int castle_portal;          // 0 = none, 1 = outside looking into castle, 2 = inside looking out onto bridge & garden
     float wind;                 // 0 to 1
     float snow;                 // 0 to 1: lies on what is outside
     float clouds;               // 0 to 1: the sky is closed

@@ -316,6 +316,8 @@ static bool draw_footprints(const struct Target *from);
 static bool draw_occlusion(const struct Target *from);
 static bool draw_bloom(const struct Target *from);
 static void draw_particles(void);
+static void draw_castle_portal(void);
+static void capture_castle_portal(const struct Target *from);
 
 static void gfx_bgfx_set_caster(int index) {
     sScene.caster = sInScene && index < gSceneEffects.num_casters ? index : 0;
@@ -367,6 +369,7 @@ static void gfx_bgfx_scene_end(void) {
     if (!sInScene) {
         return;
     }
+    draw_castle_portal();
     if (scene->valid && scene->particles.visible) {
         draw_particles();
     }
@@ -385,6 +388,7 @@ static void gfx_bgfx_scene_end(void) {
     }
     air[3] = shadows;
     const struct Target *from = sScene.samples > 1 ? &sScene.copy : &sScene.scene;
+    capture_castle_portal(from);
     effects[0][0] = draw_footprints(from);
     if (scene->valid) {
         for (int i = 0; i < 3; i++) {

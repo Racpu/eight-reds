@@ -426,6 +426,7 @@ static const float *read_vertex(const float *in, struct Vertex *out) {
 #include "gfx_bgfx_effects.h"
 #include "gfx_bgfx_particles.h"
 #include "gfx_bgfx_objects.h"
+#include "gfx_bgfx_portal.h"
 
 static void set_textures(void);
 static void set_material(const struct HdMaterial *material);
@@ -483,6 +484,7 @@ static void create_resources(enum Renderer renderer) {
     init_effects(renderer);
     init_particles(renderer);
     init_objects(renderer);
+    init_portal(renderer);
     init_bars(renderer);
 }
 
