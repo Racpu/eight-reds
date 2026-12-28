@@ -580,8 +580,8 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 		// Water collects in stone/brick crevices and ground hollows first, leaving raised stones dry
 		pool = pool_at(hollow - (l.height - 0.5) * 0.065, level_up, PUDDLES, blur);
 		mud = mud_at(hollow + (l.height - 0.5) * 0.05, level_up, MUD, blur) * (two ? saturate(green + 0.6) * 0.4 + 0.6 : 1.0);
-		float edge = 0.86 - 0.20 * PUDDLES;
-		l.color *= 1.0 - 0.26 * smoothstep(edge - 0.09, edge, hollow - (l.height - 0.5) * 0.04) * smoothstep(0.980, 0.996, level_up) * saturate(PUDDLES * 5.0);
+		float edge = 1.06 - 0.40 * PUDDLES;
+		l.color *= 1.0 - 0.26 * smoothstep(edge - 0.09, edge, hollow - (l.height - 0.5) * 0.04) * smoothstep(0.980, 0.996, level_up) * smoothstep(0.0, 0.15, PUDDLES);
 		BRANCH
 		if (mud > 0.0)
 		{
@@ -610,7 +610,7 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 	{
 		vec2 slope_map = in_world(p, camera, sun);
 		float s_hollow = hollows(slope_map, CHOSEN);
-		float s_edge = 0.86 - 0.20 * RAW_PUDDLES;
+		float s_edge = 1.06 - 0.40 * RAW_PUDDLES;
 		float near_s_pool = RAW_PUDDLES > 0.0 ? smoothstep(s_edge - 0.16, s_edge + 0.02, s_hollow) * RAW_PUDDLES : 0.0;
 		float slope_amt = max(WETNESS, max(near_s_pool, RAW_PUDDLES * 0.55)) * slope_mask;
 		vec3 down_raw = n * level_up - world_up;
@@ -640,7 +640,7 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 		vec2 wall_map = in_world(p, camera, sun);
 		vec2 wall_out = n.xz / max(length(n.xz), 1e-4);
 		float wall_hollow = max(hollows(wall_map, CHOSEN), max(hollows(wall_map - wall_out * 36.0, CHOSEN), hollows(wall_map - wall_out * 72.0, CHOSEN)));
-		float wall_edge = 0.86 - 0.20 * RAW_PUDDLES;
+		float wall_edge = 1.06 - 0.40 * RAW_PUDDLES;
 		float near_pool = RAW_PUDDLES > 0.0 ? smoothstep(wall_edge - 0.10, wall_edge + 0.02, wall_hollow) * saturate(RAW_PUDDLES * 1.45) : 0.0;
 		float wall_wet = max(near_pool, WETNESS * 0.45) * wall_mask * saturate(1.5 - away / 2200.0);
 		if (wall_wet > 0.005)

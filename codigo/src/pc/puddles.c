@@ -55,8 +55,8 @@ float puddles_water_under(struct MarioState *m) {
     if (gSceneEffects.puddles <= 0.0f || !stands(m)) {
         return 0.0f;
     }
-    float edge = 0.86f - 0.20f * gSceneEffects.puddles;
-    return smooth_step(edge - 0.02f, edge + 0.02f, hollows(m->pos[0], m->pos[2])) * smooth_step(0.986f, 0.996f, m->floor->normal.y);
+    float edge = 1.06f - 0.40f * gSceneEffects.puddles;
+    return smooth_step(edge - 0.02f, edge + 0.02f, hollows(m->pos[0], m->pos[2])) * smooth_step(0.986f, 0.996f, m->floor->normal.y) * smooth_step(0.0f, 0.06f, gSceneEffects.puddles);
 }
 
 float puddles_mud_under(struct MarioState *m) {
@@ -67,6 +67,6 @@ float puddles_mud_under(struct MarioState *m) {
     if (kind != GROUND_GRASS && kind != GROUND_EARTH && !(kind == GROUND_UNKNOWN && m->terrainSoundAddend >> 16 == SOUND_TERRAIN_GRASS)) {
         return 0.0f;
     }
-    float edge = 0.80f - 0.18f * gSceneEffects.mud;
-    return smooth_step(edge - 0.04f, edge + 0.04f, hollows(m->pos[0], m->pos[2])) * smooth_step(0.935f, 0.970f, m->floor->normal.y);
+    float edge = 1.06f - 0.44f * gSceneEffects.mud;
+    return smooth_step(edge - 0.04f, edge + 0.04f, hollows(m->pos[0], m->pos[2])) * smooth_step(0.935f, 0.970f, m->floor->normal.y) * smooth_step(0.0f, 0.06f, gSceneEffects.mud);
 }

@@ -246,7 +246,7 @@ static void update_clouds(const struct LevelWeather *w) {
 // For each update. In heavy rain the hollows are full after half a minute. The water is gone a minute
 // after the rain, and the mud after three.
 #define FILLS 0.0011f
-#define DRAINS 0.0006f
+#define DRAINS 0.00042f
 #define SOAKS 0.0016f
 #define DRIES 0.00019f
 

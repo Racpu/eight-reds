@@ -24,13 +24,13 @@ float hollows(vec2 p, float chosen)
 }
 float pool_at(float hollow, float up, float puddles, float blur)
 {
-	float edge = 0.86 - 0.20 * puddles;
-	return puddles <= 0.0 ? 0.0 : smoothstep(edge - 0.006 - blur, edge + 0.006 + blur, hollow) * smoothstep(0.986, 0.996, up);
+	float edge = 1.06 - 0.40 * puddles;
+	return puddles <= 0.0 ? 0.0 : smoothstep(edge - 0.006 - blur, edge + 0.006 + blur, hollow) * smoothstep(0.986, 0.996, up) * smoothstep(0.0, 0.06, puddles);
 }
 float mud_at(float hollow, float up, float mud, float blur)
 {
-	float edge = 0.80 - 0.18 * mud;
-	return mud <= 0.0 ? 0.0 : smoothstep(edge - 0.03 - blur, edge + 0.03 + blur, hollow) * smoothstep(0.935, 0.970, up);
+	float edge = 1.06 - 0.44 * mud;
+	return mud <= 0.0 ? 0.0 : smoothstep(edge - 0.03 - blur, edge + 0.03 + blur, hollow) * smoothstep(0.935, 0.970, up) * smoothstep(0.0, 0.06, mud);
 }
 
 float hash1(vec3 p)
