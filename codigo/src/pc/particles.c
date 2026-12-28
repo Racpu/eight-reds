@@ -146,7 +146,8 @@ void particles_update(s32 weather, f32 amount, f32 wind, f32 leaves, Vec3f camPo
         center[i] = camPos[i] + forward[i] * PARTICLE_CELLS * PARTICLE_CELL_SIZE * 0.3f;
     }
     if (weather != SCENE_WEATHER_NONE || leaves > 0.0f || SCENE_NIGHT > 0.0f) { // Fireflies too
-        update_cells(center, camPos[1] + 4500.0f);
+        // Start above tall roofs such as Peach's Castle spire so rain/snow/leaves never fall inside doorways
+        update_cells(center, MAX(camPos[1] + 4500.0f, 12000.0f));
     }
 
     memset(SCENE->step, 0, sizeof(SCENE->step));

@@ -54,6 +54,17 @@ static s32 height_at(f32 x, f32 z, f32 *height) {
     return *height > -15000.0f;
 }
 
+// True when a roof, porch, archway or ceiling covers this spot (such as Peach's Castle entrance and behind the door).
+static bool is_sheltered(f32 x, f32 y, f32 z) {
+    f32 roof;
+    if (height_at(x, z, &roof) && roof > y + 180.0f) {
+        return true;
+    }
+    struct Surface *ceil = NULL;
+    f32 ceil_y = find_ceil(x, y + 30.0f, z, &ceil);
+    return ceil != NULL && ceil_y > y + 10.0f && ceil_y < 19000.0f;
+}
+
 // Puts a leaf on the ground or on the water if it's near it. Returns false if it still has a way to go, or can't stay there.
 static s32 lay_down(struct Leaf *leaf, struct SceneLeaf *seen, f32 from) {
     f32 *p = seen->position;
@@ -62,6 +73,11 @@ static s32 lay_down(struct Leaf *leaf, struct SceneLeaf *seen, f32 from) {
 
     if (floor != NULL && water > height) {
         if (p[1] > water + 4.0f) {
+            return FALSE;
+        }
+        if (is_sheltered(p[0], water + 4.0f, p[2])) {
+            leaf->state = LEAF_NONE;
+            seen->size = 0.0f;
             return FALSE;
         }
         p[1] = water + 4.0f;
@@ -73,6 +89,11 @@ static s32 lay_down(struct Leaf *leaf, struct SceneLeaf *seen, f32 from) {
         return TRUE;
     }
     if (floor == NULL || p[1] > height + 3.0f) {
+        return FALSE;
+    }
+    if (is_sheltered(p[0], height + 10.0f, p[2])) {
+        leaf->state = LEAF_NONE;
+        seen->size = 0.0f;
         return FALSE;
     }
     if (floor->object != NULL || floor->normal.y < 0.72f) {
@@ -186,7 +207,7 @@ static void place(struct Leaf *leaf, struct SceneLeaf *seen, Vec3f center, Vec3f
             }
         }
     }
-    if (!height_at(p[0], p[2], &height)) {
+    if (!height_at(p[0], p[2], &height) || fabsf(height - camPos[1]) > 1400.0f) {
         return;
     }
     if (lies) {
@@ -202,6 +223,9 @@ static void place(struct Leaf *leaf, struct SceneLeaf *seen, Vec3f center, Vec3f
         }
     } else {
         p[1] = height + fall;
+        if (is_sheltered(p[0], p[1], p[2])) {
+            return;
+        }
         leaf->state = LEAF_FALLS;
     }
 }
@@ -394,6 +418,13 @@ void leaves_update(f32 amount, const f32 *wind, Vec3f center, Vec3f camPos) {
                     leaf->pushed[a] *= 0.89f;
                 }
                 pushed_by_player(leaf, p);
+                if (is_sheltered(p[0], p[1], p[2])) {
+                    leaf->state = LEAF_NONE;
+                    leaf->grown = 0.0f;
+                    seen->size = 0.0f;
+                    SCENE->leaf_last[i].size = 0.0f;
+                    continue;
+                }
                 if (!height_at(p[0], p[2], &height)) {
                     leaf->state = LEAF_GOES;
                 } else if (p[1] < height + 90.0f) {

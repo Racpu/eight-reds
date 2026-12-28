@@ -618,8 +618,8 @@ static struct GraphNode *parse_model(const u8 *file, size_t size, const char *na
 }
 
 static const Lights1 sMetallicSphereLight = gdSPDefLights1(
-    0x16, 0x18, 0x26,
-    0x40, 0x46, 0x6A, 0x28, 0x28, 0x28
+    0x06, 0x06, 0x08,
+    0x12, 0x13, 0x17, 0x28, 0x28, 0x28
 );
 
 // Smooth procedural 3D sphere for metallic balls that have no .bin replacement (such as Chain Chomp's chain).
