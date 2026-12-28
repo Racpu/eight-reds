@@ -38,25 +38,26 @@ Um projeto de fãs, gratuito e não oficial: uma versão para computador do clá
 | Alternativa clássica (`Old OpenGL`) | Sim | Sim | Sim |
 | Chuva, neve, vento, folhas, ícones 3D animados, ver mais longe | Sim | Sim | Sim |
 | Texturas realistas com relevo e personagens HD (opcionais) | Sim | Sim | Sim |
-| Relva, flores, árvores, corrimões e grades de metal em 3D | Sim | Sim | Sim |
-| Água realista, sombras reais, poças com ondulações e drenagem, lama, pegadas | Sim | Sim | Sim |
-| Dia e noite, raios de sol volumétricos (*god rays*), calor da lava e luzes dinâmicas (estrelas, moedas, tochas, Amps) | Sim | Sim | Sim |
+| Relva 3D reativa aos passos, flores, árvores, corrimões, pontes de corda 3D, engrenagens do TTC e grades metálicas | Sim | Sim | Sim |
+| Água realista com ondas do Mario, cascatas procedurais, poças com drenagem, lama e pegadas | Sim | Sim | Sim |
+| Dia/noite com Via Láctea e estrelas cadentes, ACES Filmic + exposição adaptativa, *god rays* (céu/castelo/água) e luzes dinâmicas | Sim | Sim | Sim |
+| Metal Mario cromado líquido, Vanish Mario cristalino, rastos do Wing Cap, neve cintilante ao sol e faíscas em chamas | Sim | Sim | Sim |
 | Portal 3D com paralaxe na porta do castelo e quadros com paralaxe 3D viva | Sim | Sim | Sim |
 | Borboletas de dia, gaivotas costeiras, pirilampos, folhas no vento e a voar sob os pés | Sim | Sim | Sim |
 | Vapor de respiração na neve, poeira/cinzas em derrapagens, bolas 3D em metal forjado e estuque clássico no castelo | Sim | Sim | Sim |
-| Escolha do filtro das texturas e da resolução 3D | Sim | Sim | Sim |
-| Modo `Classic` / `Enhanced` (atalho `F2`) e Modo Fotografia (`F3`: hora/clima em tempo real, *bokeh*, exportar PNG) | Sim | Sim | Sim |
-| Relâmpagos e trovões, áudio abafado sob tetos e vento em altitude, vibração, Temporizador *Speedrun* e QoL | Sim | Sim | Sim |
+| Escolha do filtro das texturas, resolução 3D e 4 perfis de Qualidade (Baixo / Médio / Alto / Ultra) | Sim | Sim | Sim |
+| Modo `Classic` / `Enhanced` (`F2`), Modo Fotografia (`F3`: hora/clima, *bokeh*, exportar PNG) e contador de Moedas Vermelhas | Sim | Sim | Sim |
+| Relâmpagos e trovões, passos por superfície, eco em interiores/cavernas, biomas sonoros (mar/neve/BBH), *Speedrun* e QoL | Sim | Sim | Sim |
 
 ### Clássico (1996) vs. Eight Reds
 
 | Aspeto | Modo Clássico (`F2`) | Eight Reds Melhorado |
 |---|---|---|
-| Iluminação e Atmosfera | Iluminação original | Ciclo dia/noite, raios de sol na claraboia do castelo e exterior, calor na lava e luzes pontuais coloridas |
-| Água e Poças | Texturas planas clássicas | Ondas, reflexos, poças interativas com ondulações do Mario, escoamento em declives e drenagem em pontes |
-| Mundo e Vegetação | Sprites 2D estáticos | Relva, flores e árvores 3D, folhas levadas por rajadas e pelos passos, borboletas, gaivotas e pirilampos |
+| Iluminação e Céu | Iluminação original | Ciclo dia/noite, Via Láctea e estrelas cadentes, ACES Filmic + adaptação de exposição, *god rays* (céu/castelo/água), luzes pontuais e sombras de contacto suaves |
+| Água e Neve | Texturas planas clássicas | Ondas e espuma à volta do Mario, cascatas procedurais, poças com drenagem em pontes, neve cintilante ao sol e pegadas persistentes |
+| Mundo e Personagens | Sprites 2D estáticos | Relva 3D reativa, pontes de corda e engrenagens do TTC em 3D, Metal Cap cromado, Vanish Cap cristalino, rastos do Wing Cap, borboletas, gaivotas e pirilampos |
 | Detalhes do Castelo | Porta preta e quadros planos | Portal 3D com paralaxe (ponte/átrio), quadros com paralaxe 3D viva, paredes em estuque clássico e bolas 3D |
-| Câmara, HUD e Áudio | HUD e som originais de 1996 | Câmara livre 360°, Modo Fotografia com *bokeh* e PNG, Temporizador *Speedrun* opcional e áudio adaptativo |
+| Câmara, HUD e Áudio | HUD e som originais de 1996 | Câmara livre 360°, Modo Fotografia (`P`/`F12` PNG), contador de Moedas Vermelhas, Temporizador *Speedrun*, passos por superfície, eco interior e biomas sonoros |
 
 > [!NOTE]
 > **Estado das plataformas:** o motor unificado `bgfx` substituiu o código duplicado antigo. Windows e Linux ainda são experimentais — se encontrares algum erro, abre um *Issue* com o ficheiro de log e o modelo da tua placa gráfica.

@@ -397,7 +397,19 @@ static void gfx_bgfx_scene_end(void) {
         effects[1][3] = configHaze ? scene->haze_density : 0.0f;
         effects[0][1] = draw_occlusion(from);
         effects[0][2] = draw_bloom(from);
-        effects[0][3] = configRealisticColor;
+        // Smooth camera-like eye-adaptation exposure when transitioning between dark interiors and bright outdoor sun
+        {
+            static float sExposure = 1.0f;
+            static bool sWasOpenSky = true;
+            const bool bright_out = scene->open_sky && scene->day.night < 0.35f && scene->wetness < 0.45f;
+            if (bright_out && !sWasOpenSky) {
+                sExposure = 0.87f; // Brief sunlit adaptation swell when stepping outdoors
+            }
+            sWasOpenSky = bright_out;
+            const float target = bright_out ? 1.00f : (scene->open_sky ? 1.04f : 1.08f);
+            sExposure += (target - sExposure) * 0.032f;
+            effects[0][3] = configRealisticColor ? sExposure : 0.0f;
+        }
         effects[2][0] = configBloom && !scene->underwater ? scene->god_rays : 0.0f;
         effects[2][1] = (configHaze || configBloom) && !scene->underwater ? scene->heat_haze : 0.0f;
         effects[2][2] = scene->dof_strength;

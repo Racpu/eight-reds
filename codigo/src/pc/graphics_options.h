@@ -39,6 +39,7 @@ extern bool configStayInLevel;              // Keep playing after collecting a c
 extern bool configNoGameOver;               // Lives never drop below 1
 extern bool configWallSlide;                // Gentle wall-slide for easier wall kicks
 extern bool configSpeedrunTimer;            // Live MM:SS.cc timer on screen
+extern bool configRedCoinsHud;              // Show collected red coins (x/8) on HUD during play
 extern bool configStartMenu;                // Show the settings before the game starts
 extern unsigned int configAntialiasing;     // Samples per pixel: 1, 2 or 4
 extern unsigned int configRenderer;         // enum Renderer in gfx_bgfx.h. Used when the game starts

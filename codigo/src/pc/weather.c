@@ -98,6 +98,7 @@ static u32 sTime; // In frames
 static f32 sIntensity;
 static volatile f32 sRainVolume, sWindVolume, sShelterTarget;
 static volatile f32 sBirdsVolume, sCricketsVolume, sEmbersVolume, sUnderwaterTarget;
+static volatile f32 sOceanVolume, sGlacialVolume, sSpookyVolume;
 static volatile f32 sThunderTrigger, sReverbTarget;
 static volatile s32 sStepSurfTrigger;
 static volatile f32 sStepStrengthTrigger;
@@ -753,6 +754,7 @@ Gfx *weather_render(Vec3f camPos, Vec3f camFocus) {
     }
     if (w == NULL || configWeather == WEATHER_OFF || cameraUnderwater) {
         sRainVolume = sWindVolume = sBirdsVolume = sCricketsVolume = sEmbersVolume = 0.0f;
+        sOceanVolume = sGlacialVolume = sSpookyVolume = 0.0f;
         sShelterTarget = 0.0f;
         return NULL;
     }
@@ -784,8 +786,13 @@ Gfx *weather_render(Vec3f camPos, Vec3f camFocus) {
             sCricketsVolume = (gSceneEffects.day.active || gCurrLevelNum == LEVEL_BBH || gCurrLevelNum == LEVEL_CASTLE_COURTYARD)
                               ? nightAmt * clamp01(1.0f - sRainVolume * 2.0f) * open : 0.0f;
             sEmbersVolume = kind == WEATHER_EMBERS ? (0.45f + 0.55f * sIntensity) : 0.0f;
+            sOceanVolume = (gCurrLevelNum == LEVEL_JRB || gCurrLevelNum == LEVEL_DDD) ? open : 0.0f;
+            sGlacialVolume = (gCurrLevelNum == LEVEL_CCM || gCurrLevelNum == LEVEL_SL) ? (0.55f + 0.45f * sIntensity) * open : 0.0f;
+            sSpookyVolume = gCurrLevelNum == LEVEL_BBH ? 1.0f : 0.0f;
         } else {
             sBirdsVolume = sCricketsVolume = sEmbersVolume = 0.0f;
+            sOceanVolume = sGlacialVolume = 0.0f;
+            sSpookyVolume = (configAmbientAudio && gCurrLevelNum == LEVEL_BBH) ? 0.85f : 0.0f;
         }
     }
     if (gCanDrawParticles || sOutside == 0.0f) {
@@ -970,6 +977,9 @@ void weather_footstep_sound(s32 surface, f32 strength) {
 void weather_mix_audio(s16 *samples, s32 numFrames) {
     static f32 rainVol, windVol, windPhase, shelterAmt;
     static f32 birdsVol, cricketsVol, embersVol, underwaterAmt, reverbAmt;
+    static f32 oceanVol, glacialVol, spookyVol;
+    static f32 oceanPhase, oceanLp[2], glacialPhase, owlPhase, owlPan;
+    static s32 owlCooldown = 220000, owlSamplesLeft, owlTotalSamples, owlNotesLeft;
     static f32 rainLow[2], rainHigh[2], rainMuffle[2], windLow[2], windLow2[2];
     static f32 thunderLow[2], thunderLow2[2], uwLow[2];
     static f32 thunderEnv, thunderCrack, thunderModPhase;
@@ -1012,9 +1022,13 @@ void weather_mix_audio(s16 *samples, s32 numFrames) {
         embersVol += (sEmbersVolume * on - embersVol) * 0.0002f;
         underwaterAmt += (sUnderwaterTarget - underwaterAmt) * 0.0012f;
         reverbAmt += (sReverbTarget - reverbAmt) * 0.0006f;
+        oceanVol += (sOceanVolume * on - oceanVol) * 0.00018f;
+        glacialVol += (sGlacialVolume * on - glacialVol) * 0.00018f;
+        spookyVol += (sSpookyVolume * on - spookyVol) * 0.00018f;
 
         if (rainVol < 0.0005f && windVol < 0.0005f && thunderEnv < 0.0005f
             && birdsVol < 0.0005f && cricketsVol < 0.0005f && embersVol < 0.0005f
+            && oceanVol < 0.0005f && glacialVol < 0.0005f && spookyVol < 0.0005f
             && underwaterAmt < 0.0005f && reverbAmt < 0.0005f && stepPos >= stepLen) {
             continue;
         }
@@ -1128,6 +1142,52 @@ void weather_mix_audio(s16 *samples, s32 numFrames) {
             }
         }
 
+        // Biome soundscapes: ocean surf swell (JRB/DDD), icy whistle (CCM/SL), distant haunted owl (BBH)
+        f32 oceanSwell = 0.0f;
+        if (oceanVol > 0.002f) {
+            oceanPhase += 0.13f * (6.2831853f / 32000.0f);
+            if (oceanPhase > 628.3185f) oceanPhase -= 628.3185f;
+            f32 w = 0.5f + 0.5f * sinf(oceanPhase) * (0.72f + 0.28f * sinf(oceanPhase * 0.37f));
+            oceanSwell = w * w * oceanVol;
+        }
+        f32 glacialWhistle = 0.0f;
+        if (glacialVol > 0.002f) {
+            f32 wf = 540.0f + 160.0f * sinf(windPhase * 1.4f);
+            glacialPhase += wf * (6.2831853f / 32000.0f);
+            if (glacialPhase > 628.3185f) glacialPhase -= 628.3185f;
+            glacialWhistle = sinf(glacialPhase) * (0.35f + 0.65f * gust * gust) * glacialVol * 190.0f;
+        }
+        f32 owlL = 0.0f, owlR = 0.0f;
+        if (spookyVol > 0.002f) {
+            if (owlSamplesLeft > 0) {
+                f32 t = 1.0f - (f32) owlSamplesLeft / (f32) owlTotalSamples;
+                f32 env = sinf(t * 3.14159265f);
+                f32 freq = (owlNotesLeft == 1 ? 430.0f : 385.0f) - 42.0f * t;
+                owlPhase += freq * (6.2831853f / 32000.0f);
+                if (owlPhase > 628.3185f) owlPhase -= 628.3185f;
+                f32 os = (sinf(owlPhase) * 0.85f + sinf(owlPhase * 2.0f) * 0.15f) * env * env * spookyVol * 460.0f;
+                owlL = os * (1.0f - owlPan);
+                owlR = os * owlPan;
+                if (--owlSamplesLeft == 0) {
+                    if (owlNotesLeft > 0) {
+                        owlNotesLeft--;
+                        owlCooldown = 7500;
+                    } else {
+                        owlCooldown = 360000 + (s32) ((seed >> 10) % 340000);
+                    }
+                }
+            } else if (--owlCooldown <= 0) {
+                seed = seed * 1664525 + 1013904223;
+                if (owlNotesLeft == 0) {
+                    owlNotesLeft = 1;
+                    owlPan = 0.2f + 0.6f * ((seed & 0xFFFF) / 65535.0f);
+                }
+                owlTotalSamples = owlNotesLeft == 1 ? 11500 : 18500;
+                owlSamplesLeft = owlTotalSamples;
+                owlPhase = 0.0f;
+            }
+        }
+
         for (s32 c = 0; c < 2; c++) {
             seed = seed * 1664525 + 1013904223;
             f32 noise = (s32) seed / 2147483648.0f;
@@ -1159,7 +1219,11 @@ void weather_mix_audio(s16 *samples, s32 numFrames) {
                 emberPop[c] *= 0.94f;
                 add += (emberRumble[c] * 3800.0f + emberPop[c]) * embersVol;
             }
-            add += (c == 0 ? birdSampleL : birdSampleR) + cricketSample * (c == 0 ? 0.75f : 1.0f) + stepSample;
+            if (oceanSwell > 0.001f) {
+                oceanLp[c] += (noise - oceanLp[c]) * (0.04f + 0.14f * oceanSwell);
+                add += oceanLp[c] * oceanSwell * 5200.0f;
+            }
+            add += (c == 0 ? birdSampleL + owlL : birdSampleR + owlR) + cricketSample * (c == 0 ? 0.75f : 1.0f) + glacialWhistle + stepSample;
 
             f32 mixed = (f32) samples[2 * i + c] + add;
             if (reverbAmt > 0.001f) {

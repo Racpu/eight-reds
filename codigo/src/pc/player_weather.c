@@ -506,6 +506,18 @@ static void update_micro_details(struct MarioState *m, const struct WeatherHere 
         sBreathTimer = 45;
     }
 
+    // Wing Cap aerodynamic condensation trails off both wingtips during flight
+    if ((m->flags & MARIO_WING_CAP) && (m->action == ACT_FLYING || m->action == ACT_FLYING_TRIPLE_JUMP)) {
+        if ((gGlobalTimer & 1) == 0) {
+            float side = ((gGlobalTimer >> 1) & 1) ? 34.0f : -34.0f;
+            float spd = fminf(fmaxf(m->forwardVel / 48.0f, 0.35f), 1.0f);
+            spawn_clean_burst(m, BURST_BREATH, -18.0f, side, 72.0f, 0.34f * spd);
+        }
+        if (m->forwardVel > 44.0f && (gGlobalTimer % 10) == 0) {
+            controls_rumble(0.06f, 0.14f, 60);
+        }
+    }
+
     // Skid dust & volcanic ash clouds when braking, sharp turning, or sliding
     if (m->floor != NULL && m->pos[1] < m->floorHeight + 18.0f && fabsf(m->forwardVel) > 12.0f
         && (m->action == ACT_BRAKING || m->action == ACT_TURNING_AROUND || m->action == ACT_BUTT_SLIDE || m->action == ACT_STOMACH_SLIDE)) {

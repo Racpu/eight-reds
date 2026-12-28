@@ -6,12 +6,14 @@
 #include "sm64.h"
 #include "behavior_data.h"
 #include "game/area.h"
+#include "game/game_init.h"
 #include "game/ingame_menu.h"
 #include "game/level_update.h"
 #include "game/object_list_processor.h"
 
 #include "daytime.h"
 #include "graphics_options.h"
+#include "particles.h"
 
 extern s16 gMenuMode;
 
@@ -195,6 +197,10 @@ static void collect_local_lamps(struct SceneDay *day, s32 startSlot, f32 nightBo
                     .half_height = 20.0f,
                     .kind = 0,
                 };
+                if (configParticles > 0 && gMenuMode == MENU_MODE_NONE && dist2 < 1800.0f * 1800.0f
+                    && ((gGlobalTimer + (u32) slot * 7u) % 20u) == 0u) {
+                    particles_burst(BURST_ASH, obj->oPosX, obj->oPosY + 42.0f, obj->oPosZ, 0.36f);
+                }
             }
         }
     }

@@ -300,11 +300,15 @@ void main()
 	}
 	if (u_effects[0].w > 0.0)
 	{
-		// A little more contrast and color, without making strong colors stronger
+		// Smooth eye-adaptation exposure + ACES Filmic tone mapping curve for rich cinema highlights & readable shadows
+		c *= u_effects[0].w;
+		vec3 x = max(c, vec3_splat(0.0));
+		vec3 aces = saturate((x * (2.51 * x + vec3_splat(0.03))) / (x * (2.43 * x + vec3_splat(0.59)) + vec3_splat(0.14)));
+		c = mix(saturate(c), aces, 0.38);
 		float grey = dot(c, vec3(0.299, 0.587, 0.114));
 		float saturation = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
-		c = saturate(mix(vec3_splat(grey), c, 1.0 + 0.22 * (1.0 - saturation)));
-		c = mix(c, c * c * (vec3_splat(3.0) - 2.0 * c), 0.25 * smoothstep(0.05, 0.4, grey)); // Dark places stay readable
+		c = saturate(mix(vec3_splat(grey), c, 1.0 + 0.20 * (1.0 - saturation)));
+		c = mix(c, c * c * (vec3_splat(3.0) - 2.0 * c), 0.16 * smoothstep(0.05, 0.4, grey));
 	}
 	gl_FragColor = vec4(c, 1.0);
 }

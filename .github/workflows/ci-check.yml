@@ -1,0 +1,40 @@
+name: Repository & Build Checks
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+
+jobs:
+  validate:
+    name: Validate Scripts, Patch & Texture Tool
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Eight Reds
+        uses: actions/checkout@v4
+
+      - name: Ensure no ROMs or personal paths are committed
+        run: |
+          ! find . -not -path './.git/*' \( -name '*.z64' -o -name '*.n64' -o -name '*.v64' \) | grep .
+          ! grep -rn --exclude="ci-check.yml" "/Users/" codigo/ lancador/ .github/ README.md README.pt.md 2>/dev/null
+
+      - name: Validate shell scripts syntax
+        run: |
+          for s in lancador/*.sh codigo/tools/*.sh; do
+            [ -f "$s" ] || continue
+            echo "Checking $s"
+            bash -n "$s"
+          done
+
+      - name: Verify alteracoes.patch applies cleanly to sm64-port
+        run: |
+          BASE=$(sed -n 's/^VERSAO_DO_CODIGO=//p' lancador/construir.sh | tr -d '\r')
+          git init -q /tmp/sm64-check
+          git -C /tmp/sm64-check fetch -q --depth 1 https://github.com/sm64-port/sm64-port.git "$BASE"
+          git -C /tmp/sm64-check checkout -q --detach "$BASE"
+          git -C /tmp/sm64-check apply --check "$PWD/alteracoes.patch"
+
+      - name: Compile make_texture_pack tool
+        run: |
+          cc -O2 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-missing-field-initializers \
+            -Icodigo/tools codigo/tools/make_texture_pack.c -o /tmp/make_texture_pack -lm -lpthread

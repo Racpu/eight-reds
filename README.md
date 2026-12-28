@@ -38,25 +38,26 @@ A free, unofficial fan project: a native desktop port of the 1996 platforming cl
 | Legacy fallback (`Old OpenGL`) | Yes | Yes | Yes |
 | Rain, snow, wind, leaves, animated 3D HUD icons, extended draw distance | Yes | Yes | Yes |
 | Realistic relief textures and HD characters (optional) | Yes | Yes | Yes |
-| 3D grass, flowers, trees, railings, and metal grilles | Yes | Yes | Yes |
-| Realistic water, real shadows, puddles with ripples & drainage, mud, footprints | Yes | Yes | Yes |
-| Day and night cycle, volumetric god rays, heat haze, dynamic point lights (stars, coins, torches, Amps) | Yes | Yes | Yes |
+| 3D grass (reactive to steps), flowers, trees, railings, CCM rope bridges, TTC gears & metal grilles | Yes | Yes | Yes |
+| Realistic water, interactive swimming ripples, world-space waterfalls, puddles with drainage, mud & footprints | Yes | Yes | Yes |
+| Day/night cycle with Milky Way & shooting stars, ACES Filmic exposure, god rays (sky/castle/underwater) & point lights | Yes | Yes | Yes |
+| Liquid-chrome Metal Mario, crystal Vanish Mario, Wing Cap flight trails, sunlit snow micro-sparkles & flame sparks | Yes | Yes | Yes |
 | 3D parallax Castle entrance doorway & living 3D parallax Castle paintings | Yes | Yes | Yes |
 | Daytime butterflies, coastal seagulls, fireflies, wind-swept & swirling ground leaves | Yes | Yes | Yes |
 | Cold breath vapor in snow, skid dust & ash, 3D forged-metal balls & classic plaster castle walls | Yes | Yes | Yes |
-| Texture filter and 3D resolution scaling | Yes | Yes | Yes |
-| `Classic` / `Enhanced` visual preset (`F2` toggle) & Photo Mode (`F3`: live time/weather, bokeh DoF, PNG export) | Yes | Yes | Yes |
-| Lightning & thunder, sheltered/altitude adaptive audio, gamepad rumble, Speedrun Timer & QoL modes | Yes | Yes | Yes |
+| Texture filter, 3D resolution scaling & 4 Quality presets (Low / Medium / High / Ultra) | Yes | Yes | Yes |
+| `Classic` / `Enhanced` visual preset (`F2`), Photo Mode (`F3`: live time/weather, bokeh DoF, PNG export) & Red Coins HUD | Yes | Yes | Yes |
+| Lightning & thunder, surface footsteps, indoor/cave reverb, biome audio (sea/snow/BBH), Speedrun Timer & QoL modes | Yes | Yes | Yes |
 
 ### Classic (1996) vs. Eight Reds
 
 | Aspect | Classic Mode (`F2`) | Eight Reds Enhanced |
 |---|---|---|
-| Lighting & Atmosphere | Original flat lighting | Dynamic day/night cycle, Castle skylight & outdoor god rays, lava heat haze, real colored point lights |
-| Water & Puddles | Classic flat textures | Dynamic waves, reflections, interactive rain puddles with Mario ripples, downhill runoff & tilting bridge drainage |
-| World & Foliage | Static 2D billboards | 3D grass, flowers, trees, shedding leaves with wind gusts, swirling ground leaves, butterflies, seagulls & fireflies |
+| Lighting & Sky | Original flat lighting | Day/night cycle, Milky Way & shooting stars, ACES Filmic exposure adaptation, god rays (sky/castle/underwater), real colored point lights & soft contact shadows |
+| Water & Snow | Classic flat textures | Interactive ripples & foam around Mario, world-space rushing waterfalls, puddles with bridge runoff, sunlit snow micro-sparkles & persistent footprints |
+| World & Characters | Static 2D billboards | Reactive 3D grass, 3D rope bridges & TTC clockwork gears, liquid-chrome Metal Cap, crystal Vanish Cap, Wing Cap trails, butterflies, seagulls & fireflies |
 | Castle Details | Flat black doorway & paintings | 3D parallax entrance portal (showing bridge/hall), living 3D parallax paintings, classic plaster walls & 3D metal balls |
-| Camera, HUD & Audio | Original 1996 HUD & audio | Free 360° camera, Photo Mode with bokeh & PNG screenshots, optional Speedrun Timer & sheltered/altitude ambient audio |
+| Camera, HUD & Audio | Original 1996 HUD & audio | Free 360° camera, Photo Mode (`P`/`F12` PNG), Red Coins HUD counter, Speedrun Timer, surface-aware footsteps, indoor/cave reverb & biome soundscapes |
 
 > [!NOTE]
 > **Platform status:** the unified `bgfx` renderer replaced the old separate Mac renderer. Windows and Linux are still experimental — if you hit an issue, please open a GitHub Issue with your build log and GPU model.

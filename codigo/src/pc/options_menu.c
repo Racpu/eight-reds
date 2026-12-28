@@ -147,6 +147,7 @@ static const struct { bool *value; bool modes[2]; } sModeSwitches[] = {
     { &configBloom,            { false, true } },
     { &configRealisticColor,   { false, true } },
     { &configAmbientAudio,     { false, true } },
+    { &configRedCoinsHud,      { false, true } },
 };
 
 static s32 current_visual_mode(void) {
@@ -284,6 +285,7 @@ static const struct {
     { PAGE_SCREEN, "See farther", OPTION_BOOL, &configFarView, sOffOn, 2, "Objects and scenery at any distance" },
     { PAGE_SCREEN, "Animated icons", OPTION_BOOL, &configHudModels, sOffOn, 2, "Head, coin and star in 3D on screen" },
     { PAGE_SCREEN, "Auto-hide HUD", OPTION_BOOL, &configDynamicHud, sOffOn, 2, "Hides counters when nothing changes" },
+    { PAGE_SCREEN, "Red coins HUD", OPTION_BOOL, &configRedCoinsHud, sOffOn, 2, "Shows collected red coins during a course" },
     { PAGE_SCREEN, "Speedrun timer", OPTION_BOOL, &configSpeedrunTimer, sOffOn, 2, "Shows a live timer during play" },
     { PAGE_SCREEN, "Menu at start", OPTION_BOOL, &configStartMenu, sOffOn, 2, "Shows the menu before the game" },
 #ifdef ENABLE_BGFX

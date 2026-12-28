@@ -126,26 +126,89 @@ vec3 beside(SkyLook l, vec3 body)
 	return normalize(vec3(l.d.x, mix(l.d.y, l.p * TAN_HALF_FOV * length(l.d.xz), low), l.d.z));
 }
 
-// A pixel covers this much of the directions
-float stars(vec3 d, float time, float pixel)
+// Multi-colored twinkling stars on the sides of a cube
+vec3 stars(vec3 d, float time, float pixel)
 {
-	// On the sides of a cube, so that they are equally close everywhere
 	vec3 a = abs(d);
 	vec2 q = a.y > a.x && a.y > a.z ? d.xz / a.y : a.x > a.z ? d.yz / a.x + vec2_splat(7.0) : d.xy / a.z + vec2_splat(15.0);
-	float sum = 0.0;
+	vec3 sum = vec3_splat(0.0);
 	for (int i = 0; i < 2; i++)
 	{
 		bool large = i == 0;
-		vec2 p = q * (large ? 26.0 : 55.0);
+		vec2 p = q * (large ? 26.0 : 58.0);
 		vec2 cell = floor(p);
 		float chance = water_hash(cell + vec2_splat(3.0));
 		float size = water_hash(cell + vec2_splat(91.0));
+		float temp = water_hash(cell + vec2_splat(131.0));
 		vec2 at = vec2_splat(0.2) + 0.6 * vec2(water_hash(cell + vec2_splat(17.0)), water_hash(cell + vec2_splat(47.0)));
-		float width = max((large ? 0.045 : 0.06) * (0.7 + 0.6 * size), pixel * (large ? 20.0 : 42.0));
-		float twinkle = 0.75 + 0.25 * sin(time * (1.5 + 3.0 * size) + size * 40.0);
-		sum += step(large ? 0.62 : 0.55, chance) * (1.0 - smoothstep(0.0, width, length(p - cell - at))) * (large ? 0.45 + 0.6 * size : 0.35) * twinkle;
+		float width = max((large ? 0.045 : 0.058) * (0.7 + 0.6 * size), pixel * (large ? 20.0 : 42.0));
+		float twinkle = 0.68 + 0.32 * sin(time * (1.8 + 3.6 * size) + size * 40.0);
+		float mask = step(large ? 0.60 : 0.52, chance) * (1.0 - smoothstep(0.0, width, length(p - cell - at))) * (large ? 0.48 + 0.65 * size : 0.36) * twinkle;
+		// Realistic star temperatures: cool blue-white, pure silver, and warm pale gold
+		vec3 tint = temp < 0.33 ? vec3(0.74, 0.86, 1.0) : temp < 0.72 ? vec3(0.95, 0.97, 1.0) : vec3(1.0, 0.90, 0.74);
+		sum += tint * mask;
 	}
 	return sum;
+}
+
+// Subtle cosmic Milky Way band arching diagonally across clear night skies
+vec3 milky_way(vec3 d)
+{
+	vec3 axis = normalize(vec3(0.42, 0.64, -0.64));
+	vec3 u_dir = normalize(cross(vec3(0.0, 1.0, 0.0), axis));
+	vec3 v_dir = cross(axis, u_dir);
+	float band = abs(dot(d, axis));
+	float core = exp(-band * band * 26.0);
+	if (core < 0.01)
+	{
+		return vec3_splat(0.0);
+	}
+	vec2 uv = vec2(dot(d, u_dir), dot(d, v_dir)) * 3.8;
+	float cloud = 0.5 + 0.5 * water_noise(uv + vec2(2.3, 1.7)).x;
+	float detail = 0.5 + 0.5 * water_noise(uv * 2.7 - vec2(4.1, 3.2)).x;
+	float rift = smoothstep(0.32, 0.78, 0.5 + 0.5 * water_noise(uv * 2.1 + vec2(0.0, band * 5.0)).x);
+	float glow = core * (0.42 + 0.58 * cloud) * (0.65 + 0.35 * detail) * (1.0 - 0.45 * rift * exp(-band * band * 85.0));
+	return mix(vec3(0.16, 0.22, 0.38), vec3(0.34, 0.40, 0.58), detail) * glow * 0.48;
+}
+
+// Occasional graceful shooting star streaking across the night sky
+vec3 shooting_star(vec3 d, float time, float pixel)
+{
+	float period = 11.0;
+	float slot = floor(time / period);
+	float age = fract(time / period) * period;
+	if (age > 0.95 || d.y < 0.10)
+	{
+		return vec3_splat(0.0);
+	}
+	float h1 = water_hash(vec2(slot, 13.7));
+	float h2 = water_hash(vec2(slot, 41.3));
+	float h3 = water_hash(vec2(slot, 79.1));
+	if (h3 < 0.22)
+	{
+		return vec3_splat(0.0);
+	}
+	float az = h1 * 6.2831853;
+	float el = 0.34 + 0.42 * h2;
+	vec3 start_dir = normalize(vec3(cos(az) * cos(el), sin(el), sin(az) * cos(el)));
+	vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), start_dir));
+	vec3 down = normalize(cross(right, start_dir));
+	vec3 travel = normalize(right * (h3 > 0.6 ? 0.82 : -0.82) - down * 0.57);
+	float progress = age / 0.95;
+	vec3 head = normalize(start_dir + travel * (progress * 0.42));
+	vec3 tail = normalize(start_dir + travel * max(progress * 0.42 - 0.11, 0.0));
+	vec3 seg = head - tail;
+	float seg_len = max(length(seg), 0.001);
+	vec3 seg_dir = seg / seg_len;
+	float proj = clamp(dot(d - tail, seg_dir), 0.0, seg_len);
+	vec3 closest = tail + seg_dir * proj;
+	float dist = length(d - closest);
+	float frac = proj / seg_len;
+	float env = sin(progress * 3.14159265);
+	float thick = max(0.0022 * (0.35 + 0.65 * frac), pixel * 1.4);
+	float streak = (1.0 - smoothstep(0.0, thick, dist)) * frac * frac * env;
+	float tip = (1.0 - smoothstep(0.0, thick * 2.2, length(d - head))) * env;
+	return mix(vec3(0.76, 0.88, 1.0), vec3(1.0, 0.98, 0.90), frac) * (streak * 1.35 + tip * 0.95);
 }
 
 // The moon and how much of the sky it covers
@@ -201,7 +264,8 @@ vec4 day_sky(vec2 at, vec3 behind)
 	BRANCH
 	if (NIGHT * clear > 0.0 && l.p > 0.05)
 	{
-		c += NIGHT * clear * stars(l.d, SKY_TIME, pixel) * smoothstep(0.05, 0.5, l.p) * vec3(0.85, 0.92, 1.0) * (1.0 - m.a);
+		float sky_vis = NIGHT * clear * smoothstep(0.05, 0.5, l.p) * (1.0 - m.a);
+		c += sky_vis * (stars(l.d, SKY_TIME, pixel) + milky_way(l.d) + shooting_star(l.d, SKY_TIME, pixel));
 	}
 	c += clear * (shining + moonlight);
 	c = mix(c, m.rgb, m.a * NIGHT * clear);

@@ -741,15 +741,20 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 	{
 		made.shine = GLOSS0 * l.hollow * (0.52 * pow(facing, 50.0) + 0.28 * glancing) * mix(vec3(1.0, 0.98, 0.94), SKY, 0.32);
 	}
-	// Crisp icy crystalline sheen & cool sky reflections on bright cold ice/snow surfaces (CCM, SL)
+	// Crisp icy crystalline sheen & Mario Odyssey-style sunlit diamond snow micro-sparkles (CCM, SL)
 	{
 		float snow_bright = min(made.color.r, min(made.color.g, made.color.b));
 		float cool_ice = smoothstep(0.62, 0.86, snow_bright) * smoothstep(-0.02, 0.08, made.color.b - made.color.r + 0.05) * smoothstep(0.35, 0.85, level_up);
 		if (cool_ice > 0.05 && WETNESS < 0.1 && mud < 0.1)
 		{
-			float sparkle = pow(noise3(p * 0.18 + view * 3.5), 6.0);
-			float ice_spec = 0.24 * pow(facing, 42.0) + 0.20 * glancing + 0.35 * sparkle * smoothstep(0.2, 0.8, dot(bumped, sun));
-			made.shine += cool_ice * ice_spec * mix(vec3(0.84, 0.93, 1.0), SKY, 0.45) * (1.0 - 0.5 * porous);
+			float near_glint = saturate(1.8 - away / 1400.0);
+			float s1 = noise3(p * 0.24 + view * 9.5);
+			float s2 = noise3(p * 0.46 - view * 13.0 + vec3_splat(17.0));
+			float glint_pin = smoothstep(0.76, 0.93, s1 * s2 * 1.45) * near_glint;
+			float sun_face = smoothstep(0.15, 0.78, dot(bumped, sun));
+			float ice_spec = 0.24 * pow(facing, 42.0) + 0.20 * glancing + 0.88 * glint_pin * (0.35 + 0.65 * sun_face);
+			vec3 spark_col = mix(vec3(0.84, 0.93, 1.0), vec3(1.0, 0.99, 0.96), glint_pin);
+			made.shine += cool_ice * ice_spec * mix(spark_col, SKY, 0.32 * (1.0 - glint_pin)) * (1.0 - 0.5 * porous);
 		}
 	}
 	if (WETNESS > 0.0)
