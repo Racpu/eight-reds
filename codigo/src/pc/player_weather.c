@@ -534,6 +534,21 @@ static void update_micro_details(struct MarioState *m, const struct WeatherHere 
         }
     }
 
+    // Tiny raindrop splashes bouncing off Mario's cap crown and shoulders while standing/running in the rain
+    if (here->rain > 0.12f && sCleanKind != CLEAN_WATER) {
+        static int sRainHitTimer;
+        int hitPeriod = here->rain > 0.65f ? 3 : 5;
+        if (++sRainHitTimer >= hitPeriod) {
+            sRainHitTimer = 0;
+            u32 h = gGlobalTimer * 2654435761u;
+            bool onHat = ((h >> 24) & 3u) != 0u;
+            float fwd = onHat ? ((float) ((h >> 16) % 18) - 9.0f) : ((float) ((h >> 16) % 12) - 6.0f);
+            float side = onHat ? ((float) ((h >> 8) % 20) - 10.0f) : (((h >> 20) & 1u) ? 20.0f : -20.0f);
+            float height = onHat ? 148.0f : 108.0f;
+            spawn_clean_burst(m, BURST_WATER, fwd, side, height, 0.08f + 0.05f * here->rain);
+        }
+    }
+
     // Water droplets dripping off his clothes while soaked
     if (sWet[1] > 0.45f && sCleanKind != CLEAN_WATER && here->rain < 0.15f) {
         if (++sDripTimer >= 11) {

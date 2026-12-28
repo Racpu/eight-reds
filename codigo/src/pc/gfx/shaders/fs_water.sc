@@ -76,26 +76,26 @@ vec2 wave_slope(vec3 wp, float footprint)
 			slope += away / max(r, 0.5) * sin(front * 1.1) * exp(-front * front * 0.06) * (1.0 - age) * falls_here * rings;
 		}
 	}
-	// Interactive expanding concentric ripples & swimming wake around Mario when wading or swimming
-	float near_surf = falls(48.0, 125.0, abs(PLAYER.y + 42.0 - wp.y));
+	// Interactive expanding concentric ripples & swimming wake around Mario only when breaking the water surface
+	float near_surf = falls(24.0, 74.0, abs(PLAYER.y + 42.0 - wp.y));
 	if (near_surf > 0.005)
 	{
 		vec2 d_pl = p - PLAYER.xz;
 		float r_pl = length(d_pl);
-		if (r_pl < 280.0 && r_pl > 1.0)
+		if (r_pl < 260.0 && r_pl > 1.0)
 		{
 			vec2 dir_pl = d_pl / r_pl;
-			float env = near_surf * falls(200.0, 280.0, r_pl) * saturate(r_pl / 14.0);
-			float w1 = sin(r_pl * 0.22 - TIME_NOW * 6.4) * exp(-r_pl * 0.010);
-			float w2 = sin(r_pl * 0.44 - TIME_NOW * 9.8) * exp(-r_pl * 0.017) * 0.52;
-			slope += dir_pl * (w1 + w2) * 0.24 * env;
+			float env = near_surf * falls(185.0, 260.0, r_pl) * smoothstep(8.0, 24.0, r_pl);
+			float w1 = sin(r_pl * 0.22 - TIME_NOW * 6.4) * exp(-r_pl * 0.011);
+			float w2 = sin(r_pl * 0.44 - TIME_NOW * 9.8) * exp(-r_pl * 0.018) * 0.45;
+			slope += dir_pl * (w1 + w2) * 0.095 * env;
 		}
 	}
 	return slope;
 }
 
-// What the surface mirrors: the scene where it is on the screen, the sky elsewhere
-vec3 reflection(vec3 from, vec3 dir, float dither)
+// What the surface mirrors: only geometry ABOVE the water plane (never underwater Mario or the lakebed)
+vec3 reflection(vec3 from, vec3 dir, float water_y, float dither)
 {
 	float up = dot(dir, AXIS_Y);
 	// The sky is brighter near the horizon
@@ -135,10 +135,17 @@ vec3 reflection(vec3 from, vec3 dir, float dither)
 				}
 			}
 			uv = on_screen(from + dir * b);
-			vec2 edge = smoothstep(vec2_splat(0.0), vec2_splat(0.08), uv) * smoothstep(vec2_splat(0.0), vec2_splat(0.08), vec2_splat(1.0) - uv);
-			result = mix(sky, texture2DLod(s_behind, uv, 0.0).rgb, edge.x * edge.y);
-			found = true;
-			break;
+			float hit_z = behind_z(uv);
+			vec3 hit_world = from_view(through_screen(uv) * hit_z);
+			// Ignore underwater hits (like underwater Mario or the pool floor) so they never ghost-reflect on top
+			if (hit_z < FAR_Z && hit_world.y > water_y - 4.0)
+			{
+				vec2 edge = smoothstep(vec2_splat(0.0), vec2_splat(0.08), uv) * smoothstep(vec2_splat(0.0), vec2_splat(0.08), vec2_splat(1.0) - uv);
+				float above_fade = smoothstep(water_y - 4.0, water_y + 18.0, hit_world.y);
+				result = mix(sky, texture2DLod(s_behind, uv, 0.0).rgb, edge.x * edge.y * above_fade);
+				found = true;
+				break;
+			}
 		}
 		one_step *= 1.45;
 	}
@@ -198,10 +205,10 @@ vec4 water_color(vec3 shade, vec2 tex, vec3 p, vec3 side, vec3 camera, vec2 pixe
 	float steep = falls(0.45, 0.8, abs(n.y));
 	vec2 slope = wave_slope(p, footprint);
 
-	// The ground is seen a little out of place
-	float room = min((ground_z / surface_z - 1.0) * away, 100.0);
-	vec2 bend = seen(vec3(slope.x, 0.0, slope.y)).xy * room * 0.9 / (surface_z * TAN_HALF_FOV) * vec2(0.5 / ASPECT, 0.5 * SCREEN_UP);
-	vec2 there = here + clamp(bend, vec2_splat(-0.03), vec2_splat(0.03));
+	// The ground is seen a little out of place (keep refraction gentle so underwater Mario never ghosts)
+	float room = min((ground_z / surface_z - 1.0) * away, 80.0);
+	vec2 bend = seen(vec3(slope.x, 0.0, slope.y)).xy * room * 0.55 / (surface_z * TAN_HALF_FOV) * vec2(0.5 / ASPECT, 0.5 * SCREEN_UP);
+	vec2 there = here + clamp(bend, vec2_splat(-0.015), vec2_splat(0.015));
 	float bent_z = behind_z(there);
 	if (bent_z > surface_z)
 	{
@@ -267,7 +274,7 @@ vec4 water_color(vec3 shade, vec2 tex, vec3 p, vec3 side, vec3 camera, vec2 pixe
 				BRANCH
 				if (exact > 0.0)
 				{
-					mirrored = mix(mirrored, reflection(from, normalize(seen(dir)), dither), exact);
+					mirrored = mix(mirrored, reflection(from, normalize(seen(dir)), p.y, dither), exact);
 				}
 				result = mix(result, mirrored, fresnel);
 				seen_ground *= 1.0 - fresnel;

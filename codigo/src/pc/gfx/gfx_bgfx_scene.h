@@ -416,6 +416,12 @@ static void gfx_bgfx_scene_end(void) {
         effects[2][3] = scene->dof_focus;
         if (configBloom && !scene->underwater && scene->castle_sun[3] > 0.0f) {
             memcpy(effects[3], scene->castle_sun, sizeof(effects[3]));
+        } else if (scene->open_sky && scene->day.active) {
+            // Outdoors, pass the true visible Sun disc direction so god rays lock cleanly onto the Sun
+            effects[3][0] = scene->day.sun[0];
+            effects[3][1] = scene->day.sun[1];
+            effects[3][2] = scene->day.sun[2];
+            effects[3][3] = 0.0f;
         }
     }
 

@@ -283,14 +283,25 @@ void main()
 		}
 		if (u_effects[2].x > 0.01 && OPEN_SKY > 0.5)
 		{
-			// Outdoor golden atmospheric forward-scattering god rays toward the sun
-			float align = saturate(dot(view_dir, normalize(SUN)));
-			float ray_ang = atan2(view_dir.y - SUN.y, view_dir.x - SUN.x);
-			float shafts = 0.72 + 0.28 * sin(ray_ang * 11.0 + TIME_NOW * 0.18) * cos(ray_ang * 7.0 - TIME_NOW * 0.11);
-			float dist_fade = depth < 1.0 ? smoothstep(260.0, 2200.0, z) : 1.0;
-			float scatter = (pow(align, 8.0) * 0.22 + pow(align, 36.0) * 0.28) * shafts * dist_fade * u_effects[2].x * (1.0 - 0.85 * RAIN);
-			vec3 ray_tint = mix(vec3(1.0, 0.93, 0.76), vec3(1.0, 0.68, 0.36), saturate(1.0 - SUN.y * 2.2));
-			c += ray_tint * scatter * (vec3_splat(1.0) - 0.6 * saturate(c));
+			// Outdoor golden atmospheric forward-scattering god rays locked strictly to the visible sun disc
+			vec3 true_sun = dot(u_effects[3].xyz, u_effects[3].xyz) > 0.1 ? normalize(u_effects[3].xyz) : normalize(SUN);
+			float sun_vis = smoothstep(-0.08, 0.06, true_sun.y);
+			if (sun_vis > 0.005)
+			{
+				float align = saturate(dot(view_dir, true_sun));
+				vec3 s_right = normalize(cross(vec3(0.0, 1.0, 0.0), true_sun) + vec3(0.001, 0.0, 0.0));
+				vec3 s_up = cross(true_sun, s_right);
+				vec2 s_off = vec2(dot(view_dir, s_right), dot(view_dir, s_up));
+				float ang_dist = length(s_off);
+				float ray_ang = atan2(s_off.y, s_off.x);
+				// Smoothly fade spoke modulation near the center of the sun disc so there is no pinwheel artifact
+				float soft_rays = 0.78 + 0.22 * sin(ray_ang * 9.0 + TIME_NOW * 0.14) * cos(ray_ang * 5.0 - TIME_NOW * 0.09);
+				float shafts = mix(1.0, soft_rays, smoothstep(0.05, 0.28, ang_dist));
+				float dist_fade = depth < 1.0 ? smoothstep(280.0, 2400.0, z) : 1.0;
+				float scatter = (pow(align, 7.0) * 0.20 + pow(align, 32.0) * 0.26) * shafts * dist_fade * sun_vis * u_effects[2].x * (1.0 - 0.85 * RAIN);
+				vec3 ray_tint = mix(vec3(1.0, 0.93, 0.76), vec3(1.0, 0.68, 0.36), saturate(1.0 - max(true_sun.y, 0.0) * 2.6));
+				c += ray_tint * scatter * (vec3_splat(1.0) - 0.62 * saturate(c));
+			}
 		}
 	}
 	if (RAIN > 0.0 && u_under.a == 0.0)
