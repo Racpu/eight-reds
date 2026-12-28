@@ -577,11 +577,11 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 		on_map = in_world(p, camera, sun);
 		float hollow = hollows(on_map, CHOSEN);
 		float blur = 0.0022 * max(length(dx), length(dy));
-		// Stones and grass stick out of the edge
-		pool = pool_at(hollow - (l.height - 0.5) * 0.03, level_up, PUDDLES, blur);
+		// Water collects in stone/brick crevices and ground hollows first, leaving raised stones dry
+		pool = pool_at(hollow - (l.height - 0.5) * 0.065, level_up, PUDDLES, blur);
 		mud = mud_at(hollow + (l.height - 0.5) * 0.05, level_up, MUD, blur) * (two ? saturate(green + 0.6) * 0.4 + 0.6 : 1.0);
 		float edge = 0.86 - 0.20 * PUDDLES;
-		l.color *= 1.0 - 0.24 * smoothstep(edge - 0.07, edge, hollow) * smoothstep(0.980, 0.996, level_up) * saturate(PUDDLES * 5.0);
+		l.color *= 1.0 - 0.26 * smoothstep(edge - 0.09, edge, hollow - (l.height - 0.5) * 0.04) * smoothstep(0.980, 0.996, level_up) * saturate(PUDDLES * 5.0);
 		BRANCH
 		if (mud > 0.0)
 		{
@@ -603,27 +603,33 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 		l.slope *= 1.0 - 0.9 * pool;
 		l.shadow = mix(l.shadow, 1.0, 0.7 * pool);
 	}
-	// On tilted wet surfaces and tilting bridges, water runs downhill in glistening rivulets instead of pooling
-	float runoff_wet = max(WETNESS, RAW_PUDDLES * 0.85);
-	float slope_amt = smoothstep(0.994, 0.955, level_up) * smoothstep(0.28, 0.58, level_up) * runoff_wet;
+	// On tilted wet surfaces, ramps and tilting bridges, water runs downhill in glistening rippled rivulets
+	float slope_mask = smoothstep(0.996, 0.960, level_up) * smoothstep(0.26, 0.56, level_up);
 	BRANCH
-	if (slope_amt > 0.005)
+	if (slope_mask > 0.005 && (RAW_PUDDLES > 0.0 || WETNESS > 0.0) && away < 2600.0)
 	{
+		vec2 slope_map = in_world(p, camera, sun);
+		float s_hollow = hollows(slope_map, CHOSEN);
+		float s_edge = 0.86 - 0.20 * RAW_PUDDLES;
+		float near_s_pool = RAW_PUDDLES > 0.0 ? smoothstep(s_edge - 0.16, s_edge + 0.02, s_hollow) * RAW_PUDDLES : 0.0;
+		float slope_amt = max(WETNESS, max(near_s_pool, RAW_PUDDLES * 0.55)) * slope_mask;
 		vec3 down_raw = n * level_up - world_up;
 		float down_len = length(down_raw);
-		if (down_len > 0.005)
+		if (slope_amt > 0.005 && down_len > 0.005)
 		{
 			vec3 downhill = down_raw / down_len;
 			vec3 across = normalize(cross(n, downhill));
-			float flow_speed = 1.15 + 2.6 * saturate((1.0 - level_up) * 8.0);
+			float flow_speed = 1.45 + 3.8 * saturate((1.0 - level_up) * 7.0);
 			float u_s = dot(p, across);
 			float v_s = dot(p, downhill);
-			float wobble = 0.45 * noise3(vec3(u_s / 55.0, v_s / 120.0, 3.0)) + (l.height - 0.5) * 0.45;
-			float s1 = noise3(vec3(u_s / 24.0 + wobble, v_s / 135.0 - TIME * flow_speed, 17.0));
-			float s2 = noise3(vec3(u_s / 14.0 - wobble * 0.7, v_s / 85.0 - TIME * (flow_speed * 1.35) + 4.3, 41.0));
-			stream = smoothstep(0.54, 0.78, s1 * 0.65 + s2 * 0.45) * slope_amt * saturate(1.6 - away / 2200.0) * (1.0 - pool);
-			l.color *= 1.0 - 0.20 * stream;
-			l.slope *= 1.0 - 0.65 * stream;
+			float wobble = 0.55 * noise3(vec3(u_s / 48.0, v_s / 110.0, 3.0)) + (l.height - 0.5) * 0.65;
+			float s1 = noise3(vec3(u_s / 22.0 + wobble, v_s / 130.0 - TIME * flow_speed, 17.0));
+			float s2 = noise3(vec3(u_s / 12.0 - wobble * 0.7, v_s / 78.0 - TIME * (flow_speed * 1.45) + 4.3, 41.0));
+			float ripple = sin(v_s * 0.16 - TIME * (flow_speed * 6.5) + s1 * 5.0);
+			stream = smoothstep(0.46, 0.74, s1 * 0.62 + s2 * 0.48) * slope_amt * saturate(1.6 - away / 2400.0) * (1.0 - pool);
+			l.color *= 1.0 - 0.28 * stream;
+			l.slope = mix(l.slope, downhill * (ripple * 0.16) + across * ((s2 - 0.5) * 0.14), 0.78 * stream);
+			l.shadow = mix(l.shadow, 1.0, 0.45 * stream);
 		}
 	}
 	// On exterior vertical walls near a puddle (or in rain), thin water rivulets and beads trickle down the wall face
@@ -633,10 +639,10 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 	{
 		vec2 wall_map = in_world(p, camera, sun);
 		vec2 wall_out = n.xz / max(length(n.xz), 1e-4);
-		float wall_hollow = max(hollows(wall_map, CHOSEN), hollows(wall_map - wall_out * 36.0, CHOSEN));
+		float wall_hollow = max(hollows(wall_map, CHOSEN), max(hollows(wall_map - wall_out * 36.0, CHOSEN), hollows(wall_map - wall_out * 72.0, CHOSEN)));
 		float wall_edge = 0.86 - 0.20 * RAW_PUDDLES;
-		float near_pool = RAW_PUDDLES > 0.0 ? smoothstep(wall_edge - 0.09, wall_edge + 0.03, wall_hollow) * saturate(RAW_PUDDLES * 1.35) : 0.0;
-		float wall_wet = max(near_pool, WETNESS * 0.40) * wall_mask * saturate(1.5 - away / 2200.0);
+		float near_pool = RAW_PUDDLES > 0.0 ? smoothstep(wall_edge - 0.10, wall_edge + 0.02, wall_hollow) * saturate(RAW_PUDDLES * 1.45) : 0.0;
+		float wall_wet = max(near_pool, WETNESS * 0.45) * wall_mask * saturate(1.5 - away / 2200.0);
 		if (wall_wet > 0.005)
 		{
 			vec3 down_raw = n * level_up - world_up;
@@ -647,16 +653,18 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 				vec3 across = normalize(cross(n, downhill));
 				float u_w = dot(p, across);
 				float v_w = dot(p, downhill);
-				// Narrow rivulets weave gently around brick/stone relief, with pulsing droplets falling down
-				float weave = 0.55 * noise3(vec3(u_w / 32.0, v_w / 95.0, 9.0)) + (l.height - 0.5) * 0.55;
-				float track = noise3(vec3(u_w / 14.0 + weave, v_w / 240.0 - TIME * 0.45, 29.0));
-				float fine_track = noise3(vec3(u_w / 8.0 - weave * 0.6, v_w / 150.0 - TIME * 0.75 + 2.7, 53.0));
-				float bead = noise3(vec3(u_w / 11.0 + weave * 0.8, v_w / 46.0 - TIME * 3.1, 71.0));
-				float rivulet = smoothstep(0.56, 0.76, track * 0.62 + fine_track * 0.45);
-				float drop_pulse = smoothstep(0.62, 0.88, bead) * smoothstep(0.46, 0.68, track * 0.65 + fine_track * 0.40);
-				wall_stream = saturate(rivulet * 0.75 + drop_pulse * 0.65) * wall_wet;
-				l.color *= 1.0 - 0.24 * wall_stream;
-				l.slope *= 1.0 - 0.72 * wall_stream;
+				// Narrow rivulets weave gently around brick/stone relief, with normal-mapped falling water beads
+				float weave = 0.60 * noise3(vec3(u_w / 30.0, v_w / 90.0, 9.0)) + (l.height - 0.5) * 0.65;
+				float track = noise3(vec3(u_w / 14.0 + weave, v_w / 220.0 - TIME * 0.50, 29.0));
+				float fine_track = noise3(vec3(u_w / 8.0 - weave * 0.6, v_w / 140.0 - TIME * 0.85 + 2.7, 53.0));
+				float bead = noise3(vec3(u_w / 11.0 + weave * 0.8, v_w / 42.0 - TIME * 3.4, 71.0));
+				float bead_ahead = noise3(vec3(u_w / 11.0 + weave * 0.8, (v_w + 5.0) / 42.0 - TIME * 3.4, 71.0));
+				float rivulet = smoothstep(0.52, 0.74, track * 0.62 + fine_track * 0.48);
+				float drop_pulse = smoothstep(0.58, 0.86, bead) * smoothstep(0.44, 0.66, track * 0.65 + fine_track * 0.42);
+				wall_stream = saturate(rivulet * 0.80 + drop_pulse * 0.75) * wall_wet;
+				l.color *= 1.0 - 0.30 * wall_stream;
+				l.slope = mix(l.slope, downhill * ((bead_ahead - bead) * 1.4), 0.78 * wall_stream);
+				l.shadow = mix(l.shadow, 1.0, 0.40 * wall_stream);
 			}
 		}
 	}
@@ -705,11 +713,15 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 	}
 	if (stream > 0.0)
 	{
-		made.shine += stream * (0.48 * pow(facing, 55.0) + 0.30 * glancing) * mix(vec3(0.85, 0.92, 1.0), SKY, 0.45);
+		float stream_mirror = (0.24 + 0.52 * pow(1.0 - saturate(dot(bumped, view)), 2.0)) * stream;
+		made.color *= 1.0 - 0.45 * stream_mirror;
+		made.shine += SKY * stream_mirror * 0.75 + stream * (0.68 * pow(facing, 75.0) + 0.22 * glancing) * vec3(0.90, 0.95, 1.0);
 	}
 	if (wall_stream > 0.0)
 	{
-		made.shine += wall_stream * (0.60 * pow(facing, 65.0) + 0.36 * glancing) * mix(vec3(0.86, 0.93, 1.0), SKY, 0.45);
+		float wall_mirror = (0.22 + 0.50 * pow(1.0 - saturate(dot(bumped, view)), 2.2)) * wall_stream;
+		made.color *= 1.0 - 0.42 * wall_mirror;
+		made.shine += SKY * wall_mirror * 0.72 + wall_stream * (0.78 * pow(facing, 80.0) + 0.26 * glancing) * vec3(0.92, 0.96, 1.0);
 	}
 	if (mud > 0.0)
 	{

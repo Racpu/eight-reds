@@ -763,17 +763,20 @@ static void set_material(const struct HdMaterial *material) {
     }
     float world_up[3];
     gfx_pc_world_up(world_up);
+    const bool is_object = gfx_pc_is_object();
+    const bool wood_planks = material->colors[0] != NULL && strstr(material->colors[0]->path, "planks") != NULL;
     values[2][3] = world_up[0];
     values[3][2] = world_up[1];
     values[3][3] = world_up[2];
-    // Objects stay dry, because they move. Only what is soft can turn to mud, like the hills where grass grows on them.
+    // Moving objects (like tilting wooden bridges) and slatted wooden planks do not hold standing puddles,
+    // though they still receive wet sheen and downhill water runoff when tilted or rained on.
     if (gSceneEffects.open_sky && material->mode != 4 && sScene.caster == 0) {
         const bool soil = texture->ground == GROUND_GRASS || texture->ground == GROUND_EARTH
                           || (texture->ground == GROUND_UNKNOWN && material == texture->overgrown);
-        // Drain standing puddles smoothly when a bridge or moving platform tilts away from horizontal
         float flat_obj = fminf(fmaxf((world_up[1] - 0.986f) / 0.010f, 0.0f), 1.0f);
-        values[4][0] = gSceneEffects.puddles * flat_obj;
-        values[4][1] = soil ? gSceneEffects.mud * flat_obj : 0.0f;
+        bool allow_pools = !is_object && !wood_planks;
+        values[4][0] = allow_pools ? gSceneEffects.puddles * flat_obj : 0.0f;
+        values[4][1] = allow_pools && soil ? gSceneEffects.mud * flat_obj : 0.0f;
         values[4][2] = gSceneEffects.chosen_pools;
         values[4][3] = gSceneEffects.puddles;
         if (values[4][0] > 0.0f || values[4][1] > 0.0f || values[4][3] > 0.0f || gSceneEffects.wetness > 0.0f) {

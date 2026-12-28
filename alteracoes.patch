@@ -3247,7 +3247,7 @@ index 7bc9745..1c08b06 100644
 @@ -26,0 +30 @@
 +#endif
 diff --git a/src/pc/gfx/gfx_pc.c b/src/pc/gfx/gfx_pc.c
-index 15d7b94..20bf676 100644
+index 15d7b94..480f4e8 100644
 --- a/src/pc/gfx/gfx_pc.c
 +++ b/src/pc/gfx/gfx_pc.c
 @@ -17,0 +18,4 @@
@@ -3265,7 +3265,7 @@ index 15d7b94..20bf676 100644
 @@ -154 +164 @@ static bool dropped_frame;
 -static float buf_vbo[MAX_BUFFERED * (26 * 3)]; // 3 vertices in a triangle and 26 floats per vtx
 +static float buf_vbo[MAX_BUFFERED * ((26 + SURFACE_FLOATS) * 3)]; // 3 vertices in a triangle
-@@ -290,0 +301,50 @@ static bool gfx_texture_cache_lookup(int tile, struct TextureHashmapNode **n, co
+@@ -290,0 +301,52 @@ static bool gfx_texture_cache_lookup(int tile, struct TextureHashmapNode **n, co
 +// Where the camera and the sun are, seen from the object being drawn. In world units if the object is scaled.
 +static struct {
 +    bool valid;
@@ -3274,16 +3274,18 @@ index 15d7b94..20bf676 100644
 +    float sway[3]; // Of the top of the cap, in the units of the vertices
 +} surface;
 +
++// Tracked per flushed buf_vbo batch so matrix pops before gfx_flush() never lose object tilt
++static float sBatchWorldUp[3] = { 0.0f, 1.0f, 0.0f };
++static bool sBatchIsObject;
++
 +void gfx_pc_world_up(float out[3]) {
-+    if (surface.valid && (surface.world_up[0] != 0.0f || surface.world_up[1] != 0.0f || surface.world_up[2] != 0.0f)) {
-+        out[0] = surface.world_up[0];
-+        out[1] = surface.world_up[1];
-+        out[2] = surface.world_up[2];
-+    } else {
-+        out[0] = 0.0f;
-+        out[1] = 1.0f;
-+        out[2] = 0.0f;
-+    }
++    out[0] = sBatchWorldUp[0];
++    out[1] = sBatchWorldUp[1];
++    out[2] = sBatchWorldUp[2];
++}
++
++bool gfx_pc_is_object(void) {
++    return sBatchIsObject;
 +}
 +
 +// What the triangles next to this one have to know about it. Its texture might not have been drawn yet.
@@ -3316,7 +3318,7 @@ index 15d7b94..20bf676 100644
 +    }
 +}
 +
-@@ -478,0 +539,10 @@ static void import_texture(int tile) {
+@@ -478,0 +541,10 @@ static void import_texture(int tile) {
 +    if (hd_models_texture(rdp.loaded_texture[tile].addr) != NULL) {
 +        // Not in one of the formats below. Plain grey until the renderer has read it.
 +        static const uint8_t grey[4] = { 128, 128, 128, 255 };
@@ -3327,11 +3329,11 @@ index 15d7b94..20bf676 100644
 +        return;
 +    }
 +
-@@ -516,0 +587,3 @@ static void import_texture(int tile) {
+@@ -516,0 +589,3 @@ static void import_texture(int tile) {
 +    if (gfx_rapi->set_texture_source != NULL) {
 +        gfx_rapi->set_texture_source(tile, rdp.loaded_texture[tile].addr, rdp.loaded_texture[tile].size_bytes);
 +    }
-@@ -556,0 +630,79 @@ static void gfx_matrix_mul(float res[4][4], const float a[4][4], const float b[4
+@@ -556,0 +632,75 @@ static void gfx_matrix_mul(float res[4][4], const float a[4][4], const float b[4
 +extern uint32_t gGlobalTimer;
 +static enum BodyPart player_part; // That is being drawn
 +
@@ -3347,35 +3349,31 @@ index 15d7b94..20bf676 100644
 +        }
 +        det += m[i][0] * inv[0][i];
 +    }
-+    float new_up[3] = { 0.0f, 1.0f, 0.0f };
++    // Exact world-space +Y vector in this object's local coordinate frame (matches to_world)
 +    if (gSceneEffects.valid) {
 +        float up_len = 0.0f;
-+        for (int j = 0; j < 3; j++) {
-+            float u = 0.0f;
-+            for (int i = 0; i < 3; i++) {
-+                u += gSceneEffects.axes[1][i] * inv[i][j] / det;
-+            }
-+            new_up[j] = u;
++        for (int k = 0; k < 3; k++) {
++            float u = m[k][0] * gSceneEffects.axes[1][0]
++                    + m[k][1] * gSceneEffects.axes[1][1]
++                    + m[k][2] * gSceneEffects.axes[1][2];
++            surface.world_up[k] = u;
 +            up_len += u * u;
 +        }
 +        up_len = sqrtf(up_len);
 +        if (up_len > 1e-6f) {
-+            for (int j = 0; j < 3; j++) {
-+                new_up[j] /= up_len;
++            for (int k = 0; k < 3; k++) {
++                surface.world_up[k] /= up_len;
 +            }
 +        } else {
-+            new_up[0] = 0.0f;
-+            new_up[1] = 1.0f;
-+            new_up[2] = 0.0f;
++            surface.world_up[0] = 0.0f;
++            surface.world_up[1] = 1.0f;
++            surface.world_up[2] = 0.0f;
 +        }
++    } else {
++        surface.world_up[0] = 0.0f;
++        surface.world_up[1] = 1.0f;
++        surface.world_up[2] = 0.0f;
 +    }
-+    if (buf_vbo_len > 0
-+        && (fabsf(new_up[0] - surface.world_up[0]) > 0.004f
-+            || fabsf(new_up[1] - surface.world_up[1]) > 0.004f
-+            || fabsf(new_up[2] - surface.world_up[2]) > 0.004f)) {
-+        gfx_flush();
-+    }
-+    memcpy(surface.world_up, new_up, sizeof(new_up));
 +    surface.valid = true;
 +    surface.scale = cbrtf(fabsf(det));
 +    if (surface.scale < 1e-6f) {
@@ -3411,11 +3409,11 @@ index 15d7b94..20bf676 100644
 +    }
 +}
 +
-@@ -590,0 +743 @@ static void gfx_sp_matrix(uint8_t parameters, const int32_t *addr) {
+@@ -590,0 +741 @@ static void gfx_sp_matrix(uint8_t parameters, const int32_t *addr) {
 +        surface.valid = false;
-@@ -598,0 +752 @@ static void gfx_sp_pop_matrix(uint32_t count) {
+@@ -598,0 +750 @@ static void gfx_sp_pop_matrix(uint32_t count) {
 +            surface.valid = false;
-@@ -609,0 +764,52 @@ static float gfx_adjust_x_for_aspect_ratio(float x) {
+@@ -609,0 +762,52 @@ static float gfx_adjust_x_for_aspect_ratio(float x) {
 +static void light_color(const float normal[3], struct RGBA *color) {
 +    int r = rsp.current_lights[rsp.current_num_lights - 1].col[0];
 +    int g = rsp.current_lights[rsp.current_num_lights - 1].col[1];
@@ -3468,13 +3466,13 @@ index 15d7b94..20bf676 100644
 +    }
 +}
 +
-@@ -610,0 +817,5 @@ static void gfx_sp_vertex(size_t n_vertices, size_t dest_index, const Vtx *verti
+@@ -610,0 +815,5 @@ static void gfx_sp_vertex(size_t n_vertices, size_t dest_index, const Vtx *verti
 +    if (gfx_rapi->wants_surface && !surface.valid) {
 +        // Triangles with vertices from before the change are still right, except for the camera
 +        update_surface();
 +    }
 +    bool level = gfx_rapi->wants_surface && smooth_edges_wanted(vertices);
-@@ -614,0 +826,8 @@ static void gfx_sp_vertex(size_t n_vertices, size_t dest_index, const Vtx *verti
+@@ -614,0 +824,8 @@ static void gfx_sp_vertex(size_t n_vertices, size_t dest_index, const Vtx *verti
 +        float ob[3] = { v->ob[0], v->ob[1], v->ob[2] };
 +
 +        if (player_part == BODY_PART_HEAD_WITH_CAP) {
@@ -3483,7 +3481,7 @@ index 15d7b94..20bf676 100644
 +        if (player_part != BODY_PART_NONE) {
 +            to_world(ob, vn->n, d->world, d->world_normal);
 +        }
-@@ -616,4 +835,4 @@ static void gfx_sp_vertex(size_t n_vertices, size_t dest_index, const Vtx *verti
+@@ -616,4 +833,4 @@ static void gfx_sp_vertex(size_t n_vertices, size_t dest_index, const Vtx *verti
 -        float x = v->ob[0] * rsp.MP_matrix[0][0] + v->ob[1] * rsp.MP_matrix[1][0] + v->ob[2] * rsp.MP_matrix[2][0] + rsp.MP_matrix[3][0];
 -        float y = v->ob[0] * rsp.MP_matrix[0][1] + v->ob[1] * rsp.MP_matrix[1][1] + v->ob[2] * rsp.MP_matrix[2][1] + rsp.MP_matrix[3][1];
 -        float z = v->ob[0] * rsp.MP_matrix[0][2] + v->ob[1] * rsp.MP_matrix[1][2] + v->ob[2] * rsp.MP_matrix[2][2] + rsp.MP_matrix[3][2];
@@ -3492,7 +3490,7 @@ index 15d7b94..20bf676 100644
 +        float y = ob[0] * rsp.MP_matrix[0][1] + ob[1] * rsp.MP_matrix[1][1] + ob[2] * rsp.MP_matrix[2][1] + rsp.MP_matrix[3][1];
 +        float z = ob[0] * rsp.MP_matrix[0][2] + ob[1] * rsp.MP_matrix[1][2] + ob[2] * rsp.MP_matrix[2][2] + rsp.MP_matrix[3][2];
 +        float w = ob[0] * rsp.MP_matrix[0][3] + ob[1] * rsp.MP_matrix[1][3] + ob[2] * rsp.MP_matrix[2][3] + rsp.MP_matrix[3][3];
-@@ -638,20 +857,2 @@ static void gfx_sp_vertex(size_t n_vertices, size_t dest_index, const Vtx *verti
+@@ -638,20 +855,2 @@ static void gfx_sp_vertex(size_t n_vertices, size_t dest_index, const Vtx *verti
 -            int r = rsp.current_lights[rsp.current_num_lights - 1].col[0];
 -            int g = rsp.current_lights[rsp.current_num_lights - 1].col[1];
 -            int b = rsp.current_lights[rsp.current_num_lights - 1].col[2];
@@ -3515,7 +3513,7 @@ index 15d7b94..20bf676 100644
 -            d->color.b = b > 255 ? 255 : b;
 +            const float normal[3] = { vn->n[0] / 127.0f, vn->n[1] / 127.0f, vn->n[2] / 127.0f };
 +            light_color(normal, &d->color);
-@@ -676,0 +878,7 @@ static void gfx_sp_vertex(size_t n_vertices, size_t dest_index, const Vtx *verti
+@@ -676,0 +876,7 @@ static void gfx_sp_vertex(size_t n_vertices, size_t dest_index, const Vtx *verti
 +        for (int j = 0; j < 3; j++) {
 +            d->ob[j] = v->ob[j] * surface.scale;
 +            d->position[j] = v->ob[j];
@@ -3523,7 +3521,7 @@ index 15d7b94..20bf676 100644
 +        d->level = level;
 +        d->lit = (rsp.geometry_mode & G_LIGHTING) != 0;
 +        memcpy(d->n, vn->n, sizeof(d->n));
-@@ -715,8 +923,18 @@ static void gfx_sp_vertex(size_t n_vertices, size_t dest_index, const Vtx *verti
+@@ -715,8 +921,18 @@ static void gfx_sp_vertex(size_t n_vertices, size_t dest_index, const Vtx *verti
 -static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
 -    struct LoadedVertex *v1 = &rsp.loaded_vertices[vtx1_idx];
 -    struct LoadedVertex *v2 = &rsp.loaded_vertices[vtx2_idx];
@@ -3550,19 +3548,19 @@ index 15d7b94..20bf676 100644
 +
 +// Whether nothing of a triangle can be seen, because of where it is or because it is turned away
 +static bool is_hidden(const struct LoadedVertex *v1, const struct LoadedVertex *v2, const struct LoadedVertex *v3) {
-@@ -725 +943 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
+@@ -725 +941 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
 -        return;
 +        return true;
-@@ -743 +961 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
+@@ -743 +959 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
 -                if (cross <= 0) return;
 +                if (cross <= 0) return true;
-@@ -746 +964 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
+@@ -746 +962 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
 -                if (cross >= 0) return;
 +                if (cross >= 0) return true;
-@@ -750 +968 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
+@@ -750 +966 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
 -                return;
 +                return true;
-@@ -752,0 +971,8 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
+@@ -752,0 +969,8 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
 +    return false;
 +}
 +
@@ -3571,7 +3569,7 @@ index 15d7b94..20bf676 100644
 +    struct LoadedVertex *v2 = &rsp.loaded_vertices[vtx2_idx];
 +    struct LoadedVertex *v3 = &rsp.loaded_vertices[vtx3_idx];
 +    struct LoadedVertex *v_arr[3] = {v1, v2, v3};
-@@ -753,0 +980,71 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
+@@ -753,0 +978,71 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
 +    //if (rand()%2) return;
 +
 +    const bool all_level = gfx_rapi->wants_surface && v1->level && v2->level && v3->level;
@@ -3643,7 +3641,25 @@ index 15d7b94..20bf676 100644
 +        v1 = v_arr[0], v2 = v_arr[1], v3 = v_arr[2];
 +    }
 +
-@@ -843,0 +1141,8 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
+@@ -759,0 +1055,17 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
++
++    if (gfx_rapi->wants_surface && surface.valid) {
++        bool is_obj = !all_level
++                      || (gSceneEffects.valid
++                          && fabsf(surface.camera[0] - gSceneEffects.camera[0])
++                             + fabsf(surface.camera[1] - gSceneEffects.camera[1])
++                             + fabsf(surface.camera[2] - gSceneEffects.camera[2]) > 2.0f);
++        if (buf_vbo_len > 0
++            && (is_obj != sBatchIsObject
++                || fabsf(surface.world_up[0] - sBatchWorldUp[0]) > 0.002f
++                || fabsf(surface.world_up[1] - sBatchWorldUp[1]) > 0.002f
++                || fabsf(surface.world_up[2] - sBatchWorldUp[2]) > 0.002f)) {
++            gfx_flush();
++        }
++        memcpy(sBatchWorldUp, surface.world_up, sizeof(sBatchWorldUp));
++        sBatchIsObject = is_obj;
++    }
+@@ -843,0 +1156,8 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
 +    if (gfx_rapi->wants_surface && used_textures[0]) {
 +        const int16_t *positions[3] = { v1->position, v2->position, v3->position };
 +        float length = 1 + quicksand_kind(positions, rdp.loaded_texture[0].addr);
@@ -3652,10 +3668,10 @@ index 15d7b94..20bf676 100644
 +        }
 +    }
 +
-@@ -849 +1154 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
+@@ -849 +1169 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
 -    
 +
-@@ -873,3 +1178,5 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
+@@ -873,3 +1193,5 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
 -            buf_vbo[buf_vbo_len++] = rdp.fog_color.r / 255.0f;
 -            buf_vbo[buf_vbo_len++] = rdp.fog_color.g / 255.0f;
 -            buf_vbo[buf_vbo_len++] = rdp.fog_color.b / 255.0f;
@@ -3664,7 +3680,7 @@ index 15d7b94..20bf676 100644
 +            for (int k = 0; k < 3; k++) {
 +                buf_vbo[buf_vbo_len++] = fog[k] * dim;
 +            }
-@@ -920,0 +1228,20 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
+@@ -920,0 +1243,20 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
 +        if (gfx_rapi->wants_surface) {
 +            static const float no_normal[3] = { 0, 0, 0 };
 +            const float *values[9] = { v_arr[i]->ob, smooth.corners[i], normal, surface.camera, surface.sun,
@@ -3685,13 +3701,13 @@ index 15d7b94..20bf676 100644
 +                buf_vbo[buf_vbo_len++] = smooth.seams[j];
 +            }
 +        }
-@@ -1090 +1417 @@ static void gfx_dp_load_block(uint8_t tile, uint32_t uls, uint32_t ult, uint32_t
+@@ -1090 +1432 @@ static void gfx_dp_load_block(uint8_t tile, uint32_t uls, uint32_t ult, uint32_t
 -    assert(size_bytes <= 4096 && "bug: too big texture");
 +    assert((size_bytes <= 4096 || hd_models_texture(rdp.texture_to_load.addr) != NULL) && "bug: too big texture");
-@@ -1121 +1448 @@ static void gfx_dp_load_tile(uint8_t tile, uint32_t uls, uint32_t ult, uint32_t
+@@ -1121 +1463 @@ static void gfx_dp_load_tile(uint8_t tile, uint32_t uls, uint32_t ult, uint32_t
 -    assert(size_bytes <= 4096 && "bug: too big texture");
 +    assert((size_bytes <= 4096 || hd_models_texture(rdp.texture_to_load.addr) != NULL) && "bug: too big texture");
-@@ -1369,0 +1697,26 @@ static void gfx_run_dl(Gfx* cmd) {
+@@ -1369,0 +1712,26 @@ static void gfx_run_dl(Gfx* cmd) {
 +            case (uint8_t)G_NOOP:
 +                if (cmd->words.w1 == GFX_TAG_SCENE_END && gfx_rapi->scene_end != NULL) {
 +                    gfx_flush();
@@ -3718,20 +3734,21 @@ index 15d7b94..20bf676 100644
 +                    gfx_rapi->draw_sky(cmd->words.w1 & 0xFF);
 +                }
 +                break;
-@@ -1604,0 +1958 @@ static void gfx_sp_reset() {
+@@ -1604,0 +1973 @@ static void gfx_sp_reset() {
 +    surface.valid = false;
-@@ -1676,0 +2031,5 @@ void gfx_run(Gfx *commands) {
+@@ -1676,0 +2046,5 @@ void gfx_run(Gfx *commands) {
 +    if (gfx_rapi->texture_reload_needed != NULL && gfx_rapi->texture_reload_needed()) {
 +        gfx_texture_cache.pool_pos = 0;
 +        memset(gfx_texture_cache.hashmap, 0, sizeof(gfx_texture_cache.hashmap));
 +        rdp.textures_changed[0] = rdp.textures_changed[1] = true;
 +    }
 diff --git a/src/pc/gfx/gfx_pc.h b/src/pc/gfx/gfx_pc.h
-index 0ad4a30..67995ce 100644
+index 0ad4a30..02a88ea 100644
 --- a/src/pc/gfx/gfx_pc.h
 +++ b/src/pc/gfx/gfx_pc.h
-@@ -24,0 +25 @@ void gfx_end_frame(void);
+@@ -24,0 +25,2 @@ void gfx_end_frame(void);
 +void gfx_pc_world_up(float out[3]);
++bool gfx_pc_is_object(void);
 diff --git a/src/pc/gfx/gfx_rendering_api.h b/src/pc/gfx/gfx_rendering_api.h
 index ed6f1c4..ae1a82c 100644
 --- a/src/pc/gfx/gfx_rendering_api.h
