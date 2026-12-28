@@ -284,6 +284,7 @@ static const struct {
     { PAGE_SCREEN, "See farther", OPTION_BOOL, &configFarView, sOffOn, 2, "Objects and scenery at any distance" },
     { PAGE_SCREEN, "Animated icons", OPTION_BOOL, &configHudModels, sOffOn, 2, "Head, coin and star in 3D on screen" },
     { PAGE_SCREEN, "Auto-hide HUD", OPTION_BOOL, &configDynamicHud, sOffOn, 2, "Hides counters when nothing changes" },
+    { PAGE_SCREEN, "Speedrun timer", OPTION_BOOL, &configSpeedrunTimer, sOffOn, 2, "Shows a live timer during play" },
     { PAGE_SCREEN, "Menu at start", OPTION_BOOL, &configStartMenu, sOffOn, 2, "Shows the menu before the game" },
 #ifdef ENABLE_BGFX
     { PAGE_SCENERY, "Textures", OPTION_PACK, configTexturePack, NULL, 0, "Surfaces made from photographs" },
@@ -320,7 +321,7 @@ enum { ROW_BACK = -1, ROW_START = -2, ROW_QUIT = -3, ROW_TITLE = -4, ROW_SAVE_LE
 
 static s8 sLeaveGame;     // What was chosen: 1 = close the game, 0 = go to the start menu
 static s8 sWantsTitle;    // Leave the level for the start menu
-static char sToast[64];
+static char sToast[80];
 static s32 sToastTimer;
 
 static bool is_option(s32 row) {

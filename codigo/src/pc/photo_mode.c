@@ -1,5 +1,7 @@
 #include <math.h>
 #include <stdbool.h>
+#include <stdio.h>
+#include <time.h>
 
 #include "sm64.h"
 #include "audio/external.h"
@@ -11,6 +13,7 @@
 #include "game/level_update.h"
 
 #include "controls.h"
+#include "graphics_options.h"
 #include "options_menu.h"
 #include "photo_mode.h"
 
@@ -18,6 +21,10 @@ extern s16 gMenuMode;
 
 static bool sActive;
 static bool sRequestedFromMenu;
+static bool sHideUi;
+static bool sScreenshotPending;
+static int sDofMode; // 0 = off, 1 = soft, 2 = strong
+static unsigned int sOrigDaytime, sOrigWeather;
 static Vec3f sPos;
 static f32 sYaw, sPitch; // In SM64 angle units (65536 = full circle)
 static f32 sFov = 45.0f;
@@ -42,11 +49,16 @@ static void enter_photo_mode(void) {
     sYaw = (f32) yaw;
     sPitch = clampf((f32) pitch, -14500.0f, 14500.0f);
     sFov = 45.0f;
+    sDofMode = 0;
+    sHideUi = false;
+    sOrigDaytime = configDaytime;
+    sOrigWeather = configWeather;
+    gSceneEffects.dof_strength = 0.0f;
     sActive = true;
     controls_set_photo_mode(true);
     controls_get_pad_state(NULL, NULL, NULL, NULL, &sPrevPad);
     play_sound(SOUND_MENU_CAMERA_ZOOM_IN, gGlobalSoundSource);
-    options_menu_show_toast("Photo mode: WASD fly, wheel zoom, F3 exit");
+    options_menu_show_toast("Photo: WASD fly, T time, G weather, F bokeh, P PNG, F3 exit");
 }
 
 static void exit_photo_mode(void) {
@@ -54,10 +66,33 @@ static void exit_photo_mode(void) {
         return;
     }
     sActive = false;
+    sHideUi = false;
+    sDofMode = 0;
+    configDaytime = sOrigDaytime;
+    configWeather = sOrigWeather;
+    gSceneEffects.dof_strength = 0.0f;
     controls_set_photo_mode(false);
     gLakituState.skipCameraInterpolationTimestamp = gGlobalTimer;
     play_sound(SOUND_MENU_CAMERA_ZOOM_OUT, gGlobalSoundSource);
     options_menu_show_toast(NULL);
+}
+
+bool photo_mode_take_screenshot(char *path, size_t size) {
+    if (!sScreenshotPending) {
+        return false;
+    }
+    sScreenshotPending = false;
+    time_t now = time(NULL);
+    struct tm *t = localtime(&now);
+    static int sShotSeq;
+    sShotSeq++;
+    if (t != NULL) {
+        snprintf(path, size, "screenshots/eight-reds-%04d%02d%02d-%02d%02d%02d-%02d.png",
+                 t->tm_year + 1900, t->tm_mon + 1, t->tm_mday, t->tm_hour, t->tm_min, t->tm_sec, sShotSeq % 100);
+    } else {
+        snprintf(path, size, "screenshots/eight-reds-%04d.png", sShotSeq);
+    }
+    return true;
 }
 
 bool photo_mode_active(void) {
@@ -85,6 +120,11 @@ void photo_mode_update(void) {
         }
         if (controls_take_hotkey(KEY_F3) && can_enter()) {
             enter_photo_mode();
+        }
+        if (controls_take_hotkey(KEY_F12)) {
+            sScreenshotPending = true;
+            play_sound(SOUND_MENU_CLICK_FILE_SELECT, gGlobalSoundSource);
+            options_menu_show_toast("Saved screenshot to screenshots/");
         }
         return;
     }
@@ -133,6 +173,52 @@ void photo_mode_update(void) {
     }
     if (controls_take_hotkey(KEY_R)) {
         sFov = 45.0f;
+    }
+
+    // Live Photo Mode creative tools: Time of day (T / Y), Weather (G / Left), Bokeh DoF (F / Right), Hide UI (H), Screenshot (P / F12)
+    if (controls_take_hotkey(KEY_T) || (padNew & (1u << PAD_Y))) {
+        static const char *sDayLabels[4] = { "Time: Always day", "Time: Automatic", "Time: Sunset", "Time: Night" };
+        configDaytime = (configDaytime + 1) % 4;
+        play_sound(SOUND_MENU_CHANGE_SELECT, gGlobalSoundSource);
+        if (!sHideUi) {
+            options_menu_show_toast(sDayLabels[configDaytime]);
+        }
+    }
+    if (controls_take_hotkey(KEY_G) || (padNew & (1u << PAD_LEFT))) {
+        static const char *sWeatherLabels[5] = { "Weather: Automatic", "Weather: Clear", "Weather: Light", "Weather: Normal", "Weather: Heavy" };
+        configWeather = (configWeather + 1) % 5;
+        play_sound(SOUND_MENU_CHANGE_SELECT, gGlobalSoundSource);
+        if (!sHideUi) {
+            options_menu_show_toast(sWeatherLabels[configWeather]);
+        }
+    }
+    if (controls_take_hotkey(KEY_F) || (padNew & (1u << PAD_RIGHT))) {
+        static const char *sDofLabels[3] = { "Bokeh DoF: Off", "Bokeh DoF: Soft", "Bokeh DoF: Strong" };
+        sDofMode = (sDofMode + 1) % 3;
+        play_sound(SOUND_MENU_CHANGE_SELECT, gGlobalSoundSource);
+        if (!sHideUi) {
+            options_menu_show_toast(sDofLabels[sDofMode]);
+        }
+    }
+    if (controls_take_hotkey(KEY_H)) {
+        sHideUi = !sHideUi;
+        options_menu_show_toast(sHideUi ? NULL : "Photo UI visible (H to hide)");
+    }
+    if (controls_take_hotkey(KEY_P) || controls_take_hotkey(KEY_F12) || (padNew & (1u << PAD_BACK))) {
+        sScreenshotPending = true;
+        play_sound(SOUND_MENU_CLICK_FILE_SELECT, gGlobalSoundSource);
+        if (!sHideUi) {
+            options_menu_show_toast("Saved PNG to screenshots/");
+        }
+    }
+    if (sDofMode > 0 && gMarioState != NULL) {
+        f32 dx = sPos[0] - gMarioState->pos[0];
+        f32 dy = sPos[1] - (gMarioState->pos[1] + 65.0f);
+        f32 dz = sPos[2] - gMarioState->pos[2];
+        gSceneEffects.dof_focus = sqrtf(dx * dx + dy * dy + dz * dz);
+        gSceneEffects.dof_strength = sDofMode == 1 ? 0.52f : 0.95f;
+    } else {
+        gSceneEffects.dof_strength = 0.0f;
     }
 
     // Compute forward, right, and vertical flight vectors

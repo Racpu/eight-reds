@@ -465,6 +465,7 @@ static void update_micro_details(struct MarioState *m, const struct WeatherHere 
             controls_rumble(0.55f, 0.25f, 130);
             if (m->action == ACT_GROUND_POUND_LAND) {
                 leaves_shake_trees(m->pos[0], m->pos[1], m->pos[2], 320.0f, 16);
+                leaves_push(m->pos[0], m->pos[1], m->pos[2], 240.0f, 1.45f);
             }
         } else if (m->action == ACT_AIR_HIT_WALL || m->action == ACT_GROUND_BONK || m->action == ACT_SOFT_BONK
                    || m->action == ACT_BACKWARD_AIR_KB || m->action == ACT_BACKWARD_GROUND_KB) {
@@ -490,17 +491,35 @@ static void update_micro_details(struct MarioState *m, const struct WeatherHere 
         return;
     }
 
-    // Cold breath puffs when standing or moving slowly in snowy places
+    // Visible cold breath vapor puffs in snowy places (both idle and lightly jogging)
     bool cold = gCurrLevelNum == LEVEL_CCM || gCurrLevelNum == LEVEL_SL || here->snow > 0.05f
                 || (m->floor != NULL && ground_at(m->pos[0], m->floorHeight, m->pos[2]) == GROUND_SNOW);
-    if (cold && m->forwardVel < 8.0f && (m->action & ACT_GROUP_MASK) == ACT_GROUP_STATIONARY) {
-        if (++sBreathTimer == 68 || sBreathTimer == 72) {
-            spawn_clean_burst(m, BURST_SNOW, 20.0f, 0.0f, 118.0f, 0.16f);
-        } else if (sBreathTimer >= 76) {
+    if (cold) {
+        bool running = m->forwardVel > 10.0f;
+        int period = running ? 34 : 74;
+        if (++sBreathTimer == period - 4 || (!running && sBreathTimer == period - 1)) {
+            spawn_clean_burst(m, BURST_BREATH, 18.0f, 0.0f, 118.0f, running ? 0.36f : 0.45f);
+        } else if (sBreathTimer >= period) {
             sBreathTimer = 0;
         }
     } else {
         sBreathTimer = 45;
+    }
+
+    // Skid dust & volcanic ash clouds when braking, sharp turning, or sliding
+    if (m->floor != NULL && m->pos[1] < m->floorHeight + 18.0f && fabsf(m->forwardVel) > 12.0f
+        && (m->action == ACT_BRAKING || m->action == ACT_TURNING_AROUND || m->action == ACT_BUTT_SLIDE || m->action == ACT_STOMACH_SLIDE)) {
+        static int sSkidTimer;
+        if (++sSkidTimer >= 4) {
+            sSkidTimer = 0;
+            bool lavaLevel = gCurrLevelNum == LEVEL_LLL || gCurrLevelNum == LEVEL_BITFS || gCurrLevelNum == LEVEL_BOWSER_2;
+            enum GroundKind g = ground_at(m->pos[0], m->floorHeight, m->pos[2]);
+            s32 burstKind = lavaLevel ? BURST_ASH
+                            : g == GROUND_SNOW ? BURST_SNOW
+                            : g == GROUND_SAND ? BURST_SAND
+                            : BURST_EARTH;
+            particles_burst(burstKind, m->pos[0], m->floorHeight + 6.0f, m->pos[2], 0.35f + 0.012f * fabsf(m->forwardVel));
+        }
     }
 
     // Water droplets dripping off his clothes while soaked

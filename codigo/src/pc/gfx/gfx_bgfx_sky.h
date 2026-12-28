@@ -8,9 +8,11 @@ enum SkyKind { SKY_USUAL, SKY_BLACK_TREES, SKY_ABOVE_SEA, SKY_AMONG_CLOUDS, NUM_
 struct Lamp {
     float position[3], reach;
     float facing[3], half_width;
-    float half_height, strength, kind, unused; // Kind: 0 = window, 1 = firefly
+    float half_height, strength, kind, unused; // Kind: 0 = window, 1 = firefly, 2 = colored point light, 3 = butterfly, 4 = seagull
 };
 #define MAX_FIREFLIES 180
+#define MAX_BUTTERFLIES 36
+#define MAX_SEAGULLS 10
 #define FIREFLY_SPACING 390.0f
 
 static struct {
@@ -149,21 +151,125 @@ static int add_fireflies(struct Lamp *list, float visible) {
     return count;
 }
 
+// Daytime butterflies hovering above grassy lawns & flower beds in sunny dry weather
+static int add_butterflies(struct Lamp *list, float visible) {
+    const struct SceneEffects *scene = &gSceneEffects;
+    const struct SceneParticles *air = &scene->particles;
+    const float time = air->time - (air->halfway ? air->seconds_per_update * 0.5f : 0.0f), reach = 1350.0f;
+    const float spacing = 520.0f;
+    int count = 0;
+    int x0 = (int) floorf((scene->camera[0] - reach) / spacing), z0 = (int) floorf((scene->camera[2] - reach) / spacing);
+    int number = (int) (2.0f * reach / spacing) + 1;
+    static const float palette[4][3] = {
+        { 1.00f, 0.78f, 0.18f }, // Monarch gold
+        { 1.00f, 0.54f, 0.16f }, // Warm orange
+        { 0.52f, 0.84f, 1.00f }, // Sky blue
+        { 1.00f, 0.96f, 0.74f }, // Cream white
+    };
+
+    for (int z = z0; z <= z0 + number && count < MAX_BUTTERFLIES; z++) {
+        for (int x = x0; x <= x0 + number && count < MAX_BUTTERFLIES; x++) {
+            uint32_t seed = (uint32_t) x * 2654435761u ^ (uint32_t) z * 2246822519u ^ 0x9e3779b9u;
+            for (int i = 0; i < 3; i++) {
+                firefly_random(&seed);
+            }
+            if (firefly_random(&seed) > 0.55f) {
+                continue;
+            }
+            float px = (x + firefly_random(&seed)) * spacing, pz = (z + firefly_random(&seed)) * spacing;
+            float up = 38.0f + 95.0f * firefly_random(&seed);
+            float phase = 6.283f * firefly_random(&seed), speed = 0.85f + 0.55f * firefly_random(&seed);
+            int colorIdx = (int) (firefly_random(&seed) * 4.0f) & 3;
+            int cx = (int) floorf(px / PARTICLE_CELL_SIZE), cz = (int) floorf(pz / PARTICLE_CELL_SIZE);
+            if (cx < air->first_cell[0] || cz < air->first_cell[1] || cx >= air->first_cell[0] + PARTICLE_CELLS || cz >= air->first_cell[1] + PARTICLE_CELLS) {
+                continue;
+            }
+            const struct ParticleCell *cell = &air->cells[cz & (PARTICLE_CELLS - 1)][cx & (PARTICLE_CELLS - 1)];
+            if (cell->water > 0.0f || cell->height < -19000.0f || fabsf(cell->slope[0]) + fabsf(cell->slope[1]) > 0.75f) {
+                continue;
+            }
+            float dx = px - scene->camera[0], dz = pz - scene->camera[2], away = sqrtf(dx * dx + dz * dz);
+            float strength = visible * fminf(fmaxf((reach - away) / 360.0f, 0.0f), 1.0f);
+            if (strength <= 0.02f) {
+                continue;
+            }
+            float t = time * speed + phase;
+            float bx = px + 68.0f * sinf(t * 0.72f) + 24.0f * cosf(t * 1.9f);
+            float by = cell->height + up + 26.0f * sinf(t * 1.35f + 0.7f) + 8.0f * sinf(t * 5.4f);
+            float bz = pz + 68.0f * cosf(t * 0.58f) + 22.0f * sinf(t * 1.6f);
+            list[count++] = (struct Lamp) {
+                .position = { bx, by, bz },
+                .reach = 15.0f + 0.008f * away,
+                .facing = { palette[colorIdx][0], palette[colorIdx][1], palette[colorIdx][2] },
+                .half_width = time * 11.5f + phase, // Wing flap phase
+                .half_height = 0.35f * sinf(t * 1.1f), // Gentle body roll
+                .strength = strength,
+                .kind = 3.0f,
+            };
+        }
+    }
+    return count;
+}
+
+// Distant coastal seagulls gliding lazily high in the sunny open sky
+static int add_seagulls(struct Lamp *list, float visible) {
+    const struct SceneEffects *scene = &gSceneEffects;
+    const float time = scene->particles.time;
+    int count = 0;
+    for (int i = 0; i < MAX_SEAGULLS; i++) {
+        float phase = i * 1.73f + 0.4f;
+        float radius = 2600.0f + 420.0f * (i % 4);
+        float ang = time * (0.045f + 0.008f * (i % 3)) * ((i & 1) ? 1.0f : -1.0f) + phase;
+        float gx = scene->camera[0] + cosf(ang) * radius;
+        float gz = scene->camera[2] + sinf(ang) * radius;
+        float gy = fmaxf(scene->camera[1], 400.0f) + 1250.0f + 260.0f * (i % 3) + 75.0f * sinf(time * 0.4f + phase);
+        list[count++] = (struct Lamp) {
+            .position = { gx, gy, gz },
+            .reach = 95.0f + 16.0f * (i % 3),
+            .facing = { 0.92f, 0.94f, 0.98f },
+            .half_width = time * 2.4f + phase * 3.0f,
+            .half_height = 0.0f,
+            .strength = visible * 0.85f,
+            .kind = 4.0f,
+        };
+    }
+    return count;
+}
+
 // On the finished picture, in the last view. The scene is what it was made from.
 static void draw_lamps(const struct Target *from) {
     const struct SceneEffects *scene = &gSceneEffects;
     const struct SceneDay *day = &scene->day;
     const bool has_night = day->active && day->night > 0.0f;
-    const bool has_local = !day->active && day->num_lamps > 0;
-    if (!scene->valid || (!has_night && !has_local)) {
+    const bool has_local = day->num_lamps > 0;
+    const bool sunny_day = scene->open_sky && !scene->underwater && (!day->active || day->night < 0.25f) && scene->wetness < 0.15f && scene->snow <= 0.0f;
+    const float butterfly_vis = (sunny_day && scene->particles.visible && scene->particles.leaves > 0.15f)
+        ? fminf(1.0f, scene->particles.leaves * 1.4f) * (1.0f - scene->wetness * 6.0f) * (day->active ? 1.0f - day->night * 4.0f : 1.0f) : 0.0f;
+    const float seagull_vis = (sunny_day && configParticles > 0 && scene->clouds < 0.65f)
+        ? (1.0f - scene->clouds) * (day->active ? 1.0f - day->night * 4.0f : 1.0f) : 0.0f;
+    if (!scene->valid || (!has_night && !has_local && butterfly_vis <= 0.01f && seagull_vis <= 0.01f)) {
         return;
     }
-    static struct Lamp list[MAX_SCENE_LAMPS + MAX_FIREFLIES];
+    static struct Lamp list[MAX_SCENE_LAMPS + MAX_FIREFLIES + MAX_BUTTERFLIES + MAX_SEAGULLS];
     int count = 0;
     const float time = scene->particles.time;
     float on = day->active ? fminf(fmaxf((day->night - 0.15f) / 0.5f, 0.0f), 1.0f) : 1.0f;
-    for (int i = 0; i < day->num_lamps && on > 0.0f; i++) {
+    for (int i = 0; i < day->num_lamps; i++) {
         const struct SceneLamp *lamp = &day->lamps[i];
+        if (lamp->kind == 2) {
+            float pulse = 0.88f + 0.12f * sinf(time * (lamp->half_height > 0.5f ? 3.2f : 5.5f) + i * 1.7f);
+            struct Lamp *l = &list[count++];
+            *l = (struct Lamp) {
+                .position = { lamp->position[0], lamp->position[1], lamp->position[2] },
+                .reach = lamp->reach > 1.0f ? lamp->reach : 420.0f,
+                .facing = { lamp->color[0], lamp->color[1], lamp->color[2] },
+                .half_width = lamp->half_height,
+                .half_height = 0.0f,
+                .strength = lamp->half_width * pulse,
+                .kind = 2.0f,
+            };
+            continue;
+        }
         bool point_torch = lamp->facing[0] == 0.0f && lamp->facing[1] == 0.0f && lamp->facing[2] == 0.0f;
         bool lava_glow = lamp->facing[0] == 0.0f && lamp->facing[1] > 0.9f && lamp->facing[2] == 0.0f;
         if (point_torch) {
@@ -193,7 +299,7 @@ static void draw_lamps(const struct Target *from) {
                 .half_height = lamp->half_height,
                 .strength = pulse,
             };
-        } else {
+        } else if (on > 0.0f) {
             float toward = 0.0f;
             for (int a = 0; a < 3; a++) {
                 toward += (scene->camera[a] - lamp->position[a]) * lamp->facing[a];
@@ -210,6 +316,12 @@ static void draw_lamps(const struct Target *from) {
     float fireflies = has_night ? fminf(fmaxf((day->night - 0.5f) / 0.5f, 0.0f), 1.0f) * (1.0f - fminf(scene->wetness * 2.0f, 1.0f)) : 0.0f;
     if (scene->particles.visible && !scene->underwater && fireflies > 0.0f) {
         count += add_fireflies(list + count, fireflies);
+    }
+    if (butterfly_vis > 0.01f) {
+        count += add_butterflies(list + count, butterfly_vis);
+    }
+    if (seagull_vis > 0.01f) {
+        count += add_seagulls(list + count, seagull_vis);
     }
     if (count == 0) {
         return;

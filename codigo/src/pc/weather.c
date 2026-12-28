@@ -96,7 +96,7 @@ static s32 sActiveKind = WEATHER_NONE;
 static s16 sActiveLevel, sActiveArea;
 static u32 sTime; // In frames
 static f32 sIntensity;
-static volatile f32 sRainVolume, sWindVolume;
+static volatile f32 sRainVolume, sWindVolume, sShelterTarget;
 static volatile f32 sBirdsVolume, sCricketsVolume, sEmbersVolume, sUnderwaterTarget;
 static volatile f32 sThunderTrigger;
 static s32 sLightningCooldown, sFlashTimer, sThunderDelay;
@@ -732,18 +732,27 @@ Gfx *weather_render(Vec3f camPos, Vec3f camFocus) {
     }
     if (w == NULL || configWeather == WEATHER_OFF || cameraUnderwater) {
         sRainVolume = sWindVolume = sBirdsVolume = sCricketsVolume = sEmbersVolume = 0.0f;
+        sShelterTarget = 0.0f;
         return NULL;
     }
     wind = current_wind(w);
     {
-        // Quieter under a roof or covered porch/archway
+        // Quieter and acoustically muffled under a roof, porch, archway or inside the castle
         struct Surface *cam_ceil = NULL;
         f32 cam_ceil_y = find_ceil(camPos[0], camPos[1] + 30.0f, camPos[2], &cam_ceil);
         bool under_roof = (cam_ceil != NULL && cam_ceil_y > camPos[1] && cam_ceil_y < 19000.0f)
                           || landing_height(camPos[0], MAX(camPos[1] + 4500.0f, 12000.0f), camPos[2]) > camPos[1];
-        f32 open = under_roof || sOutside == 0.0f ? 0.35f : 1.0f;
+        bool sheltered = under_roof || sOutside == 0.0f;
+        sShelterTarget = sheltered ? 1.0f : 0.0f;
+        f32 open = sheltered ? 0.32f : 1.0f;
+        // Wind swells naturally as Mario climbs high mountain peaks (BoB, WF, CCM, TTM, TTC, RR)
+        f32 altitudeBoost = 1.0f;
+        if (!sheltered && (gCurrLevelNum == LEVEL_BOB || gCurrLevelNum == LEVEL_WF || gCurrLevelNum == LEVEL_CCM
+                           || gCurrLevelNum == LEVEL_TTM || gCurrLevelNum == LEVEL_TTC || gCurrLevelNum == LEVEL_RR)) {
+            altitudeBoost = 1.0f + 0.85f * clamp01((camPos[1] - 1200.0f) / 3200.0f);
+        }
         sRainVolume = kind == WEATHER_RAIN ? sIntensity * w->amount / 100.0f * open : 0.0f;
-        sWindVolume = configWind ? clamp01(wind / 40.0f) * open : 0.0f;
+        sWindVolume = configWind ? clamp01(wind / 40.0f * altitudeBoost) * open : 0.0f;
         if (configAmbientAudio && sOutside > 0.3f) {
             bool grassyOutdoor = gCurrLevelNum == LEVEL_CASTLE_GROUNDS || gCurrLevelNum == LEVEL_BOB
                                  || gCurrLevelNum == LEVEL_WF || gCurrLevelNum == LEVEL_THI || gCurrLevelNum == LEVEL_TTM;
@@ -930,9 +939,9 @@ Gfx *weather_render(Vec3f camPos, Vec3f camFocus) {
 /* Sound */
 
 void weather_mix_audio(s16 *samples, s32 numFrames) {
-    static f32 rainVol, windVol, windPhase;
+    static f32 rainVol, windVol, windPhase, shelterAmt;
     static f32 birdsVol, cricketsVol, embersVol, underwaterAmt;
-    static f32 rainLow[2], rainHigh[2], windLow[2], windLow2[2];
+    static f32 rainLow[2], rainHigh[2], rainMuffle[2], windLow[2], windLow2[2];
     static f32 thunderLow[2], thunderLow2[2], uwLow[2];
     static f32 thunderEnv, thunderCrack, thunderModPhase;
     static f32 birdPhase, birdPan, birdBaseFreq, birdSweep;
@@ -954,6 +963,7 @@ void weather_mix_audio(s16 *samples, s32 numFrames) {
     for (s32 i = 0; i < numFrames; i++) {
         rainVol += (sRainVolume * on - rainVol) * 0.0002f;
         windVol += (sWindVolume * on - windVol) * 0.0002f;
+        shelterAmt += (sShelterTarget - shelterAmt) * 0.0005f;
         birdsVol += (sBirdsVolume * on - birdsVol) * 0.00015f;
         cricketsVol += (sCricketsVolume * on - cricketsVol) * 0.00015f;
         embersVol += (sEmbersVolume * on - embersVol) * 0.0002f;
@@ -1039,13 +1049,16 @@ void weather_mix_audio(s16 *samples, s32 numFrames) {
             f32 add = 0.0f;
 
             if (rainVol > 0.0005f || windVol > 0.0005f) {
-                // Rain: noise without the lowest and highest frequencies
+                // Rain: band-pass noise, softly low-pass muffled when sheltered under roofs or inside porches
                 rainLow[c] += (noise - rainLow[c]) * 0.45f;
                 rainHigh[c] += (rainLow[c] - rainHigh[c]) * 0.06f;
+                f32 rainSig = rainLow[c] - rainHigh[c];
+                rainMuffle[c] += (rainSig - rainMuffle[c]) * 0.14f;
+                rainSig = rainSig + (rainMuffle[c] - rainSig) * (shelterAmt * 0.85f);
                 // Wind: only the lowest ones, moving with the gusts
                 windLow[c] += (noise - windLow[c]) * (0.012f + 0.03f * gust);
                 windLow2[c] += (windLow[c] - windLow2[c]) * 0.04f;
-                add += (rainLow[c] - rainHigh[c]) * rainVol * 3200.0f + windLow2[c] * windVol * gust * 26000.0f;
+                add += rainSig * rainVol * 3200.0f + windLow2[c] * windVol * gust * 26000.0f;
             }
             if (thunderGain > 0.0005f) {
                 // Deep low-pass rolling thunder + brief sharper crack at onset

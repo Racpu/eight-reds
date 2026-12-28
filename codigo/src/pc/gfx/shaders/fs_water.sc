@@ -258,8 +258,16 @@ vec4 water_color(vec3 shade, vec2 tex, vec3 p, vec3 side, vec3 camera, vec2 pixe
 			}
 
 			float glint = saturate(dot(reflect(-view, bumped), SUN));
-			float shine = pow(glint, 220.0) * mix(1.1, 0.35, smoothstep(0.15, 0.6, max(wind, RAIN))) + pow(glint, 24.0) * 0.10;
-			result += shine * sunlight * vec3(1.0, 0.96, 0.86);
+			float shine = pow(glint, 220.0) * mix(1.25, 0.35, smoothstep(0.15, 0.6, max(wind, RAIN))) + pow(glint, 22.0) * 0.14;
+			vec3 sun_tint = mix(vec3(1.0, 0.96, 0.86), vec3(1.0, 0.72, 0.42), saturate(1.0 - SUN.y * 2.2));
+			result += shine * sunlight * sun_tint;
+			// Soft moonlit & starlight shimmer across calm water at night
+			float night_amt = saturate(1.0 - (DAY_LIGHT.r + DAY_LIGHT.g) * 0.75);
+			if (night_amt > 0.05 && OPEN_SKY > 0.5)
+			{
+				float moon_sparkle = pow(saturate(dot(reflect(-view, bumped), normalize(vec3(-0.35, 0.52, -0.78)))), 64.0);
+				result += vec3(0.55, 0.72, 1.0) * moon_sparkle * night_amt * 0.32 * (1.0 - 0.8 * RAIN);
+			}
 
 			// Foam where it meets the shore and whatever stands in it
 			vec2 q = p.xz / 46.0;

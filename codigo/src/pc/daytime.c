@@ -62,18 +62,18 @@ static const struct DayColors sColors[] = {
 
 // Windows of the castle: middle, the way they face, and half of their size
 static const struct SceneLamp sCastleLamps[] = {
-    { { -3491, 1470, -5556 }, { -1, 0, 0 }, 160, 160 }, { { -3491, 1467, -4842 }, { -1, 0, 0 }, 160, 160 },
-    { { -3491, 1470, -4122 }, { -1, 0, 0 }, 160, 160 }, { { 3493, 1469, -4841 }, { 1, 0, 0 }, 160, 160 },
-    { { 3492, 1470, -4125 }, { 1, 0, 0 }, 160, 160 },   { { 3493, 1469, -5557 }, { 1, 0, 0 }, 160, 160 },
-    { { -3697, 1842, -2845 }, { -0.894f, 0, 0.447f }, 154, 154 }, { { -3388, 1842, -2530 }, { -0.446f, 0, 0.895f }, 154, 154 },
-    { { 3388, 1842, -2530 }, { 0.446f, 0, 0.895f }, 154, 154 },   { { 3698, 1842, -2845 }, { 0.894f, 0, 0.447f }, 154, 154 },
-    { { -1788, 1897, -2576 }, { -0.197f, 0, 0.980f }, 160, 160 }, { { -1788, 1180, -2576 }, { -0.197f, 0, 0.980f }, 160, 160 },
-    { { -2290, 1180, -2676 }, { -0.197f, 0, 0.980f }, 160, 160 }, { { -2290, 1897, -2676 }, { -0.197f, 0, 0.980f }, 160, 160 },
-    { { 2291, 1180, -2676 }, { 0.197f, 0, 0.980f }, 160, 160 },   { { 1789, 1897, -2576 }, { 0.197f, 0, 0.980f }, 160, 160 },
-    { { 2291, 1897, -2676 }, { 0.197f, 0, 0.980f }, 160, 160 },   { { 1789, 1180, -2576 }, { 0.197f, 0, 0.980f }, 160, 160 },
-    { { 5, 5940, -3397 }, { 0, 0, 1 }, 153, 154 },      { { -5, 4307, -2988 }, { 0, 0, 1 }, 160, 160 },
+    { { -3491, 1470, -5556 }, { -1, 0, 0 }, 160, 160, { 0 }, 0, 0 }, { { -3491, 1467, -4842 }, { -1, 0, 0 }, 160, 160, { 0 }, 0, 0 },
+    { { -3491, 1470, -4122 }, { -1, 0, 0 }, 160, 160, { 0 }, 0, 0 }, { { 3493, 1469, -4841 }, { 1, 0, 0 }, 160, 160, { 0 }, 0, 0 },
+    { { 3492, 1470, -4125 }, { 1, 0, 0 }, 160, 160, { 0 }, 0, 0 },   { { 3493, 1469, -5557 }, { 1, 0, 0 }, 160, 160, { 0 }, 0, 0 },
+    { { -3697, 1842, -2845 }, { -0.894f, 0, 0.447f }, 154, 154, { 0 }, 0, 0 }, { { -3388, 1842, -2530 }, { -0.446f, 0, 0.895f }, 154, 154, { 0 }, 0, 0 },
+    { { 3388, 1842, -2530 }, { 0.446f, 0, 0.895f }, 154, 154, { 0 }, 0, 0 },   { { 3698, 1842, -2845 }, { 0.894f, 0, 0.447f }, 154, 154, { 0 }, 0, 0 },
+    { { -1788, 1897, -2576 }, { -0.197f, 0, 0.980f }, 160, 160, { 0 }, 0, 0 }, { { -1788, 1180, -2576 }, { -0.197f, 0, 0.980f }, 160, 160, { 0 }, 0, 0 },
+    { { -2290, 1180, -2676 }, { -0.197f, 0, 0.980f }, 160, 160, { 0 }, 0, 0 }, { { -2290, 1897, -2676 }, { -0.197f, 0, 0.980f }, 160, 160, { 0 }, 0, 0 },
+    { { 2291, 1180, -2676 }, { 0.197f, 0, 0.980f }, 160, 160, { 0 }, 0, 0 },   { { 1789, 1897, -2576 }, { 0.197f, 0, 0.980f }, 160, 160, { 0 }, 0, 0 },
+    { { 2291, 1897, -2676 }, { 0.197f, 0, 0.980f }, 160, 160, { 0 }, 0, 0 },   { { 1789, 1180, -2576 }, { 0.197f, 0, 0.980f }, 160, 160, { 0 }, 0, 0 },
+    { { 5, 5940, -3397 }, { 0, 0, 1 }, 153, 154, { 0 }, 0, 0 },      { { -5, 4307, -2988 }, { 0, 0, 1 }, 160, 160, { 0 }, 0, 0 },
     // The princess
-    { { 0, 2604, -2037 }, { 0, 0, 1 }, 402, 402 },
+    { { 0, 2604, -2037 }, { 0, 0, 1 }, 402, 402, { 0 }, 0, 0 },
 };
 
 static f32 sTime = TIME_START;
@@ -125,26 +125,33 @@ static bool has_day_and_night(void) {
     return false;
 }
 
-static void collect_local_lamps(struct SceneDay *day) {
-    day->num_lamps = 0;
+static void collect_local_lamps(struct SceneDay *day, s32 startSlot, f32 nightBoost) {
+    day->num_lamps = startSlot;
     if (!gCanDrawClouds || !configBloom || gCurrentArea == NULL || gMarioState == NULL) {
         return;
     }
 
-    // Collect live flame/torch objects in the current level (BBH, HMC, SSL, LLL, BITFS, etc.)
+    // Collect live flame/torch and Amp objects in the current level
     const BehaviorScript *flame1 = segmented_to_virtual(bhvFlame);
     const BehaviorScript *flame2 = segmented_to_virtual(bhvFlameLargeBurningOut);
+    const BehaviorScript *amp1 = segmented_to_virtual(bhvCirclingAmp);
+    const BehaviorScript *amp2 = segmented_to_virtual(bhvHomingAmp);
     const f32 px = gMarioState->pos[0], py = gMarioState->pos[1], pz = gMarioState->pos[2];
     f32 bestDist[MAX_SCENE_LAMPS];
-    const s32 lists[2] = { OBJ_LIST_LEVEL, OBJ_LIST_DEFAULT };
+    for (s32 k = 0; k < startSlot; k++) {
+        bestDist[k] = 0.0f;
+    }
+    const s32 lists[3] = { OBJ_LIST_LEVEL, OBJ_LIST_DEFAULT, OBJ_LIST_GENACTOR };
 
-    for (s32 l = 0; l < 2; l++) {
+    for (s32 l = 0; l < 3; l++) {
         struct ObjectNode *head = &gObjectLists[lists[l]];
         for (struct Object *obj = (struct Object *) head->next; (struct ObjectNode *) obj != head; obj = (struct Object *) obj->header.next) {
             if (!(obj->activeFlags & ACTIVE_FLAG_ACTIVE)) {
                 continue;
             }
-            if (obj->behavior != flame1 && obj->behavior != flame2) {
+            bool isFlame = (obj->behavior == flame1 || obj->behavior == flame2);
+            bool isAmp = (obj->behavior == amp1 || obj->behavior == amp2);
+            if (!isFlame && !isAmp) {
                 continue;
             }
             f32 dx = obj->oPosX - px, dy = obj->oPosY - py, dz = obj->oPosZ - pz;
@@ -154,8 +161,11 @@ static void collect_local_lamps(struct SceneDay *day) {
             }
             s32 slot = day->num_lamps;
             if (slot == MAX_SCENE_LAMPS) {
-                slot = 0;
-                for (s32 k = 1; k < MAX_SCENE_LAMPS; k++) {
+                if (startSlot >= MAX_SCENE_LAMPS) {
+                    break;
+                }
+                slot = startSlot;
+                for (s32 k = startSlot + 1; k < MAX_SCENE_LAMPS; k++) {
                     if (bestDist[k] > bestDist[slot]) {
                         slot = k;
                     }
@@ -167,12 +177,57 @@ static void collect_local_lamps(struct SceneDay *day) {
                 day->num_lamps++;
             }
             bestDist[slot] = dist2;
-            // Zero facing signals an omnidirectional flickering firelight in draw_lamps()
-            day->lamps[slot] = (struct SceneLamp) {
-                .position = { obj->oPosX, obj->oPosY + 35.0f, obj->oPosZ },
-                .facing = { 0.0f, 0.0f, 0.0f },
-                .half_width = 16.0f,
-                .half_height = 20.0f,
+            if (isAmp) {
+                day->lamps[slot] = (struct SceneLamp) {
+                    .position = { obj->oPosX, obj->oPosY + 25.0f, obj->oPosZ },
+                    .facing = { 0.0f, 0.0f, 0.0f },
+                    .half_width = 0.65f + 0.35f * nightBoost,
+                    .half_height = 1.0f,
+                    .color = { 0.24f, 0.72f, 1.00f },
+                    .reach = 500.0f,
+                    .kind = 2,
+                };
+            } else {
+                day->lamps[slot] = (struct SceneLamp) {
+                    .position = { obj->oPosX, obj->oPosY + 35.0f, obj->oPosZ },
+                    .facing = { 0.0f, 0.0f, 0.0f },
+                    .half_width = 16.0f,
+                    .half_height = 20.0f,
+                    .kind = 0,
+                };
+            }
+        }
+    }
+
+    // Add real colored point lighting from nearby Stars and Coins (strongest at night/indoors/caves)
+    if (configTreasures) {
+        const struct SceneEffects *scene = &gSceneEffects;
+        bool darkStage = !day->active || nightBoost > 0.25f || gCurrLevelNum == LEVEL_BBH
+                         || gCurrLevelNum == LEVEL_HMC || gCurrLevelNum == LEVEL_CASTLE;
+        f32 baseStr = darkStage ? (0.42f + 0.58f * nightBoost) : 0.28f;
+        for (s32 i = 0; i < scene->num_treasures && day->num_lamps < MAX_SCENE_LAMPS; i++) {
+            const struct SceneTreasure *tr = &scene->treasures[i];
+            f32 dx = tr->position[0] - px, dy = tr->position[1] - py, dz = tr->position[2] - pz;
+            f32 dist2 = dx * dx + dy * dy + dz * dz;
+            bool isStar = tr->kind == 0;
+            f32 maxDist = isStar ? 2600.0f : 1100.0f;
+            if (dist2 > maxDist * maxDist) {
+                continue;
+            }
+            static const f32 cols[4][3] = {
+                { 1.00f, 0.82f, 0.26f }, // Star
+                { 1.00f, 0.76f, 0.22f }, // Yellow coin
+                { 0.26f, 0.60f, 1.00f }, // Blue coin
+                { 1.00f, 0.28f, 0.20f }, // Red coin
+            };
+            s32 k = tr->kind >= 0 && tr->kind < 4 ? tr->kind : 0;
+            day->lamps[day->num_lamps++] = (struct SceneLamp) {
+                .position = { tr->position[0], tr->position[1], tr->position[2] },
+                .half_width = baseStr * (isStar ? 0.92f : 0.44f),
+                .half_height = isStar ? 1.0f : 0.0f,
+                .color = { cols[k][0], cols[k][1], cols[k][2] },
+                .reach = isStar ? 580.0f : 260.0f,
+                .kind = 2,
             };
         }
     }
@@ -187,8 +242,39 @@ static void collect_local_lamps(struct SceneDay *day) {
                 .facing = { 0.0f, 1.0f, 0.0f },
                 .half_width = 24.0f,
                 .half_height = 24.0f,
+                .kind = 0,
             };
         }
+    }
+}
+
+static void update_atmosphere_extras(const struct SceneDay *day) {
+    // Castle Grand Hall skylight volumetric sunbeam onto the iconic central sun medallion
+    if (configBloom && gCurrLevelNum == LEVEL_CASTLE && gCurrAreaIndex == 1 && !gSceneEffects.underwater) {
+        gSceneEffects.castle_sun[0] = -1023.0f;
+        gSceneEffects.castle_sun[1] = 0.0f;
+        gSceneEffects.castle_sun[2] = 742.0f;
+        gSceneEffects.castle_sun[3] = 0.90f;
+    } else {
+        gSceneEffects.castle_sun[3] = 0.0f;
+    }
+    // Thermal heat haze shimmering above lava
+    if ((configHaze || configBloom) && !gSceneEffects.underwater
+        && (gCurrLevelNum == LEVEL_LLL || gCurrLevelNum == LEVEL_BITFS || gCurrLevelNum == LEVEL_BOWSER_2)) {
+        f32 lavaY = gCurrLevelNum == LEVEL_BITFS ? -3020.0f : 20.0f;
+        f32 above = gMarioState != NULL ? gMarioState->pos[1] - lavaY : 400.0f;
+        f32 proximity = 1.0f - smooth(200.0f, 2400.0f, fabsf(above));
+        gSceneEffects.heat_haze = 0.35f + 0.65f * proximity;
+    } else {
+        gSceneEffects.heat_haze = 0.0f;
+    }
+    // Outdoor golden atmospheric sunbeams (strongest in sunny daytime & warm sunset)
+    if (configBloom && gSceneEffects.open_sky && !gSceneEffects.underwater) {
+        f32 dayVis = day->active ? (1.0f - day->night) * smooth(-0.02f, 0.14f, day->sun[1]) : 1.0f;
+        f32 sunsetBoost = day->active ? (1.0f + 0.45f * smooth(0.50f, 0.15f, day->sun[1])) : 1.0f;
+        gSceneEffects.god_rays = 0.55f * dayVis * sunsetBoost * (1.0f - 0.75f * gSceneEffects.clouds);
+    } else {
+        gSceneEffects.god_rays = 0.0f;
     }
 }
 
@@ -211,7 +297,8 @@ void daytime_update(void) {
         day->shadow = 1.0f;
         day->night = 0.0f;
         day->light[0] = day->light[1] = day->light[2] = 1.0f;
-        collect_local_lamps(day);
+        collect_local_lamps(day, 0, 0.55f);
+        update_atmosphere_extras(day);
         return;
     }
 
@@ -281,6 +368,8 @@ void daytime_update(void) {
         day->num_lamps = ARRAY_COUNT(sCastleLamps);
         memcpy(day->lamps, sCastleLamps, sizeof(sCastleLamps));
     }
+    collect_local_lamps(day, day->num_lamps, day->night);
+    update_atmosphere_extras(day);
 }
 
 void daytime_tint_haze(void) {

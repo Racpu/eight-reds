@@ -38,6 +38,7 @@ extern bool configRumble;                   // Gamepad vibration on impacts and 
 extern bool configStayInLevel;              // Keep playing after collecting a course star
 extern bool configNoGameOver;               // Lives never drop below 1
 extern bool configWallSlide;                // Gentle wall-slide for easier wall kicks
+extern bool configSpeedrunTimer;            // Live MM:SS.cc timer on screen
 extern bool configStartMenu;                // Show the settings before the game starts
 extern unsigned int configAntialiasing;     // Samples per pixel: 1, 2 or 4
 extern unsigned int configRenderer;         // enum Renderer in gfx_bgfx.h. Used when the game starts
@@ -116,7 +117,7 @@ struct SceneTreasure {
 #define MAX_SCENE_TREASURES 128
 
 enum SceneWeatherKind { SCENE_WEATHER_NONE, SCENE_WEATHER_RAIN, SCENE_WEATHER_SNOW, SCENE_WEATHER_SAND, SCENE_WEATHER_EMBERS, SCENE_WEATHER_SKY };
-enum BurstKind { BURST_WATER, BURST_SNOW, BURST_SAND, BURST_EARTH, BURST_WATERFALL, BURST_MUD, BURST_GRASS };
+enum BurstKind { BURST_WATER, BURST_SNOW, BURST_SAND, BURST_EARTH, BURST_WATERFALL, BURST_MUD, BURST_GRASS, BURST_BREATH, BURST_ASH };
 
 #define PARTICLE_GROUPS 8           // With speeds of their own
 #define PARTICLE_CELLS 64           // On each side of the square around the camera where the height of the ground is known
@@ -160,12 +161,15 @@ struct SceneParticles {
     struct ParticleBurst bursts[MAX_PARTICLE_BURSTS];
 };
 
-// A window with light behind it
+// A window, torch, star/coin/amp point light, or ambient light source
 struct SceneLamp {
     float position[3], facing[3];
     float half_width, half_height;
+    float color[3];             // Custom light color when kind == 2 (dynamic point light)
+    float reach;                // Custom radius when kind == 2
+    int kind;                   // 0 = window/torch/lava (legacy), 2 = colored point light
 };
-#define MAX_SCENE_LAMPS 24
+#define MAX_SCENE_LAMPS 48
 // The time of day
 struct SceneDay {
     bool active;                // Only in some levels. Then what follows is not that of the original:
@@ -209,6 +213,11 @@ struct SceneEffects {
     bool underwater;            // The camera is
     bool open_sky;
     int castle_portal;          // 0 = none, 1 = outside looking into castle, 2 = inside looking out onto bridge & garden
+    float god_rays;             // 0 to 1: outdoor atmospheric sunbeam strength
+    float castle_sun[4];        // x, y, z, strength of Castle Grand Hall skylight volumetric sunbeam
+    float heat_haze;            // 0 to 1: shimmering hot air in lava levels
+    float dof_strength;         // 0 to 1: Photo Mode bokeh depth of field
+    float dof_focus;            // Focal distance in world units for Photo Mode DoF
     float wind;                 // 0 to 1
     float snow;                 // 0 to 1: lies on what is outside
     float clouds;               // 0 to 1: the sky is closed

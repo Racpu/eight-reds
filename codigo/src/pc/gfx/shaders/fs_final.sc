@@ -13,7 +13,9 @@ SAMPLER2D(s_bloom, 5);
 uniform vec4 u_under; // Color of the water that the camera is in, and 1
 uniform vec4 u_air;   // Height of its surface, 1 with a bright sky above it. Size of the shadow map, and 1 if there is one.
 
-uniform vec4 u_effects[2]; // 1 for each of footprints, occlusion, bloom and vivid colors. Color of the haze, and how much of it there is.
+uniform vec4 u_effects[4]; // [0]: footprints, occlusion, bloom, vivid; [1]: haze rgb + density;
+                           // [2]: outdoor god rays, heat haze, Photo Mode DoF strength & focus dist;
+                           // [3]: Castle Grand Hall skylight sunbeam center xyz + strength.
 
 float shadow_at(vec3 p, bool on_caster)
 {
@@ -70,14 +72,50 @@ void main()
 		vec2 wave = vec2(sin(at.y * 1.7 + t * 1.6) + sin(at.y * 0.9 - t * 1.1), sin(at.x * 1.4 + t * 1.3)) * PICTURE_SIZE.y * 0.0011;
 		pixel = ivec2(clamp(gl_FragCoord.xy + wave, vec2_splat(0.0), PICTURE_SIZE - vec2_splat(1.0)));
 	}
+	else if (u_effects[2].y > 0.0)
+	{
+		// Subtle rising thermal heat haze in lava levels (LLL, BitFS, Bowser 2)
+		float t = TIME_NOW * 2.8;
+		float raw_d = texelFetch(s_tex1, pixel, 0).r;
+		float dist_h = raw_d < 1.0 ? distance_of(raw_d) : 6000.0;
+		float fade = smoothstep(350.0, 2200.0, dist_h) * u_effects[2].y;
+		vec2 at = gl_FragCoord.xy / PICTURE_SIZE.y * 16.0;
+		vec2 sh = vec2(sin(at.y * 2.1 - t * 1.9 + at.x * 0.7), cos(at.x * 1.6 - t * 1.4)) * PICTURE_SIZE.y * 0.00085 * fade;
+		pixel = ivec2(clamp(gl_FragCoord.xy + sh, vec2_splat(0.0), PICTURE_SIZE - vec2_splat(1.0)));
+	}
 	vec4 drawn = texelFetch(s_tex0, pixel, 0);
 	vec3 c = drawn.rgb;
+	float depth = texelFetch(s_tex1, pixel, 0).r;
+	float z = distance_of(depth);
+	// Photo Mode Bokeh Depth of Field (smooth 8-tap Poisson disk around focal distance)
+	if (u_effects[2].z > 0.01)
+	{
+		float focus_z = max(u_effects[2].w, 120.0);
+		float coc = saturate(abs(z - focus_z) / max(focus_z * 0.85, 320.0)) * u_effects[2].z;
+		if (coc > 0.04)
+		{
+			float rad = coc * PICTURE_SIZE.y * 0.011;
+			vec3 acc = c;
+			float wsum = 1.0;
+			for (int k = 0; k < 8; k++)
+			{
+				float ang = float(k) * 0.78539816 + 0.35;
+				float rr = (k % 2 == 0) ? 1.0 : 0.56;
+				ivec2 tap = ivec2(clamp(vec2(pixel) + vec2(cos(ang), sin(ang)) * rad * rr, vec2_splat(0.0), PICTURE_SIZE - vec2_splat(1.0)));
+				float td = texelFetch(s_tex1, tap, 0).r;
+				float tz = td < 1.0 ? distance_of(td) : 16000.0;
+				float tcoc = saturate(abs(tz - focus_z) / max(focus_z * 0.85, 320.0));
+				float w = (tz >= z - 45.0) ? 1.0 : tcoc;
+				acc += texelFetch(s_tex0, tap, 0).rgb * w;
+				wsum += w;
+			}
+			c = acc / wsum;
+		}
+	}
 	if (u_effects[0].x > 0.0)
 	{
 		c *= texelFetch(s_marks, pixel, 0).rgb * (255.0 / 128.0);
 	}
-	float depth = texelFetch(s_tex1, pixel, 0).r;
-	float z = distance_of(depth);
 	vec3 world = from_view(through_screen((vec2(pixel) + vec2_splat(0.5)) / PICTURE_SIZE) * z);
 
 	if (u_air.w > 0.0 && depth < 1.0)
@@ -202,6 +240,53 @@ void main()
 	if (u_effects[0].z > 0.0)
 	{
 		c += texture2DLod(s_bloom, gl_FragCoord.xy / PICTURE_SIZE, 0.0).rgb * 0.28 * (vec3_splat(1.0) - c);
+	}
+	// Volumetric sunbeams (Peach's Castle Grand Hall skylight + outdoor atmospheric god rays)
+	if (u_under.a == 0.0)
+	{
+		vec3 view_dir = normalize(world - CAMERA);
+		if (u_effects[3].w > 0.01)
+		{
+			// Volumetric golden light cone streaming from the ceiling skylight onto the central sun carpet
+			vec3 shaft_base = u_effects[3].xyz;
+			float max_t = min(depth < 1.0 ? length(world - CAMERA) : 3200.0, 3200.0);
+			float dither = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+			float beam = 0.0;
+			for (int i = 0; i < 8; i++)
+			{
+				float t = max_t * (float(i) + dither) / 8.0;
+				vec3 pt = CAMERA + view_dir * t;
+				float h = pt.y - shaft_base.y;
+				if (h > 5.0 && h < 1950.0)
+				{
+					float hfrac = saturate(h / 1950.0);
+					// Gently narrows toward the ceiling skylight and spreads onto the sun medallion floor
+					float rad = mix(430.0, 210.0, hfrac);
+					vec2 off = pt.xz - shaft_base.xz - vec2(h * 0.04, -h * 0.03);
+					float r = length(off);
+					float cone = (1.0 - smoothstep(rad * 0.18, rad, r));
+					// Soft fluted sunbeam rays + slow drifting dust shimmer
+					float ang = atan2(off.y, off.x);
+					float flutes = 0.72 + 0.28 * sin(ang * 5.0 + TIME_NOW * 0.12) * cos(ang * 3.0 - h * 0.0025);
+					float motes = 0.85 + 0.15 * sin(pt.x * 0.045 + TIME_NOW * 0.8) * cos(pt.y * 0.035 - TIME_NOW * 0.5);
+					float vert = smoothstep(5.0, 140.0, h) * (1.0 - smoothstep(1680.0, 1950.0, h));
+					beam += cone * cone * flutes * motes * vert * (max_t / 2400.0);
+				}
+			}
+			vec3 sun_col = vec3(1.0, 0.90, 0.64);
+			c += sun_col * (beam / 8.0) * 0.34 * u_effects[3].w * (vec3_splat(1.0) - 0.55 * saturate(c));
+		}
+		if (u_effects[2].x > 0.01 && OPEN_SKY > 0.5)
+		{
+			// Outdoor golden atmospheric forward-scattering god rays toward the sun
+			float align = saturate(dot(view_dir, normalize(SUN)));
+			float ray_ang = atan2(view_dir.y - SUN.y, view_dir.x - SUN.x);
+			float shafts = 0.72 + 0.28 * sin(ray_ang * 11.0 + TIME_NOW * 0.18) * cos(ray_ang * 7.0 - TIME_NOW * 0.11);
+			float dist_fade = depth < 1.0 ? smoothstep(260.0, 2200.0, z) : 1.0;
+			float scatter = (pow(align, 8.0) * 0.22 + pow(align, 36.0) * 0.28) * shafts * dist_fade * u_effects[2].x * (1.0 - 0.85 * RAIN);
+			vec3 ray_tint = mix(vec3(1.0, 0.93, 0.76), vec3(1.0, 0.68, 0.36), saturate(1.0 - SUN.y * 2.2));
+			c += ray_tint * scatter * (vec3_splat(1.0) - 0.6 * saturate(c));
+		}
 	}
 	if (RAIN > 0.0 && u_under.a == 0.0)
 	{

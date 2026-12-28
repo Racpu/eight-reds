@@ -739,7 +739,18 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 	}
 	if (GLOSS0 > 0.0)
 	{
-		made.shine = GLOSS0 * l.hollow * (0.5 * pow(facing, 50.0) + 0.22 * glancing) * vec3(1.0, 0.98, 0.94);
+		made.shine = GLOSS0 * l.hollow * (0.52 * pow(facing, 50.0) + 0.28 * glancing) * mix(vec3(1.0, 0.98, 0.94), SKY, 0.32);
+	}
+	// Crisp icy crystalline sheen & cool sky reflections on bright cold ice/snow surfaces (CCM, SL)
+	{
+		float snow_bright = min(made.color.r, min(made.color.g, made.color.b));
+		float cool_ice = smoothstep(0.62, 0.86, snow_bright) * smoothstep(-0.02, 0.08, made.color.b - made.color.r + 0.05) * smoothstep(0.35, 0.85, level_up);
+		if (cool_ice > 0.05 && WETNESS < 0.1 && mud < 0.1)
+		{
+			float sparkle = pow(noise3(p * 0.18 + view * 3.5), 6.0);
+			float ice_spec = 0.24 * pow(facing, 42.0) + 0.20 * glancing + 0.35 * sparkle * smoothstep(0.2, 0.8, dot(bumped, sun));
+			made.shine += cool_ice * ice_spec * mix(vec3(0.84, 0.93, 1.0), SKY, 0.45) * (1.0 - 0.5 * porous);
+		}
 	}
 	if (WETNESS > 0.0)
 	{
@@ -783,8 +794,9 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 		float fresnel = pow(1.0 - saturate(dot(water, view)), 2.1);
 		float mirrored = (0.18 + 0.14 * pool_depth) + (0.68 - 0.06 * pool_depth) * fresnel;
 		vec2 above = up.xz / max(up.y, 0.12);
-		vec3 sky = SKY * mix(1.72, 0.96, smoothstep(0.0, 0.65, up.y)) * (0.76 + 0.48 * noise3(vec3(above * 1.7, TIME * 0.03)));
-		float glint = pow(saturate(dot(water, halfway)), 220.0) * (1.0 - 0.65 * WETNESS);
+		float cloud_tex = 0.72 + 0.52 * noise3(vec3(above * 1.7, TIME * 0.03));
+		vec3 sky = SKY * mix(1.78, 0.96, smoothstep(0.0, 0.65, up.y)) * cloud_tex;
+		float glint = (pow(saturate(dot(water, halfway)), 220.0) + 0.14 * pow(saturate(dot(water, halfway)), 28.0)) * (1.0 - 0.65 * WETNESS);
 		vec3 absorption = mix(vec3(0.93, 0.96, 0.98), vec3(0.68, 0.78, 0.84), pool_depth);
 		made.color *= mix(vec3_splat(1.0), absorption * (1.0 - mirrored), pool);
 		vec3 foam_col = mix(SKY, vec3_splat(1.0), 0.55) * (0.48 * ripple_foam);

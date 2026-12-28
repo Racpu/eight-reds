@@ -275,6 +275,53 @@ bool burst_at(inout Particle o, uint n)
 		o.shape = SHAPE_LEAF;
 		return true;
 	}
+	if (kind == 7)
+	{
+		// Soft rising cold breath vapor cloud (gentle curling mist, no snow grains)
+		if (part >= 14u)
+		{
+			return false;
+		}
+		float life = 0.85 + 0.55 * r.y;
+		float t = age / life;
+		if (t >= 1.0)
+		{
+			return false;
+		}
+		float drag = (1.0 - exp(-2.2 * age)) / 2.2;
+		o.p = start + direction * (6.0 + 26.0 * r.z * drag) * sqrt(strength);
+		o.p.y += (24.0 + 38.0 * r.w) * drag + 8.0 * age;
+		o.p += WIND_SPEED * age * 0.45;
+		o.width = (8.0 + 16.0 * t) * (0.65 + 0.55 * q.x) * sqrt(max(strength, 0.25));
+		o.color = vec3(0.92, 0.96, 1.0) * LIGHT;
+		o.alpha = sin(t * 3.14159) * (1.0 - 0.55 * t) * 0.24;
+		o.shape = SHAPE_CLOUD;
+		return true;
+	}
+	if (kind == 8)
+	{
+		// Volcanic skid ash & glowing cinder wisps (LLL, BitFS, Bowser 2)
+		if (part >= 24u)
+		{
+			return false;
+		}
+		float life = 0.65 + 0.50 * r.y;
+		float t = age / life;
+		if (t >= 1.0)
+		{
+			return false;
+		}
+		float drag = (1.0 - exp(-2.8 * age)) / 2.8;
+		o.p = start + direction * (10.0 + 75.0 * r.z * drag) * sqrt(strength);
+		o.p.y += (32.0 + 68.0 * r.w) * drag + 4.0;
+		o.p += WIND_SPEED * age * 0.35;
+		bool ember = part % 5u == 0u;
+		o.width = ember ? (1.4 + 1.8 * q.x) : (10.0 + 18.0 * t) * (0.6 + 0.6 * q.x) * sqrt(strength);
+		o.color = ember ? vec3(1.0, 0.48, 0.12) : (vec3(0.32, 0.28, 0.26) * LIGHT);
+		o.alpha = (1.0 - t) * (ember ? 0.92 : 0.34);
+		o.shape = ember ? SHAPE_GLOW : SHAPE_CLOUD;
+		return true;
+	}
 	bool mud = kind == 5;
 	bool liquid = kind == 0 || mud;
 	float life = (liquid ? 0.55 : 0.75) + 0.55 * r.y;

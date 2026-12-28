@@ -253,14 +253,21 @@ void leaves_push(f32 x, f32 y, f32 z, f32 radius, f32 strength) {
     }
 }
 
-// He drags them along where he runs
+// He kicks settled ground leaves up into a swirling vortex when running, diving or sliding past
 static void pushed_by_player(struct Leaf *leaf, const f32 *p) {
     const struct MarioState *m = gMarioState;
-    f32 dx = p[0] - m->pos[0], dz = p[2] - m->pos[2], away = sqrtf(dx * dx + dz * dz), speed = sqrtf(m->vel[0] * m->vel[0] + m->vel[2] * m->vel[2]);
+    f32 dx = p[0] - m->pos[0], dz = p[2] - m->pos[2], away = sqrtf(dx * dx + dz * dz);
+    f32 speed = sqrtf(m->vel[0] * m->vel[0] + m->vel[2] * m->vel[2]);
 
-    if (away < 90.0f && speed > 3.0f && p[1] > m->pos[1] - 40.0f && p[1] < m->pos[1] + 120.0f) {
-        f32 k = MIN(speed / 32.0f, 1.3f), out = k * rnd(2.0f, 6.0f) / MAX(away, 10.0f), with = rnd(0.10f, 0.32f);
-        push(leaf, dx * out + m->vel[0] * with, k * rnd(2.5f, 9.0f), dz * out + m->vel[2] * with);
+    if (away < 135.0f && speed > 3.5f && p[1] > m->pos[1] - 45.0f && p[1] < m->pos[1] + 135.0f) {
+        f32 falloff = 1.0f - away / 145.0f;
+        f32 k = MIN(speed / 26.0f, 1.65f) * (0.45f + 0.55f * falloff);
+        f32 inv = 1.0f / MAX(away, 10.0f);
+        // Outward burst + slipstream drag + swirling tangential curl
+        f32 out = k * rnd(2.4f, 6.8f) * inv;
+        f32 swirl = k * rnd(-3.5f, 3.5f) * inv;
+        f32 with = rnd(0.14f, 0.38f);
+        push(leaf, dx * out - dz * swirl + m->vel[0] * with, k * rnd(3.8f, 11.5f), dz * out + dx * swirl + m->vel[2] * with);
     }
 }
 

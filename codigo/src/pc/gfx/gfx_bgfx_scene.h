@@ -87,7 +87,7 @@ static void init_scene(enum Renderer renderer) {
     sScene.water_uniform = new_uniform("u_water", 3);
     sScene.pools = new_uniform("u_pools", NUM_CASTLE_POOLS);
     gCanDrawPuddles = true;
-    sScene.effects = new_uniform("u_effects", 2);
+    sScene.effects = new_uniform("u_effects", 4);
     sScene.occlusion_texture = new_uniform("s_occlusion", 0);
     sScene.bloom_texture = new_uniform("s_bloom", 0);
     sScene.marks_texture = new_uniform("s_marks", 0);
@@ -364,7 +364,7 @@ static bool draw_shadow_map(void) {
 // What comes after this is the HUD
 static void gfx_bgfx_scene_end(void) {
     const struct SceneEffects *scene = &gSceneEffects;
-    float under[4] = { 0 }, air[4] = { 0, 0, SHADOW_MAP_SIZE, 0 }, effects[2][4] = { { 0 } };
+    float under[4] = { 0 }, air[4] = { 0, 0, SHADOW_MAP_SIZE, 0 }, effects[4][4] = { { 0 } };
 
     if (!sInScene) {
         return;
@@ -398,6 +398,13 @@ static void gfx_bgfx_scene_end(void) {
         effects[0][1] = draw_occlusion(from);
         effects[0][2] = draw_bloom(from);
         effects[0][3] = configRealisticColor;
+        effects[2][0] = configBloom && !scene->underwater ? scene->god_rays : 0.0f;
+        effects[2][1] = (configHaze || configBloom) && !scene->underwater ? scene->heat_haze : 0.0f;
+        effects[2][2] = scene->dof_strength;
+        effects[2][3] = scene->dof_focus;
+        if (configBloom && !scene->underwater && scene->castle_sun[3] > 0.0f) {
+            memcpy(effects[3], scene->castle_sun, sizeof(effects[3]));
+        }
     }
 
     const bool scaled = BGFX_HANDLE_IS_VALID(sScene.composed.buffer);
@@ -409,7 +416,7 @@ static void gfx_bgfx_scene_end(void) {
     set_scene_uniforms();
     bgfx_set_uniform(sScene.under, under, 1);
     bgfx_set_uniform(sScene.air, air, 1);
-    bgfx_set_uniform(sScene.effects, effects, 2);
+    bgfx_set_uniform(sScene.effects, effects, 4);
     bgfx_set_texture(0, sTexUniforms[0], from->color, POINT_FLAGS);
     bgfx_set_texture(1, sTexUniforms[1], from->depth, POINT_FLAGS);
     bgfx_set_texture(2, sScene.shadows, sScene.shadow.color, SCREEN_FLAGS | BGFX_SAMPLER_MIP_POINT);

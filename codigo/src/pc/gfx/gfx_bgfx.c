@@ -25,6 +25,12 @@
 #include "../configfile.h"
 #include "../graphics_options.h"
 #include "gfx_bgfx.h"
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#endif
+
+extern bool photo_mode_take_screenshot(char *path, size_t size);
 #include "gfx_pc.h"
 #ifdef __APPLE__
 #include "gfx_bgfx_shaders_mtl.h"
@@ -182,9 +188,120 @@ static bool on_cache_read(bgfx_callback_interface_t *self, uint64_t id, void *da
 static void on_cache_write(bgfx_callback_interface_t *self, uint64_t id, const void *data, uint32_t size) {
     (void) self, (void) id, (void) data, (void) size;
 }
+static void png_put_be32(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t) (v >> 24);
+    p[1] = (uint8_t) (v >> 16);
+    p[2] = (uint8_t) (v >> 8);
+    p[3] = (uint8_t) v;
+}
+
+static uint32_t png_crc32(uint32_t crc, const uint8_t *buf, size_t len) {
+    crc ^= 0xFFFFFFFFu;
+    for (size_t i = 0; i < len; i++) {
+        crc ^= buf[i];
+        for (int b = 0; b < 8; b++) {
+            crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+        }
+    }
+    return crc ^ 0xFFFFFFFFu;
+}
+
+static void png_write_chunk(FILE *f, const char type[4], const uint8_t *data, uint32_t len) {
+    uint8_t head[8], tail[4];
+    png_put_be32(head, len);
+    memcpy(head + 4, type, 4);
+    fwrite(head, 1, 8, f);
+    if (len > 0) {
+        fwrite(data, 1, len, f);
+    }
+    uint32_t crc = png_crc32(0, head + 4, 4);
+    if (len > 0) {
+        crc = png_crc32(crc, data, len);
+    }
+    png_put_be32(tail, crc);
+    fwrite(tail, 1, 4, f);
+}
+
 static void on_screen_shot(bgfx_callback_interface_t *self, const char *path, uint32_t width, uint32_t height, uint32_t pitch,
                            bgfx_texture_format_t format, const void *data, uint32_t size, bool yflip) {
-    (void) self, (void) path, (void) width, (void) height, (void) pitch, (void) format, (void) data, (void) size, (void) yflip;
+    (void) self, (void) size;
+    if (path == NULL || data == NULL || width == 0 || height == 0) {
+        return;
+    }
+#ifdef _WIN32
+    _mkdir("screenshots");
+#else
+    mkdir("screenshots", 0755);
+#endif
+    FILE *f = fopen(path, "wb");
+    if (f == NULL) {
+        return;
+    }
+    static const uint8_t sig[8] = { 137, 80, 78, 71, 13, 10, 26, 10 };
+    fwrite(sig, 1, 8, f);
+    uint8_t ihdr[13];
+    png_put_be32(ihdr, width);
+    png_put_be32(ihdr + 4, height);
+    ihdr[8] = 8; // 8-bit RGB
+    ihdr[9] = 2; // Truecolor RGB
+    ihdr[10] = ihdr[11] = ihdr[12] = 0;
+    png_write_chunk(f, "IHDR", ihdr, 13);
+
+    const bool bgra = format == BGFX_TEXTURE_FORMAT_BGRA8;
+    const size_t row_bytes = (size_t) width * 3 + 1;
+    const size_t raw_size = row_bytes * (size_t) height;
+    const size_t num_blocks = (raw_size + 65534) / 65535;
+    const size_t zlib_size = 2 + raw_size + num_blocks * 5 + 4;
+    uint8_t *zbuf = malloc(zlib_size);
+    uint8_t *row = malloc(row_bytes);
+    if (zbuf != NULL && row != NULL) {
+        size_t pos = 0, block_rem = 0, raw_rem = raw_size;
+        uint32_t s1 = 1, s2 = 0;
+        zbuf[pos++] = 0x78;
+        zbuf[pos++] = 0x01;
+        for (uint32_t y = 0; y < height; y++) {
+            uint32_t sy = yflip ? (height - 1 - y) : y;
+            const uint8_t *src = (const uint8_t *) data + (size_t) sy * pitch;
+            row[0] = 0; // Filter None
+            for (uint32_t x = 0; x < width; x++) {
+                row[1 + x * 3 + 0] = src[x * 4 + (bgra ? 2 : 0)];
+                row[1 + x * 3 + 1] = src[x * 4 + 1];
+                row[1 + x * 3 + 2] = src[x * 4 + (bgra ? 0 : 2)];
+            }
+            size_t off = 0;
+            while (off < row_bytes) {
+                if (block_rem == 0) {
+                    size_t blk = raw_rem > 65535 ? 65535 : raw_rem;
+                    zbuf[pos++] = (raw_rem <= 65535) ? 0x01 : 0x00;
+                    zbuf[pos++] = (uint8_t) (blk & 0xFF);
+                    zbuf[pos++] = (uint8_t) ((blk >> 8) & 0xFF);
+                    zbuf[pos++] = (uint8_t) ((~blk) & 0xFF);
+                    zbuf[pos++] = (uint8_t) (((~blk) >> 8) & 0xFF);
+                    block_rem = blk;
+                }
+                size_t chunk = row_bytes - off;
+                if (chunk > block_rem) {
+                    chunk = block_rem;
+                }
+                memcpy(zbuf + pos, row + off, chunk);
+                for (size_t k = 0; k < chunk; k++) {
+                    s1 = (s1 + row[off + k]) % 65521u;
+                    s2 = (s2 + s1) % 65521u;
+                }
+                pos += chunk;
+                off += chunk;
+                block_rem -= chunk;
+                raw_rem -= chunk;
+            }
+        }
+        png_put_be32(zbuf + pos, (s2 << 16) | s1);
+        pos += 4;
+        png_write_chunk(f, "IDAT", zbuf, (uint32_t) pos);
+    }
+    free(row);
+    free(zbuf);
+    png_write_chunk(f, "IEND", NULL, 0);
+    fclose(f);
 }
 static void on_capture_begin(bgfx_callback_interface_t *self, uint32_t width, uint32_t height, uint32_t pitch, bgfx_texture_format_t format, bool yflip) {
     (void) self, (void) width, (void) height, (void) pitch, (void) format, (void) yflip;
@@ -1017,7 +1134,11 @@ static void gfx_bgfx_finish_render(void) {
 
 void gfx_bgfx_present(void) {
     static int shown;
+    char shot_path[128];
 
+    if (photo_mode_take_screenshot(shot_path, sizeof(shot_path))) {
+        bgfx_request_screen_shot(sWindow, shot_path);
+    }
     bgfx_frame(BGFX_FRAME_NONE);
     if (shown < FRAMES_TO_TRUST && ++shown == FRAMES_TO_TRUST) {
         remove(STARTING_FILE);

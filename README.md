@@ -39,11 +39,24 @@ A free, unofficial fan project: a native desktop port of the 1996 platforming cl
 | Rain, snow, wind, leaves, animated 3D HUD icons, extended draw distance | Yes | Yes | Yes |
 | Realistic relief textures and HD characters (optional) | Yes | Yes | Yes |
 | 3D grass, flowers, trees, railings, and metal grilles | Yes | Yes | Yes |
-| Realistic water, real shadows, puddles, mud, footprints | Yes | Yes | Yes |
-| Day and night cycle, distant haze, ambient occlusion, bloom, vivid colors | Yes | Yes | Yes |
+| Realistic water, real shadows, puddles with ripples & drainage, mud, footprints | Yes | Yes | Yes |
+| Day and night cycle, volumetric god rays, heat haze, dynamic point lights (stars, coins, torches, Amps) | Yes | Yes | Yes |
+| 3D parallax Castle entrance doorway & living 3D parallax Castle paintings | Yes | Yes | Yes |
+| Daytime butterflies, coastal seagulls, fireflies, wind-swept & swirling ground leaves | Yes | Yes | Yes |
+| Cold breath vapor in snow, skid dust & ash, 3D forged-metal balls & classic plaster castle walls | Yes | Yes | Yes |
 | Texture filter and 3D resolution scaling | Yes | Yes | Yes |
-| `Classic` / `Enhanced` visual preset (`F2` instant toggle) & Photo Mode (`F3`) | Yes | Yes | Yes |
-| Lightning & thunder, adaptive ambient audio, gamepad rumble, optional QoL modes | Yes | Yes | Yes |
+| `Classic` / `Enhanced` visual preset (`F2` toggle) & Photo Mode (`F3`: live time/weather, bokeh DoF, PNG export) | Yes | Yes | Yes |
+| Lightning & thunder, sheltered/altitude adaptive audio, gamepad rumble, Speedrun Timer & QoL modes | Yes | Yes | Yes |
+
+### Classic (1996) vs. Eight Reds
+
+| Aspect | Classic Mode (`F2`) | Eight Reds Enhanced |
+|---|---|---|
+| Lighting & Atmosphere | Original flat lighting | Dynamic day/night cycle, Castle skylight & outdoor god rays, lava heat haze, real colored point lights |
+| Water & Puddles | Classic flat textures | Dynamic waves, reflections, interactive rain puddles with Mario ripples, downhill runoff & tilting bridge drainage |
+| World & Foliage | Static 2D billboards | 3D grass, flowers, trees, shedding leaves with wind gusts, swirling ground leaves, butterflies, seagulls & fireflies |
+| Castle Details | Flat black doorway & paintings | 3D parallax entrance portal (showing bridge/hall), living 3D parallax paintings, classic plaster walls & 3D metal balls |
+| Camera, HUD & Audio | Original 1996 HUD & audio | Free 360° camera, Photo Mode with bokeh & PNG screenshots, optional Speedrun Timer & sheltered/altitude ambient audio |
 
 > [!NOTE]
 > **Platform status:** the unified `bgfx` renderer replaced the old separate Mac renderer. Windows and Linux are still experimental — if you hit an issue, please open a GitHub Issue with your build log and GPU model.

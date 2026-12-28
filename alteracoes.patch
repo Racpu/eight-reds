@@ -956,7 +956,7 @@ index 5c3b2ca..c302d1e 100644
 @@ -83,0 +89 @@ void select_gfx_pool(void);
 +Gfx *reserve_display_list(u32 count);
 diff --git a/src/game/hud.c b/src/game/hud.c
-index 8c7de52..5e5a73c 100644
+index 8c7de52..a546878 100644
 --- a/src/game/hud.c
 +++ b/src/game/hud.c
 @@ -15,0 +16,7 @@
@@ -1039,8 +1039,26 @@ index 8c7de52..5e5a73c 100644
 +    }
 +#endif
 +
-@@ -453,0 +524,6 @@ void render_hud(void) {
+@@ -453,0 +524,24 @@ void render_hud(void) {
 +#ifndef TARGET_N64
++        if (configSpeedrunTimer) {
++            static u32 sRunFrames;
++            static u32 sLastRunTick;
++            if (gMenuMode == MENU_MODE_NONE && gCurrentArea != NULL && gCurrDemoInput == NULL
++                && gGlobalTimer != sLastRunTick) {
++                sLastRunTick = gGlobalTimer;
++                sRunFrames++;
++            }
++            u32 mins = (sRunFrames / 1800) % 100;
++            u32 secs = (sRunFrames / 30) % 60;
++            u32 cs = ((sRunFrames % 30) * 100) / 30;
++            s32 tx = GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(108);
++            print_text_fmt_int(tx, 16, "%02d", (s32) mins);
++            print_text(tx + 24, 16, "'");
++            print_text_fmt_int(tx + 34, 16, "%02d", (s32) secs);
++            print_text(tx + 58, 16, "\"");
++            print_text_fmt_int(tx + 68, 16, "%02d", (s32) cs);
++        }
 +        if (hideCounters) {
 +            return;
 +        }
@@ -1445,14 +1463,24 @@ index e3884f3..16ef5d3 100644
 +#define OBJECT_POOL_CAPACITY 720 // Coins and enemies are there from further away
 +#endif
 diff --git a/src/game/paintings.c b/src/game/paintings.c
-index d98ea9a..0d11532 100644
+index d98ea9a..2db1834 100644
 --- a/src/game/paintings.c
 +++ b/src/game/paintings.c
-@@ -191,0 +192,26 @@ s16 gLastPaintingUpdateCounter = 0;
+@@ -18,0 +19,4 @@
++#ifndef TARGET_N64
++#include <math.h>
++#include "pc/graphics_options.h"
++#endif
+@@ -191,0 +196,31 @@ s16 gLastPaintingUpdateCounter = 0;
 +static Vtx sLastVertices[2 * 264 * 3];
 +static u32 sLastVerticesTimestamp;
 +static Vtx *sVerticesPtr[2];
 +static s32 sVerticesCount;
++#ifndef TARGET_N64
++static f32 sParallaxU;
++static f32 sParallaxV;
++static s32 sParallaxIdleOnly;
++#endif
 +
 +void patch_interpolated_paintings(void) {
 +    if (sVerticesPtr[0] != NULL) {
@@ -1475,7 +1503,53 @@ index d98ea9a..0d11532 100644
 +    }
 +}
 +
-@@ -901,0 +928,17 @@ Gfx *render_painting(u8 *img, s16 tWidth, s16 tHeight, s16 *textureMap, s16 mapV
+@@ -696,2 +731,6 @@ void painting_generate_mesh(struct Painting *painting, s16 *mesh, s16 numTris) {
+-        gPaintingMesh[i].pos[2] = ripple_if_movable(painting, mesh[i * 3 + 3],
+-                                                    gPaintingMesh[i].pos[0], gPaintingMesh[i].pos[1]);
++        if (painting->state == PAINTING_IDLE || painting->dispersionFactor <= 0.001f) {
++            gPaintingMesh[i].pos[2] = 0;
++        } else {
++            gPaintingMesh[i].pos[2] = ripple_if_movable(painting, mesh[i * 3 + 3],
++                                                        gPaintingMesh[i].pos[0], gPaintingMesh[i].pos[1]);
++        }
+@@ -870,0 +910,16 @@ Gfx *render_painting(u8 *img, s16 tWidth, s16 tHeight, s16 *textureMap, s16 mapV
++#ifndef TARGET_N64
++            if (sParallaxU != 0.0f || sParallaxV != 0.0f) {
++                f32 u01 = (f32) tx / (f32) ((tWidth - 1) << 5);
++                f32 v01 = (f32) ty / (f32) ((tHeight - 1) << 5);
++                u01 = u01 < 0.0f ? 0.0f : u01 > 1.0f ? 1.0f : u01;
++                v01 = v01 < 0.0f ? 0.0f : v01 > 1.0f ? 1.0f : v01;
++                f32 wx = sinf(3.14159265f * u01);
++                f32 wy = sinf(3.14159265f * v01);
++                s32 ntx = tx + (s32) (sParallaxU * wx * (f32) (tWidth << 5));
++                s32 nty = ty + (s32) (sParallaxV * wy * (f32) (tHeight << 5));
++                s32 maxX = (tWidth - 1) << 5;
++                s32 maxY = (tHeight - 1) << 5;
++                tx = (s16) (ntx < 0 ? 0 : ntx > maxX ? maxX : ntx);
++                ty = (s16) (nty < 0 ? 0 : nty > maxY ? maxY : nty);
++            }
++#endif
+@@ -890,0 +946,16 @@ Gfx *render_painting(u8 *img, s16 tWidth, s16 tHeight, s16 *textureMap, s16 mapV
++#ifndef TARGET_N64
++        if (sParallaxU != 0.0f || sParallaxV != 0.0f) {
++            f32 u01 = (f32) tx / (f32) ((tWidth - 1) << 5);
++            f32 v01 = (f32) ty / (f32) ((tHeight - 1) << 5);
++            u01 = u01 < 0.0f ? 0.0f : u01 > 1.0f ? 1.0f : u01;
++            v01 = v01 < 0.0f ? 0.0f : v01 > 1.0f ? 1.0f : v01;
++            f32 wx = sinf(3.14159265f * u01);
++            f32 wy = sinf(3.14159265f * v01);
++            s32 ntx = tx + (s32) (sParallaxU * wx * (f32) (tWidth << 5));
++            s32 nty = ty + (s32) (sParallaxV * wy * (f32) (tHeight << 5));
++            s32 maxX = (tWidth - 1) << 5;
++            s32 maxY = (tHeight - 1) << 5;
++            tx = (s16) (ntx < 0 ? 0 : ntx > maxX ? maxX : ntx);
++            ty = (s16) (nty < 0 ? 0 : nty > maxY ? maxY : nty);
++        }
++#endif
+@@ -901,0 +973,23 @@ Gfx *render_painting(u8 *img, s16 tWidth, s16 tHeight, s16 *textureMap, s16 mapV
++#ifndef TARGET_N64
++    if (!sParallaxIdleOnly) {
++#endif
 +    if (sVerticesCount >= numVtx * 2) {
 +        sVerticesCount = 0;
 +    }
@@ -1492,11 +1566,63 @@ index d98ea9a..0d11532 100644
 +    }
 +    sVerticesPtr[sVerticesCount / numVtx] = verts;
 +    sVerticesCount += numVtx;
++#ifndef TARGET_N64
++    }
++#endif
 +
-@@ -965,0 +1009 @@ Gfx *painting_ripple_image(struct Painting *painting) {
+@@ -959,0 +1054,30 @@ Gfx *painting_ripple_image(struct Painting *painting) {
++#ifndef TARGET_N64
++    sParallaxU = 0.0f;
++    sParallaxV = 0.0f;
++    sParallaxIdleOnly = (painting->state == PAINTING_IDLE);
++    if (configRelief > 0 && gSceneEffects.valid && painting->pitch == 0.0f) {
++        f32 rad = painting->yaw * 0.0174532925f;
++        f32 rx = cosf(rad), rz = -sinf(rad);
++        f32 nx = sinf(rad), nz = cosf(rad);
++        f32 cx = painting->posX + rx * painting->size * 0.5f;
++        f32 cy = painting->posY + painting->size * 0.5f;
++        f32 cz = painting->posZ + rz * painting->size * 0.5f;
++        f32 vx = gSceneEffects.camera[0] - cx;
++        f32 vy = gSceneEffects.camera[1] - cy;
++        f32 vz = gSceneEffects.camera[2] - cz;
++        f32 dist = sqrtf(vx * vx + vy * vy + vz * vz);
++        if (dist > 10.0f && dist < 3200.0f) {
++            f32 facing = (vx * nx + vz * nz) / dist;
++            if (facing > 0.12f) {
++                f32 side = (vx * rx + vz * rz) / dist;
++                f32 up = vy / dist;
++                f32 fade = 1.0f - (dist > 2200.0f ? (dist - 2200.0f) / 1000.0f : 0.0f);
++                f32 denom = facing > 0.45f ? facing : 0.45f;
++                f32 pu = -(side / denom) * 0.055f * fade;
++                f32 pv = (up / denom) * 0.042f * fade;
++                sParallaxU = pu < -0.075f ? -0.075f : pu > 0.075f ? 0.075f : pu;
++                sParallaxV = pv < -0.060f ? -0.060f : pv > 0.060f ? 0.060f : pv;
++            }
++        }
++    }
++#endif
+@@ -965,0 +1090,10 @@ Gfx *painting_ripple_image(struct Painting *painting) {
++#ifndef TARGET_N64
++    sParallaxU = 0.0f;
++    sParallaxV = 0.0f;
++    if (!sParallaxIdleOnly) {
++        sLastVerticesTimestamp = gGlobalTimer;
++        painting_update_ripple_state(painting);
++    }
++    sParallaxIdleOnly = 0;
++#else
 +    sLastVerticesTimestamp = gGlobalTimer;
-@@ -1002,0 +1047 @@ Gfx *painting_ripple_env_mapped(struct Painting *painting) {
+@@ -968,0 +1103 @@ Gfx *painting_ripple_image(struct Painting *painting) {
++#endif
+@@ -1002,0 +1138 @@ Gfx *painting_ripple_env_mapped(struct Painting *painting) {
 +    sLastVerticesTimestamp = gGlobalTimer;
+@@ -1160,0 +1297,6 @@ Gfx *display_painting(struct Painting *painting) {
++#ifndef TARGET_N64
++            if (configRelief > 0 && painting->pitch == 0.0f && painting->textureType == PAINTING_IMAGE
++                && painting->imageCount > 0 && painting->textureMaps != NULL) {
++                return display_painting_rippling(painting);
++            }
++#endif
 diff --git a/src/game/rendering_graph_node.c b/src/game/rendering_graph_node.c
 index 1f94b56..2e08628 100644
 --- a/src/game/rendering_graph_node.c
@@ -2800,7 +2926,7 @@ index 48d53f8..b5b6d8f 100644
 +        guScale(scaleMat, scaleInterpolated[0], scaleInterpolated[1], scaleInterpolated[2]);
 +        sIntroScalePos = dlIter;
 diff --git a/src/pc/configfile.c b/src/pc/configfile.c
-index 10ff1e6..5017e24 100644
+index 10ff1e6..267e877 100644
 --- a/src/pc/configfile.c
 +++ b/src/pc/configfile.c
 @@ -9,0 +10 @@
@@ -2809,7 +2935,7 @@ index 10ff1e6..5017e24 100644
 +    CONFIG_TYPE_STRING, // TEXTURE_PACK_NAME_SIZE characters, without spaces
 @@ -25,0 +28 @@ struct ConfigOption {
 +        char *stringValue;
-@@ -32,15 +35,49 @@ struct ConfigOption {
+@@ -32,15 +35,50 @@ struct ConfigOption {
 -bool configFullscreen            = false;
 -// Keyboard mappings (scancode values)
 -unsigned int configKeyA          = 0x26;
@@ -2866,6 +2992,7 @@ index 10ff1e6..5017e24 100644
 +bool configStayInLevel           = false;
 +bool configNoGameOver            = false;
 +bool configWallSlide             = false;
++bool configSpeedrunTimer         = false;
 +
 +struct SceneEffects gSceneEffects;
 +bool gCanFadeObjects;
@@ -2874,7 +3001,7 @@ index 10ff1e6..5017e24 100644
 +bool gCanDrawPuddles;
 +bool gCanDrawClouds;
 +bool gCanDrawParticles;
-@@ -50,14 +87,85 @@ static const struct ConfigOption options[] = {
+@@ -50,14 +88,86 @@ static const struct ConfigOption options[] = {
 -    {.name = "fullscreen",     .type = CONFIG_TYPE_BOOL, .boolValue = &configFullscreen},
 -    {.name = "key_a",          .type = CONFIG_TYPE_UINT, .uintValue = &configKeyA},
 -    {.name = "key_b",          .type = CONFIG_TYPE_UINT, .uintValue = &configKeyB},
@@ -2967,6 +3094,7 @@ index 10ff1e6..5017e24 100644
 +    {.name = "game_stay_in_level",.type = CONFIG_TYPE_BOOL, .boolValue = &configStayInLevel},
 +    {.name = "game_no_game_over", .type = CONFIG_TYPE_BOOL, .boolValue = &configNoGameOver},
 +    {.name = "game_wall_slide",   .type = CONFIG_TYPE_BOOL, .boolValue = &configWallSlide},
++    {.name = "game_speedrun_timer", .type = CONFIG_TYPE_BOOL, .boolValue = &configSpeedrunTimer},
 +    {.name = "gfx_start_menu",    .type = CONFIG_TYPE_BOOL, .boolValue = &configStartMenu},
 +    {.name = "gfx_antialiasing",  .type = CONFIG_TYPE_UINT, .uintValue = &configAntialiasing},
 +    {.name = "gfx_renderer",      .type = CONFIG_TYPE_UINT, .uintValue = &configRenderer},
@@ -2974,19 +3102,19 @@ index 10ff1e6..5017e24 100644
 +    {.name = "gfx_resolution",    .type = CONFIG_TYPE_UINT, .uintValue = &configResolution},
 +    {.name = "gfx_filter",        .type = CONFIG_TYPE_UINT, .uintValue = &configFilter},
 +    {.name = "gfx_show_fps",      .type = CONFIG_TYPE_UINT, .uintValue = &configShowFps},
-@@ -148,0 +257,2 @@ void configfile_load(const char *filename) {
+@@ -148,0 +259,2 @@ void configfile_load(const char *filename) {
 +    // Those who already play keep the keys that they know
 +    controls_set_scheme(file == NULL ? SCHEME_PC : SCHEME_ORIGINAL);
-@@ -168,0 +279,4 @@ void configfile_load(const char *filename) {
+@@ -168,0 +281,4 @@ void configfile_load(const char *filename) {
 +                if (strcmp(tokens[0], "gfx_mario_weather") == 0) {
 +                    tokens[0] = "gfx_player_weather"; // The name it had before
 +                }
 +
-@@ -190,0 +305,3 @@ void configfile_load(const char *filename) {
+@@ -190,0 +307,3 @@ void configfile_load(const char *filename) {
 +                        case CONFIG_TYPE_STRING:
 +                            snprintf(option->stringValue, TEXTURE_PACK_NAME_SIZE, "%s", tokens[1]);
 +                            break;
-@@ -229,0 +347,3 @@ void configfile_save(const char *filename) {
+@@ -229,0 +349,3 @@ void configfile_save(const char *filename) {
 +            case CONFIG_TYPE_STRING:
 +                fprintf(file, "%s %s\n", option->name, option->stringValue);
 +                break;

@@ -39,11 +39,24 @@ Um projeto de fãs, gratuito e não oficial: uma versão para computador do clá
 | Chuva, neve, vento, folhas, ícones 3D animados, ver mais longe | Sim | Sim | Sim |
 | Texturas realistas com relevo e personagens HD (opcionais) | Sim | Sim | Sim |
 | Relva, flores, árvores, corrimões e grades de metal em 3D | Sim | Sim | Sim |
-| Água realista, sombras reais, poças, lama, pegadas | Sim | Sim | Sim |
-| Dia e noite, neblina, sombras de contacto, brilho, cores vivas | Sim | Sim | Sim |
+| Água realista, sombras reais, poças com ondulações e drenagem, lama, pegadas | Sim | Sim | Sim |
+| Dia e noite, raios de sol volumétricos (*god rays*), calor da lava e luzes dinâmicas (estrelas, moedas, tochas, Amps) | Sim | Sim | Sim |
+| Portal 3D com paralaxe na porta do castelo e quadros com paralaxe 3D viva | Sim | Sim | Sim |
+| Borboletas de dia, gaivotas costeiras, pirilampos, folhas no vento e a voar sob os pés | Sim | Sim | Sim |
+| Vapor de respiração na neve, poeira/cinzas em derrapagens, bolas 3D em metal forjado e estuque clássico no castelo | Sim | Sim | Sim |
 | Escolha do filtro das texturas e da resolução 3D | Sim | Sim | Sim |
-| Modo `Classic` / `Enhanced` (atalho `F2`) e Modo Fotografia (`F3`) | Sim | Sim | Sim |
-| Relâmpagos e trovões, áudio ambiente adaptativo, vibração de comando e QoL | Sim | Sim | Sim |
+| Modo `Classic` / `Enhanced` (atalho `F2`) e Modo Fotografia (`F3`: hora/clima em tempo real, *bokeh*, exportar PNG) | Sim | Sim | Sim |
+| Relâmpagos e trovões, áudio abafado sob tetos e vento em altitude, vibração, Temporizador *Speedrun* e QoL | Sim | Sim | Sim |
+
+### Clássico (1996) vs. Eight Reds
+
+| Aspeto | Modo Clássico (`F2`) | Eight Reds Melhorado |
+|---|---|---|
+| Iluminação e Atmosfera | Iluminação original | Ciclo dia/noite, raios de sol na claraboia do castelo e exterior, calor na lava e luzes pontuais coloridas |
+| Água e Poças | Texturas planas clássicas | Ondas, reflexos, poças interativas com ondulações do Mario, escoamento em declives e drenagem em pontes |
+| Mundo e Vegetação | Sprites 2D estáticos | Relva, flores e árvores 3D, folhas levadas por rajadas e pelos passos, borboletas, gaivotas e pirilampos |
+| Detalhes do Castelo | Porta preta e quadros planos | Portal 3D com paralaxe (ponte/átrio), quadros com paralaxe 3D viva, paredes em estuque clássico e bolas 3D |
+| Câmara, HUD e Áudio | HUD e som originais de 1996 | Câmara livre 360°, Modo Fotografia com *bokeh* e PNG, Temporizador *Speedrun* opcional e áudio adaptativo |
 
 > [!NOTE]
 > **Estado das plataformas:** o motor unificado `bgfx` substituiu o código duplicado antigo. Windows e Linux ainda são experimentais — se encontrares algum erro, abre um *Issue* com o ficheiro de log e o modelo da tua placa gráfica.

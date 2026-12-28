@@ -1,0 +1,57 @@
+name: Build Windows DXBC Shaders
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'codigo/src/pc/gfx/shaders/**'
+      - 'codigo/tools/compile_shaders.sh'
+
+jobs:
+  compile-desktop-shaders:
+    name: Compile DXBC + GLSL + SPIR-V shaders (Windows)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache bgfx shaderc binary
+        id: cache-shaderc
+        uses: actions/cache@v4
+        with:
+          path: C:/bgfx-build
+          key: bgfx-shaderc-win-9c4e632e
+
+      - name: Download and build bgfx shaderc
+        if: steps.cache-shaderc.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /c/bgfx-build
+          for spec in \
+            "bgfx=9c4e632e52d4b6691807b917c790f43a7a362e6e" \
+            "bx=c2be5e0797dcca980bbaa9cd78ad55b643108f6f" \
+            "bimg=a5c0eb2f4fbbdc65f9e985231c6c2b5329cebf39"; do
+            name=${spec%%=*}
+            rev=${spec#*=}
+            git init -q "/c/bgfx-build/$name"
+            git -C "/c/bgfx-build/$name" remote add origin "https://github.com/bkaradzic/$name.git"
+            git -C "/c/bgfx-build/$name" fetch -q --depth 1 --filter=blob:none origin "$rev"
+            git -C "/c/bgfx-build/$name" checkout -q --detach "$rev"
+          done
+          cd /c/bgfx-build/bgfx
+          ../bx/tools/bin/windows/genie.exe --with-tools vs2022
+          msbuild.exe .build/projects/vs2022/bgfx.sln /t:shaderc /p:Configuration=Release /p:Platform=x64 /m
+
+      - name: Compile all desktop shaders (DXBC, GLSL 430, SPIR-V)
+        run: |
+          bash codigo/tools/compile_shaders.sh /c/bgfx-build desktop
+
+      - name: Upload compiled gfx_bgfx_shaders.h artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gfx_bgfx_shaders_desktop
+          path: codigo/src/pc/gfx/gfx_bgfx_shaders.h
+          retention-days: 30
