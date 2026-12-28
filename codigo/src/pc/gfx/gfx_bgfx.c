@@ -25,6 +25,7 @@
 #include "../configfile.h"
 #include "../graphics_options.h"
 #include "gfx_bgfx.h"
+#include "gfx_pc.h"
 #ifdef __APPLE__
 #include "gfx_bgfx_shaders_mtl.h"
 #else
@@ -760,14 +761,22 @@ static void set_material(const struct HdMaterial *material) {
         values[2][1] = texture->wrap[0];
         values[2][2] = texture->wrap[1];
     }
+    float world_up[3];
+    gfx_pc_world_up(world_up);
+    values[2][3] = world_up[0];
+    values[3][2] = world_up[1];
+    values[3][3] = world_up[2];
     // Objects stay dry, because they move. Only what is soft can turn to mud, like the hills where grass grows on them.
     if (gSceneEffects.open_sky && material->mode != 4 && sScene.caster == 0) {
         const bool soil = texture->ground == GROUND_GRASS || texture->ground == GROUND_EARTH
                           || (texture->ground == GROUND_UNKNOWN && material == texture->overgrown);
-        values[4][0] = gSceneEffects.puddles;
-        values[4][1] = soil ? gSceneEffects.mud : 0.0f;
+        // Drain standing puddles smoothly when a bridge or moving platform tilts away from horizontal
+        float flat_obj = fminf(fmaxf((world_up[1] - 0.986f) / 0.010f, 0.0f), 1.0f);
+        values[4][0] = gSceneEffects.puddles * flat_obj;
+        values[4][1] = soil ? gSceneEffects.mud * flat_obj : 0.0f;
         values[4][2] = gSceneEffects.chosen_pools;
-        if (values[4][0] > 0.0f || values[4][1] > 0.0f) {
+        values[4][3] = gSceneEffects.puddles;
+        if (values[4][0] > 0.0f || values[4][1] > 0.0f || values[4][3] > 0.0f || gSceneEffects.wetness > 0.0f) {
             mirrored_sky(values[5]);
             for (int i = 0; i < 2; i++) {
                 values[6][i] = gSceneEffects.camera[2 * i];

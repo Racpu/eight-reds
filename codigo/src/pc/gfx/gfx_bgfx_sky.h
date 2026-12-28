@@ -153,27 +153,61 @@ static int add_fireflies(struct Lamp *list, float visible) {
 static void draw_lamps(const struct Target *from) {
     const struct SceneEffects *scene = &gSceneEffects;
     const struct SceneDay *day = &scene->day;
-    if (!scene->valid || !day->active || day->night <= 0.0f) {
+    const bool has_night = day->active && day->night > 0.0f;
+    const bool has_local = !day->active && day->num_lamps > 0;
+    if (!scene->valid || (!has_night && !has_local)) {
         return;
     }
     static struct Lamp list[MAX_SCENE_LAMPS + MAX_FIREFLIES];
     int count = 0;
-    float on = fminf(fmaxf((day->night - 0.15f) / 0.5f, 0.0f), 1.0f);
+    const float time = scene->particles.time;
+    float on = day->active ? fminf(fmaxf((day->night - 0.15f) / 0.5f, 0.0f), 1.0f) : 1.0f;
     for (int i = 0; i < day->num_lamps && on > 0.0f; i++) {
         const struct SceneLamp *lamp = &day->lamps[i];
-        float toward = 0.0f;
-        for (int a = 0; a < 3; a++) {
-            toward += (scene->camera[a] - lamp->position[a]) * lamp->facing[a];
+        bool point_torch = lamp->facing[0] == 0.0f && lamp->facing[1] == 0.0f && lamp->facing[2] == 0.0f;
+        bool lava_glow = lamp->facing[0] == 0.0f && lamp->facing[1] > 0.9f && lamp->facing[2] == 0.0f;
+        if (point_torch) {
+            float dx = scene->camera[0] - lamp->position[0];
+            float dz = scene->camera[2] - lamp->position[2];
+            float len = sqrtf(dx * dx + dz * dz);
+            float fx = len > 1.0f ? dx / len : 0.0f;
+            float fz = len > 1.0f ? dz / len : 1.0f;
+            float flicker = 0.54f + 0.10f * sinf(time * 6.8f + i * 2.3f) + 0.05f * sinf(time * 14.1f + i * 4.7f);
+            struct Lamp *l = &list[count++];
+            *l = (struct Lamp) {
+                .position = { lamp->position[0] - fx * 35.0f, lamp->position[1], lamp->position[2] - fz * 35.0f },
+                .reach = 620.0f,
+                .facing = { fx, 0.0f, fz },
+                .half_width = lamp->half_width,
+                .half_height = lamp->half_height,
+                .strength = flicker,
+            };
+        } else if (lava_glow) {
+            float pulse = 0.32f + 0.07f * sinf(time * 2.3f + i * 1.1f);
+            struct Lamp *l = &list[count++];
+            *l = (struct Lamp) {
+                .position = { lamp->position[0], lamp->position[1], lamp->position[2] },
+                .reach = 1100.0f,
+                .facing = { 0.0f, 1.0f, 0.0f },
+                .half_width = lamp->half_width,
+                .half_height = lamp->half_height,
+                .strength = pulse,
+            };
+        } else {
+            float toward = 0.0f;
+            for (int a = 0; a < 3; a++) {
+                toward += (scene->camera[a] - lamp->position[a]) * lamp->facing[a];
+            }
+            if (toward < 0.0f) {
+                continue; // On the other side of the castle
+            }
+            struct Lamp *l = &list[count++];
+            *l = (struct Lamp) { .reach = lamp->half_width * 3.4f, .half_width = lamp->half_width, .half_height = lamp->half_height, .strength = on };
+            memcpy(l->position, lamp->position, sizeof(l->position));
+            memcpy(l->facing, lamp->facing, sizeof(l->facing));
         }
-        if (toward < 0.0f) {
-            continue; // On the other side of the castle
-        }
-        struct Lamp *l = &list[count++];
-        *l = (struct Lamp) { .reach = lamp->half_width * 3.4f, .half_width = lamp->half_width, .half_height = lamp->half_height, .strength = on };
-        memcpy(l->position, lamp->position, sizeof(l->position));
-        memcpy(l->facing, lamp->facing, sizeof(l->facing));
     }
-    float fireflies = fminf(fmaxf((day->night - 0.5f) / 0.5f, 0.0f), 1.0f) * (1.0f - fminf(scene->wetness * 2.0f, 1.0f));
+    float fireflies = has_night ? fminf(fmaxf((day->night - 0.5f) / 0.5f, 0.0f), 1.0f) * (1.0f - fminf(scene->wetness * 2.0f, 1.0f)) : 0.0f;
     if (scene->particles.visible && !scene->underwater && fireflies > 0.0f) {
         count += add_fireflies(list + count, fireflies);
     }

@@ -23,9 +23,11 @@ uniform vec4 u_material[7]; // Repeat (2), mode, relief; wetness, time, metal, r
 #define COOL      u_material[2].x
 #define WRAP      u_material[2].yz
 #define LEVELS    u_material[3].xy
+#define WORLD_UP  vec3(u_material[2].w, u_material[3].z, u_material[3].w)
 #define PUDDLES   u_material[4].x
 #define MUD       u_material[4].y
 #define CHOSEN    u_material[4].z
+#define RAW_PUDDLES u_material[4].w
 #define SKY       u_material[5].rgb
 #define EYE       u_material[6].xy
 #define TRUE_SUN  u_material[6].zw
@@ -564,10 +566,12 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 
 	float pool = 0.0;
 	float mud = 0.0;
+	float stream = 0.0;
 	vec2 on_map = vec2_splat(0.0);
-	float level_up = n.y; // Not the rounded one, which is far off where lawns are made of few large triangles
+	vec3 world_up = dot(WORLD_UP, WORLD_UP) > 0.5 ? normalize(WORLD_UP) : vec3(0.0, 1.0, 0.0);
+	float level_up = dot(n, world_up); // True world flatness, including tilting bridges and moving platforms
 	BRANCH
-	if ((PUDDLES > 0.0 || MUD > 0.0) && level_up > 0.90)
+	if ((PUDDLES > 0.0 || MUD > 0.0) && level_up > 0.93)
 	{
 		on_map = in_world(p, camera, sun);
 		float hollow = hollows(on_map, CHOSEN);
@@ -576,7 +580,7 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 		pool = pool_at(hollow - (l.height - 0.5) * 0.03, level_up, PUDDLES, blur);
 		mud = mud_at(hollow + (l.height - 0.5) * 0.05, level_up, MUD, blur) * (two ? saturate(green + 0.6) * 0.4 + 0.6 : 1.0);
 		float edge = 0.86 - 0.20 * PUDDLES;
-		l.color *= 1.0 - 0.24 * smoothstep(edge - 0.07, edge, hollow) * smoothstep(0.95, 0.985, level_up) * saturate(PUDDLES * 5.0);
+		l.color *= 1.0 - 0.24 * smoothstep(edge - 0.07, edge, hollow) * smoothstep(0.980, 0.996, level_up) * saturate(PUDDLES * 5.0);
 		BRANCH
 		if (mud > 0.0)
 		{
@@ -597,6 +601,29 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 		l.color *= 1.0 - 0.34 * pool;
 		l.slope *= 1.0 - 0.9 * pool;
 		l.shadow = mix(l.shadow, 1.0, 0.7 * pool);
+	}
+	// On tilted wet surfaces and tilting bridges, water runs downhill in glistening rivulets instead of pooling
+	float runoff_wet = max(WETNESS, RAW_PUDDLES * 0.85);
+	float slope_amt = smoothstep(0.994, 0.955, level_up) * smoothstep(0.28, 0.58, level_up) * runoff_wet;
+	BRANCH
+	if (slope_amt > 0.005)
+	{
+		vec3 down_raw = n * level_up - world_up;
+		float down_len = length(down_raw);
+		if (down_len > 0.005)
+		{
+			vec3 downhill = down_raw / down_len;
+			vec3 across = normalize(cross(n, downhill));
+			float flow_speed = 1.15 + 2.6 * saturate((1.0 - level_up) * 8.0);
+			float u_s = dot(p, across);
+			float v_s = dot(p, downhill);
+			float wobble = 0.45 * noise3(vec3(u_s / 55.0, v_s / 120.0, 3.0)) + (l.height - 0.5) * 0.45;
+			float s1 = noise3(vec3(u_s / 24.0 + wobble, v_s / 135.0 - TIME * flow_speed, 17.0));
+			float s2 = noise3(vec3(u_s / 14.0 - wobble * 0.7, v_s / 85.0 - TIME * (flow_speed * 1.35) + 4.3, 41.0));
+			stream = smoothstep(0.54, 0.78, s1 * 0.65 + s2 * 0.45) * slope_amt * saturate(1.6 - away / 2200.0) * (1.0 - pool);
+			l.color *= 1.0 - 0.20 * stream;
+			l.slope *= 1.0 - 0.65 * stream;
+		}
 	}
 
 	Surface made;
@@ -637,9 +664,13 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 	if (WETNESS > 0.0)
 	{
 		// Rain makes the ground darker and shiny
-		float wet = WETNESS * smoothstep(0.2, 0.8, n.y);
+		float wet = WETNESS * smoothstep(0.2, 0.8, level_up);
 		made.color *= 1.0 - 0.16 * wet;
 		made.shine += wet * (0.35 * pow(facing, 40.0) + 0.22 * glancing * (1.0 - 0.7 * l.height)) * vec3(0.85, 0.92, 1.0);
+	}
+	if (stream > 0.0)
+	{
+		made.shine += stream * (0.48 * pow(facing, 55.0) + 0.30 * glancing) * mix(vec3(0.85, 0.92, 1.0), SKY, 0.45);
 	}
 	if (mud > 0.0)
 	{

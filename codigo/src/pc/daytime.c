@@ -4,9 +4,11 @@
 #include <string.h>
 
 #include "sm64.h"
+#include "behavior_data.h"
 #include "game/area.h"
 #include "game/ingame_menu.h"
 #include "game/level_update.h"
+#include "game/object_list_processor.h"
 
 #include "daytime.h"
 #include "graphics_options.h"
@@ -123,6 +125,73 @@ static bool has_day_and_night(void) {
     return false;
 }
 
+static void collect_local_lamps(struct SceneDay *day) {
+    day->num_lamps = 0;
+    if (!gCanDrawClouds || !configBloom || gCurrentArea == NULL || gMarioState == NULL) {
+        return;
+    }
+
+    // Collect live flame/torch objects in the current level (BBH, HMC, SSL, LLL, BITFS, etc.)
+    const BehaviorScript *flame1 = segmented_to_virtual(bhvFlame);
+    const BehaviorScript *flame2 = segmented_to_virtual(bhvFlameLargeBurningOut);
+    const f32 px = gMarioState->pos[0], py = gMarioState->pos[1], pz = gMarioState->pos[2];
+    f32 bestDist[MAX_SCENE_LAMPS];
+    const s32 lists[2] = { OBJ_LIST_LEVEL, OBJ_LIST_DEFAULT };
+
+    for (s32 l = 0; l < 2; l++) {
+        struct ObjectNode *head = &gObjectLists[lists[l]];
+        for (struct Object *obj = (struct Object *) head->next; (struct ObjectNode *) obj != head; obj = (struct Object *) obj->header.next) {
+            if (!(obj->activeFlags & ACTIVE_FLAG_ACTIVE)) {
+                continue;
+            }
+            if (obj->behavior != flame1 && obj->behavior != flame2) {
+                continue;
+            }
+            f32 dx = obj->oPosX - px, dy = obj->oPosY - py, dz = obj->oPosZ - pz;
+            f32 dist2 = dx * dx + dy * dy + dz * dz;
+            if (dist2 > 4500.0f * 4500.0f) {
+                continue;
+            }
+            s32 slot = day->num_lamps;
+            if (slot == MAX_SCENE_LAMPS) {
+                slot = 0;
+                for (s32 k = 1; k < MAX_SCENE_LAMPS; k++) {
+                    if (bestDist[k] > bestDist[slot]) {
+                        slot = k;
+                    }
+                }
+                if (bestDist[slot] <= dist2) {
+                    continue;
+                }
+            } else {
+                day->num_lamps++;
+            }
+            bestDist[slot] = dist2;
+            // Zero facing signals an omnidirectional flickering firelight in draw_lamps()
+            day->lamps[slot] = (struct SceneLamp) {
+                .position = { obj->oPosX, obj->oPosY + 35.0f, obj->oPosZ },
+                .facing = { 0.0f, 0.0f, 0.0f },
+                .half_width = 16.0f,
+                .half_height = 20.0f,
+            };
+        }
+    }
+
+    // Add warm upward volcanic bounce glow in Lethal Lava Land, Fire Sea, and Bowser 2
+    if ((gCurrLevelNum == LEVEL_LLL || gCurrLevelNum == LEVEL_BITFS || gCurrLevelNum == LEVEL_BOWSER_2)
+        && day->num_lamps < MAX_SCENE_LAMPS) {
+        f32 lavaY = gCurrLevelNum == LEVEL_BITFS ? -3020.0f : 20.0f;
+        if (fabsf(py - lavaY) < 1800.0f) {
+            day->lamps[day->num_lamps++] = (struct SceneLamp) {
+                .position = { px, lavaY, pz },
+                .facing = { 0.0f, 1.0f, 0.0f },
+                .half_width = 24.0f,
+                .half_height = 24.0f,
+            };
+        }
+    }
+}
+
 void daytime_update(void) {
     struct SceneDay *day = &gSceneEffects.day;
     // The story begins and ends by day
@@ -142,7 +211,7 @@ void daytime_update(void) {
         day->shadow = 1.0f;
         day->night = 0.0f;
         day->light[0] = day->light[1] = day->light[2] = 1.0f;
-        day->num_lamps = 0;
+        collect_local_lamps(day);
         return;
     }
 
