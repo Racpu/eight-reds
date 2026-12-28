@@ -281,9 +281,9 @@ levels/ssl/9.rgba16 own .02 metal .45 .25
 levels/totwc/0.rgba16 own .02
 levels/totwc/1.rgba16 own .02
 levels/totwc/2.rgba16 own .02
-levels/ttc/0.rgba16 own .024 on brass .50 metal .90 .05
-levels/ttc/1.rgba16 own .024 on brass .45
-levels/ttc/2.rgba16 own .024 on brass .45
+levels/ttc/0.rgba16 own .016 metal .76 .14
+levels/ttc/1.rgba16 detail brown_planks_03 .80
+levels/ttc/2.rgba16 own .010 metal .65 .10
 levels/ttm/1.rgba16 own .02
 levels/ttm/2.rgba16 own .02
 levels/ttm/4.rgba16 own .02
@@ -353,22 +353,23 @@ textures/inside/inside_castle_textures.05800.rgba16 own .020 on wetstone .28
 textures/inside/inside_castle_textures.06000.rgba16 own .022
 textures/inside/inside_castle_textures.08800.rgba16 own .02
 textures/inside/inside_castle_textures.0B800.rgba16 own .014 on plaster .20
-textures/machine/ttc_textures.00000.rgba16 own .024 on brass .50 metal .90 .05
-textures/machine/ttc_textures.00800.rgba16 own .024 on brass .45
-textures/machine/ttc_textures.01000.rgba16 own .024 on brass .50 metal .90 .05
-textures/machine/ttc_textures.02000.rgba16 own .024 on brass .50 metal .90 .05
-textures/machine/ttc_textures.02800.rgba16 own .024 on brass .45
-textures/machine/ttc_textures.03000.rgba16 own .024 on brass .45
-textures/machine/ttc_textures.03800.rgba16 own .02 metal .70 .15 cool
-textures/machine/ttc_textures.04000.rgba16 own .024 on brass .50 metal .90 .05
-textures/machine/ttc_textures.05000.rgba16 own .024 on brass .50 metal .90 .05
-textures/machine/ttc_textures.05800.rgba16 own .024 on brass .45
-textures/machine/ttc_textures.06000.rgba16 own .024 on brass .50 metal .90 .05
-textures/machine/ttc_textures.06800.rgba16 own .024 on brass .50 metal .90 .05
-textures/machine/ttc_textures.07000.rgba16 own .024 on brass .50 metal .90 .05
-textures/machine/ttc_textures.07800.rgba16 own .024 on brass .50 metal .90 .05
-textures/machine/ttc_textures.08000.rgba16 own .02
-textures/machine/ttc_textures.08400.rgba16 own .02
+textures/machine/ttc_textures.00000.rgba16 own .014 metal .68 .18
+textures/machine/ttc_textures.00800.rgba16 own .010 metal .78 .10
+textures/machine/ttc_textures.01000.rgba16 own .014 metal .74 .16
+textures/machine/ttc_textures.01800.rgba16 own .010 metal .80 .10
+textures/machine/ttc_textures.02000.rgba16 own .016 metal .74 .16
+textures/machine/ttc_textures.02800.rgba16 own .012
+textures/machine/ttc_textures.03000.rgba16 own .012
+textures/machine/ttc_textures.03800.rgba16 own .014 metal .72 .18 cool
+textures/machine/ttc_textures.04000.rgba16 own .014 metal .74 .16
+textures/machine/ttc_textures.05000.rgba16 own .012 metal .72 .14
+textures/machine/ttc_textures.05800.rgba16 own .014 metal .75 .16 cool
+textures/machine/ttc_textures.06000.rgba16 own .012 metal .72 .18 cool
+textures/machine/ttc_textures.06800.rgba16 detail brown_planks_03 .80
+textures/machine/ttc_textures.07000.rgba16 own .014 metal .70 .18
+textures/machine/ttc_textures.07800.rgba16 detail brown_planks_03 .80
+textures/machine/ttc_textures.08000.rgba16 own .012 metal .70 .16
+textures/machine/ttc_textures.08400.rgba16 own .010
 textures/mountain/ttm_textures.00800.rgba16 own .02
 textures/mountain/ttm_textures.01800.rgba16 own .02
 textures/mountain/ttm_textures.02800.rgba16 own .02

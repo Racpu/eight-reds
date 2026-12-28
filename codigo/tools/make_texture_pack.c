@@ -493,15 +493,13 @@ static float darkwood_at(float u, float v, float *rgb, float *rough) {
 static float brass_at(float u, float v, float *rgb, float *rough) {
     float brushed = 0.65f * value_noise(u, v, 8, 384, 607) + 0.35f * value_noise(u, v, 24, 768, 619);
     float patina = layered_noise(u, v, 6, 6, 4, 631);
-    float gu = fmodf(u * 2.0f, 1.0f), gv = fmodf(v * 2.0f, 1.0f);
-    float seam = smooth_between(0.010f, 0.032f, fminf(fminf(gu, 1.0f - gu), fminf(gv, 1.0f - gv)));
     float scratch = scratches_at(u, v);
-    float light = (0.76f + 0.20f * brushed + 0.12f * (patina - 0.5f) + 0.14f * scratch) * (0.55f + 0.45f * seam);
+    float light = 0.80f + 0.16f * brushed + 0.10f * (patina - 0.5f) + 0.10f * scratch;
     rgb[0] = fminf(1.0f, light * 1.00f);
     rgb[1] = fminf(1.0f, light * 0.87f);
     rgb[2] = fminf(1.0f, light * 0.58f);
-    if (rough != NULL) *rough = fminf(1.0f, 0.18f + 0.48f * (1.0f - seam) + 0.28f * patina);
-    return 0.25f + 0.65f * seam + 0.06f * brushed - 0.12f * scratch;
+    if (rough != NULL) *rough = fminf(1.0f, 0.22f + 0.26f * patina);
+    return 0.52f + 0.14f * (brushed - 0.5f) - 0.12f * scratch;
 }
 
 static float basalt_at(float u, float v, float *rgb, float *rough) {
