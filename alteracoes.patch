@@ -1,5 +1,5 @@
 diff --git a/Makefile b/Makefile
-index cfac1e8..1f4cc19 100644
+index cfac1e8..e501f14 100644
 --- a/Makefile
 +++ b/Makefile
 @@ -4,0 +5,5 @@ include util.mk
@@ -128,7 +128,7 @@ index cfac1e8..1f4cc19 100644
 +
 +# Self-contained application bundle
 +app: $(EXE)
-+	$(TOOLS_DIR)/make_macos_app.sh $(EXE) $(APP) $(SDL2_PREFIX)/lib $(MACOS_MIN_VERSION)
++	bash $(TOOLS_DIR)/make_macos_app.sh $(EXE) $(APP) $(SDL2_PREFIX)/lib $(MACOS_MIN_VERSION)
 +endif
 @@ -948 +1048 @@ endif
 -.PHONY: all clean distclean default diff test load libultra

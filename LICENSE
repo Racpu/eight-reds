@@ -1,6 +1,10 @@
+Esta licença cobre apenas o launcher e o código próprio deste projeto (a pasta codigo e as linhas acrescentadas em
+alteracoes.patch). Não cobre o código do sm64-port, em que as alterações se aplicam, nem as texturas, os
+modelos ou qualquer conteúdo da Nintendo. Ver CREDITOS.txt.
+
 MIT License
 
-Copyright (c) 2026 Filipe Carreto
+Copyright (c) 2026 os autores do Eight Reds
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

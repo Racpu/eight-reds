@@ -15,3 +15,18 @@
 # Sistema
 .DS_Store
 Thumbs.db
+
+# Imagens, sons, programas e definicoes: nunca entram aqui
+*.rom
+*.bin
+*.dylib
+*.zip
+*.7z
+*.o
+*.png
+*.jpg
+*.wav
+*.aiff
+*.m64
+sm64config.txt
+__pycache__/

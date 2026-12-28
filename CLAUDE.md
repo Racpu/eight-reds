@@ -1,6 +1,6 @@
 # Eight Reds: contexto para o Claude
 
-Port de fãs do SM64 para Mac (Metal) e Windows (experimental), feito sobre o [sm64-port](https://github.com/sm64-port/sm64-port). Responde em português de Portugal, de forma simples e curta.
+Port de fãs do SM64 para Mac (Metal) e Windows (bgfx, experimental), feito sobre o [sm64-port](https://github.com/sm64-port/sm64-port). Responde em português de Portugal, de forma simples e curta.
 
 ## Regras
 
@@ -47,14 +47,14 @@ No Mac, a pasta de trabalho tem scripts próprios que geram este repositório e 
 ## Estado
 
 - Mac: completo e testado.
-- Windows: OpenGL + SDL. Ainda não foi compilado nem testado num PC. **É o primeiro passo:** compilar, corrigir erros, e confirmar imagem, som, 60 FPS, teclado, rato, câmara livre, ecrã inteiro, comando e se as definições se mantêm.
+- Windows: SDL + bgfx (`gfx/gfx_bgfx.c`), com DirectX 11, DirectX 12, OpenGL e Vulkan, e "Motor grafico" no menu. "OpenGL antigo" usa o `gfx_opengl.c`. Feito e testado num PC com Windows 11 e placa AMD.
+- O bgfx é descarregado e compilado por `lancador/bgfx_windows.sh`, em `C:\eight-reds-bgfx`. Os shaders estão em `gfx/shaders`; depois de os mudar, correr `tools/compile_shaders.sh`.
 - Não há no Windows: texturas e modelos HD, relevo, relva e árvores 3D, água realista, sombras reais, dia e noite, poças, pegadas, brilho.
 
-## A seguir, depois do teste
+## A seguir
 
-Motor novo com [bgfx](https://github.com/bkaradzic/bgfx), para DirectX 11, DirectX 12, OpenGL 4.3 e Vulkan:
+A fase 1 (jogo base nos quatro motores, com escolha no menu) está feita. Faltam, sobre o bgfx:
 
-1. Jogo base nos quatro, com "Motor gráfico" no menu. A troca aplica-se ao reiniciar, e passa para outro se um falhar.
 2. Texturas e modelos HD. 3. Relva, árvores, sombras e água. 4. Céu, dia e noite, poças, partículas, brilho. 5. Velocidade e comparação com o Mac.
 
-O bgfx ainda não foi descarregado. A versão de Mac continua com o Metal actual.
+A versão de Mac continua com o Metal actual.

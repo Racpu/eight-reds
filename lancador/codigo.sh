@@ -36,12 +36,20 @@ arvore_de() { # sm64-port + codigo + alteracoes de uma pasta
     g read-tree "$BASE"
     g apply --cached --unidiff-zero --whitespace=nowarn "$1/alteracoes.patch" || falha "Não foi possível aplicar $1/alteracoes.patch"
     (cd "$1/codigo" && GIT_WORK_TREE=$PWD g add -f --ignore-removal -- . ':(exclude,glob)**/.DS_Store' ':(exclude,glob)**/Thumbs.db')
+    com_permissao "$1/codigo"
     g write-tree
+}
+com_permissao() { # O Windows nao guarda a permissao para correr: tem-na os nossos ficheiros que comecam por #!
+    local f
+    g diff --cached --name-only --diff-filter=A -z "$BASE" | while IFS= read -r -d '' f; do
+        if [ "$(head -c 2 "$1/$f" 2>/dev/null | tr -d '\0')" = "#!" ]; then printf '100755 %s\t%s\0' "$(g rev-parse ":$f")" "$f"; fi
+    done | g update-index -z --index-info
 }
 arvore_actual() {
     rm -f "$GIT_INDEX_FILE"
     g read-tree "$BASE"
     (cd "$CODIGO" && g add -A -- . ':(exclude,glob)**/.DS_Store' ':(exclude,glob)**/Thumbs.db' ':(exclude)lancador' ':(exclude)github' ':(exclude)README.md' ':(exclude).gitignore' ':(exclude)compilar_mac.command')
+    com_permissao "$CODIGO"
     g write-tree
 }
 guardar_estado() {
