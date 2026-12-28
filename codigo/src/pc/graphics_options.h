@@ -229,6 +229,7 @@ struct SceneEffects {
     float wind;                 // 0 to 1
     float snow;                 // 0 to 1: lies on what is outside
     float clouds;               // 0 to 1: the sky is closed
+    float cloud_cover;          // 0 to 1: fair-weather cloud amount (0 = clear cloudless sky)
     float cloud_travel[2], cloud_step[2]; // In sizes of a cloud, and per update
     float sky_turn, sky_turn_step; // Of the picture of the sky, in units of 65536 for a whole turn
     float dust;                 // 0 to 1: sand in the air

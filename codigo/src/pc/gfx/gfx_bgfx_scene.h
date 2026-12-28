@@ -384,7 +384,7 @@ static void gfx_bgfx_scene_end(void) {
             under[i] *= fminf(scene->day.light[i], 1.0f);
         }
         air[0] = scene->particles.water_level;
-        air[1] = scene->open_sky && scene->day.night < 0.5f;
+        air[1] = scene->open_sky && scene->day.night < 0.5f && scene->clouds < 0.75f;
     }
     air[3] = shadows;
     const struct Target *from = sScene.samples > 1 ? &sScene.copy : &sScene.scene;
@@ -417,10 +417,39 @@ static void gfx_bgfx_scene_end(void) {
         if (configBloom && !scene->underwater && scene->castle_sun[3] > 0.0f) {
             memcpy(effects[3], scene->castle_sun, sizeof(effects[3]));
         } else if (scene->open_sky && scene->day.active) {
-            // Outdoors, pass the true visible Sun disc direction so god rays lock cleanly onto the Sun
-            effects[3][0] = scene->day.sun[0];
-            effects[3][1] = scene->day.sun[1];
-            effects[3][2] = scene->day.sun[2];
+            // Outdoors, match sky.sh's exact visible Sun disc direction (including skybox horizon beside() shift at sunset/dawn)
+            float sx = scene->day.sun[0], sy = scene->day.sun[1], sz = scene->day.sun[2];
+            float t_low = fminf(fmaxf((sy - 0.30f) / 0.25f, 0.0f), 1.0f);
+            float low = 1.0f - (t_low * t_low * (3.0f - 2.0f * t_low));
+            if (low > 0.001f && scene->tan_half_fov > 0.01f) {
+                float ax[3] = { scene->axes[0][0], scene->axes[0][1], -scene->axes[0][2] };
+                float ay[3] = { scene->axes[1][0], scene->axes[1][1], -scene->axes[1][2] };
+                float az[3] = { scene->axes[2][0], scene->axes[2][1], -scene->axes[2][2] };
+                float vx = sx * ax[0] + sy * ay[0] + sz * az[0];
+                float vy = sx * ax[1] + sy * ay[1] + sz * az[1];
+                float vz = sx * ax[2] + sy * ay[2] + sz * az[2];
+                if (vz > 0.08f) {
+                    float pitch = asinf(fminf(fmaxf(-scene->axes[1][2], -1.0f), 1.0f)) * 57.29578f;
+                    float center = (fminf(fmaxf(4.0f * pitch + 600.0f, 240.0f), 960.0f) - 600.0f) / 120.0f;
+                    float len_xz = sqrtf(sx * sx + sz * sz);
+                    float at_y_true = vy / (vz * scene->tan_half_fov);
+                    float at_y_sky = sy / (fmaxf(len_xz, 0.01f) * scene->tan_half_fov) - center;
+                    float v_x = vx / vz;
+                    float v_y = (at_y_true + (at_y_sky - at_y_true) * low) * scene->tan_half_fov;
+                    float rx = v_x * ax[0] + v_y * ax[1] + ax[2];
+                    float ry = v_x * ay[0] + v_y * ay[1] + ay[2];
+                    float rz = v_x * az[0] + v_y * az[1] + az[2];
+                    float rlen = sqrtf(rx * rx + ry * ry + rz * rz);
+                    if (rlen > 0.001f) {
+                        sx = rx / rlen;
+                        sy = ry / rlen;
+                        sz = rz / rlen;
+                    }
+                }
+            }
+            effects[3][0] = sx;
+            effects[3][1] = sy;
+            effects[3][2] = sz;
             effects[3][3] = 0.0f;
         }
     }

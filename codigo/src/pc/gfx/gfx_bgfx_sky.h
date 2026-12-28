@@ -65,6 +65,7 @@ static void gfx_bgfx_draw_sky(int background) {
     memcpy(u[1], looks[background].top, sizeof(looks[0].top));
     memcpy(u[2], looks[background].horizon, sizeof(u[2]));
     memcpy(u[3], looks[background].cloud, sizeof(u[3]));
+    u[3][3] *= configClouds ? fminf(fmaxf(scene->cloud_cover, 0.0f), 1.0f) : 0.0f;
     memcpy(u[4], scene->haze_color, sizeof(scene->haze_color));
     for (int a = 0; a < 2; a++) {
         u[5][a] = scene->cloud_travel[a] - scene->cloud_step[a] * back;
@@ -77,7 +78,7 @@ static void gfx_bgfx_draw_sky(int background) {
         u[1][3] = day->night;
         memcpy(u[2], day->horizon, sizeof(day->horizon));
         memcpy(u[3], day->cloud, sizeof(day->cloud));
-        u[3][3] = configClouds ? u[3][3] * (1.0f - 0.35f * day->night) : 0.0f;
+        u[3][3] *= (1.0f - 0.35f * day->night);
         u[4][3] = day->bright;
         memcpy(u[6], day->under, sizeof(day->under));
         // Rain clouds are dark below too
@@ -89,11 +90,12 @@ static void gfx_bgfx_draw_sky(int background) {
         memcpy(u[9], day->moon, sizeof(day->moon));
     }
     // Natural rainbow after rain showers (while puddles glisten and sun returns) or during light sunshowers
-    if (scene->open_sky && scene->snow <= 0.0f && configRain && configClouds && configWeather != 1 && day->night < 0.38f) {
+    if (scene->open_sky && scene->snow <= 0.0f && configRain && configWeather != 1 && day->night < 0.38f) {
         const float day_vis = fmaxf(0.0f, 1.0f - day->night / 0.38f);
+        const float sun_up = day->active ? fminf(fmaxf((day->sun[1] + 0.02f) / 0.16f, 0.0f), 1.0f) : 1.0f;
         const float post_rain = fminf(1.0f, scene->puddles * 1.45f) * fmaxf(0.0f, 1.0f - scene->wetness * 1.35f);
         const float sunshower = fmaxf(0.0f, 1.0f - fabsf(scene->wetness - 0.28f) / 0.26f) * (1.0f - 0.50f * scene->clouds);
-        u[9][3] = fminf(1.0f, fmaxf(post_rain, sunshower * 0.85f)) * day_vis;
+        u[9][3] = fminf(1.0f, fmaxf(post_rain, sunshower * 0.85f)) * day_vis * sun_up;
     }
 
     if (kind == SKY_AMONG_CLOUDS) {

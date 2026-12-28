@@ -127,27 +127,32 @@ vec4 usual_sky(vec2 at, vec3 top, vec4 horizon, vec4 cloud)
 		c = mix(c, HAZE * 0.75, 0.85 * STORM);
 		float alpha = max(horizon.a, STORM);
 
-		// Separate clouds, until they close
-		float n = puffs(l.q, l.footprint, SKY_TIME, 6);
-		float toward_sun = puffs(l.q + SUN.xz * 0.16, l.footprint, SKY_TIME, 4);
-		float limit = mix(0.60 - 0.22 * cloud.a, 0.12, STORM);
-		float cover = smoothstep(limit, limit + mix(0.10, 0.30, STORM), n);
-		float lit = saturate(0.62 + (n - toward_sun) * 2.6);
-		float thick = smoothstep(limit + 0.08, limit + 0.34, n);
-		vec3 white = mix(cloud.rgb * vec3(0.66, 0.74, 0.88), cloud.rgb, lit) * (1.0 - 0.08 * thick);
-		white += vec3_splat(clear * 0.20 * pow(toward, 9.0) * (1.0 - thick));
-		float dark = 0.4;
+		// Separate clouds that can also clear away completely into a crisp cloudless sky
+		float cover = 0.0;
 		BRANCH
-		if (STORM > 0.05)
+		if (cloud.a > 0.001 || STORM > 0.001)
 		{
-			dark = rain_clouds(l, lit);
+			float n = puffs(l.q, l.footprint, SKY_TIME, 6);
+			float toward_sun = puffs(l.q + SUN.xz * 0.16, l.footprint, SKY_TIME, 4);
+			float limit = mix(0.76 - 0.38 * cloud.a, 0.12, STORM);
+			cover = smoothstep(limit, limit + mix(0.10, 0.30, STORM), n) * mix(smoothstep(0.0, 0.22, cloud.a), 1.0, STORM);
+			float lit = saturate(0.62 + (n - toward_sun) * 2.6);
+			float thick = smoothstep(limit + 0.08, limit + 0.34, n);
+			vec3 white = mix(cloud.rgb * vec3(0.66, 0.74, 0.88), cloud.rgb, lit) * (1.0 - 0.08 * thick);
+			white += vec3_splat(clear * 0.20 * pow(toward, 9.0) * (1.0 - thick));
+			float dark = 0.4;
+			BRANCH
+			if (STORM > 0.05)
+			{
+				dark = rain_clouds(l, lit);
+			}
+			vec3 rain = mix(vec3(0.90, 0.97, 1.10) * dark, vec3(0.70, 0.73, 0.82) + vec3_splat(0.45 * (dark - 0.35)), SNOWS);
+			float distant = 1.0 - smoothstep(0.10, 0.42, l.up);
+			rain = mix(rain, HAZE * mix(0.72, 0.95, SNOWS), 0.6 * distant);
+			vec3 color = mix(white, rain, smoothstep(0.05, 0.75, STORM));
+			cover *= mix(1.0 - 0.45 * distant, 1.0, STORM);
+			c = mix(c, color, cover);
 		}
-		vec3 rain = mix(vec3(0.90, 0.97, 1.10) * dark, vec3(0.70, 0.73, 0.82) + vec3_splat(0.45 * (dark - 0.35)), SNOWS);
-		float distant = 1.0 - smoothstep(0.10, 0.42, l.up);
-		rain = mix(rain, HAZE * mix(0.72, 0.95, SNOWS), 0.6 * distant);
-		vec3 color = mix(white, rain, smoothstep(0.05, 0.75, STORM));
-		cover *= mix(1.0 - 0.45 * distant, 1.0, STORM);
-		c = mix(c, color, cover);
 		float bow_alpha = 0.0;
 		BRANCH
 		if (RAINBOW > 0.005 && l.d.y > 0.01)
@@ -327,13 +332,13 @@ vec4 day_sky(vec2 at, vec3 behind)
 	c = mix(c, HAZE * 0.75, 0.85 * STORM);
 
 	BRANCH
-	if ((CLOUD.a > 0.0 || STORM > 0.0) && edge > 0.0)
+	if ((CLOUD.a > 0.001 || STORM > 0.001) && edge > 0.0)
 	{
 		float n = puffs(l.q, l.footprint, SKY_TIME, 6);
 		vec3 from = normalize(vec3(SUN.x, 0.0, SUN.z) + vec3_splat(0.0001));
 		float toward_sun = puffs(l.q + from.xz * 0.11, l.footprint, SKY_TIME, 4);
-		float limit = mix(0.60 - 0.22 * CLOUD.a, 0.12, STORM);
-		float cover = smoothstep(limit, limit + mix(0.10, 0.30, STORM), n);
+		float limit = mix(0.76 - 0.38 * CLOUD.a, 0.12, STORM);
+		float cover = smoothstep(limit, limit + mix(0.10, 0.30, STORM), n) * mix(smoothstep(0.0, 0.22, CLOUD.a), 1.0, STORM);
 		float lit = saturate(0.62 + (n - toward_sun) * 2.6);
 		float thick = smoothstep(limit + 0.08, limit + 0.34, n);
 		vec3 white = mix(UNDER, CLOUD.rgb, lit) * (1.0 - 0.08 * thick);

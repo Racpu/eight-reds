@@ -274,14 +274,19 @@ static void update_atmosphere_extras(const struct SceneDay *day) {
     } else {
         gSceneEffects.heat_haze = 0.0f;
     }
-    // Outdoor golden atmospheric sunbeams (strongest in sunny daytime & warm sunset)
+    // Outdoor golden atmospheric sunbeams (strongest on clear/partly cloudy days & warm sunsets)
     if (configBloom && gSceneEffects.open_sky && !gSceneEffects.underwater) {
+        f32 clouds = gSceneEffects.clouds < 0.0f ? 0.0f : (gSceneEffects.clouds > 1.0f ? 1.0f : gSceneEffects.clouds);
         f32 dayVis = day->active ? (1.0f - day->night) * smooth(-0.02f, 0.14f, day->sun[1]) : 1.0f;
         f32 sunsetBoost = day->active ? (1.0f + 0.45f * smooth(0.50f, 0.15f, day->sun[1])) : 1.0f;
-        gSceneEffects.god_rays = 0.55f * dayVis * sunsetBoost * (1.0f - 0.75f * gSceneEffects.clouds);
+        gSceneEffects.god_rays = 0.55f * dayVis * sunsetBoost * (1.0f - 0.82f * clouds);
     } else {
         gSceneEffects.god_rays = 0.0f;
     }
+}
+
+void daytime_update_atmosphere(void) {
+    update_atmosphere_extras(&gSceneEffects.day);
 }
 
 void daytime_update(void) {
@@ -299,6 +304,7 @@ void daytime_update(void) {
     if (!day->active) {
         static const f32 usual[3] = { 0.4823f, 0.7436f, 0.4723f };
         memcpy(day->light_from, usual, sizeof(usual));
+        memcpy(day->sun, usual, sizeof(usual));
         day->lean[0] = 0.42f, day->lean[1] = 0.40f;
         day->shadow = 1.0f;
         day->night = 0.0f;
@@ -343,7 +349,8 @@ void daytime_update(void) {
     day->bright = grey > 1.0f ? 1.0f : grey;
 
     f32 angle, height;
-    sun_at(t > 0.95f ? t - 1.0f : t, day->sun);
+    // Switch to the next day's rising-east arc at deep midnight (0.85) so dawn glows smoothly in the East
+    sun_at(t > 0.85f ? t - 1.0f : t, day->sun);
     moon_at(t, &angle, &height);
     direction(angle, height, day->moon);
 

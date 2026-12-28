@@ -212,27 +212,56 @@ static f32 target_intensity(const struct LevelWeather *w) {
     return sRange[w->kind].calm + (sRange[w->kind].strong - sRange[w->kind].calm) * strength;
 }
 
-// They come before the rain, and stay for a while after it
+// They come before the rain, stay for a while after it, and also clear naturally into cloudless skies
 static void update_clouds(const struct LevelWeather *w) {
     static s16 level, area;
-    f32 target = 0.0f, wind = w != NULL && configWind ? w->wind * (0.55f + 0.6f * sIntensity) : 3.0f;
+    f32 target = 0.0f, coverTarget = 0.0f;
+    f32 wind = w != NULL && configWind ? w->wind * (0.55f + 0.6f * sIntensity) : 3.0f;
 
     if (w != NULL && w->kind == WEATHER_RAIN) {
         f32 coming = !w->constant && configWeather == WEATHER_AUTO && configRain && target_intensity(w) > 0.0f ? 0.8f : 0.0f;
         target = MAX(clamp01(sIntensity * 1.7f), coming);
+        if (configClouds && configWeather != WEATHER_OFF) {
+            if (w->constant) {
+                coverTarget = 1.0f;
+            } else if (gCurrCreditsEntry != NULL || (gMarioState != NULL && gMarioState->action == ACT_INTRO_CUTSCENE)) {
+                coverTarget = 0.55f;
+            } else {
+                // Cycles naturally between completely clear cloudless skies (~35%), light wisps, and partly cloudy
+                f32 skyNoise = slow_noise(sTime / (30.0f * 95.0f), (u32) w->level + 73u);
+                coverTarget = clamp01((skyNoise - 0.34f) / 0.48f);
+                coverTarget = MAX(coverTarget, MAX(coming, clamp01(sIntensity * 1.5f)));
+            }
+        }
     } else if (w != NULL && w->kind == WEATHER_SNOW) {
         target = clamp01(sIntensity * 1.2f - 0.2f) * 0.9f;
+        if (configClouds && configWeather != WEATHER_OFF) {
+            f32 skyNoise = slow_noise(sTime / (30.0f * 90.0f), (u32) w->level + 73u);
+            coverTarget = MAX(clamp01((skyNoise - 0.25f) / 0.55f), clamp01(sIntensity * 1.3f));
+        }
+    } else if (w != NULL && w->kind == WEATHER_SAND) {
+        if (configClouds && configWeather != WEATHER_OFF) {
+            // Mostly clear cloudless desert sky with occasional thin high clouds
+            f32 skyNoise = slow_noise(sTime / (30.0f * 110.0f), (u32) w->level + 73u);
+            coverTarget = clamp01((skyNoise - 0.58f) / 0.38f) * 0.65f;
+        }
+    } else if (w != NULL && w->kind != WEATHER_NONE && configClouds && configWeather != WEATHER_OFF) {
+        coverTarget = 0.70f;
     }
+
     if (level != gCurrLevelNum || area != gCurrAreaIndex) {
         level = gCurrLevelNum;
         area = gCurrAreaIndex;
         gSceneEffects.clouds = -1.0f;
     }
     if (gSceneEffects.clouds < 0.0f) {
-        gSceneEffects.clouds = clamp01(target_intensity(w) > 0.0f && w->kind == WEATHER_RAIN ? target_intensity(w) * 1.7f : target);
+        gSceneEffects.clouds = clamp01(w != NULL && target_intensity(w) > 0.0f && w->kind == WEATHER_RAIN ? target_intensity(w) * 1.7f : target);
+        gSceneEffects.cloud_cover = coverTarget;
     } else if (gMenuMode == MENU_MODE_NONE) {
         f32 difference = target - gSceneEffects.clouds;
         gSceneEffects.clouds += difference > 0.006f ? 0.006f : difference < -0.003f ? -0.003f : difference;
+        f32 coverDiff = coverTarget - gSceneEffects.cloud_cover;
+        gSceneEffects.cloud_cover += coverDiff > 0.0025f ? 0.0025f : coverDiff < -0.0025f ? -0.0025f : coverDiff;
     }
 
     f32 speed = gMenuMode == MENU_MODE_NONE ? 0.0010f + 0.00013f * MIN(wind, 30.0f) : 0.0f;
@@ -359,7 +388,16 @@ void weather_update_scene_effects(void) {
         }
         gSceneEffects.haze_density = (configFarView ? 0.68f + 1.0f * thick : 1.0f + 0.7f * thick) / w->hazeDistance;
         daytime_tint_haze();
+        if (sFlashTimer > 0 && !gSceneEffects.underwater) {
+            static const f32 flashCurve[12] = { 0.0f, 0.08f, 0.16f, 0.28f, 0.44f, 0.72f, 0.92f, 0.65f, 0.24f, 0.85f, 1.00f, 0.55f };
+            static const f32 boltTint[3] = { 0.88f, 0.94f, 1.15f };
+            f32 flash = flashCurve[sFlashTimer < 12 ? sFlashTimer : 11] * sOutside;
+            for (s32 i = 0; i < 3; i++) {
+                gSceneEffects.haze_color[i] = MIN(gSceneEffects.haze_color[i] + flash * 0.52f * boltTint[i], 1.0f);
+            }
+        }
     }
+    daytime_update_atmosphere();
 }
 
 /* Particles */
