@@ -1087,10 +1087,15 @@ static void gfx_bgfx_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t 
         keep_for_sun_shadow(&buffer, count, own);
     }
     if (configGrass != 0 && in_world && sDepthTest && own->lawn != 0) {
-        const int detail = own->lawn == 1 ? (gSceneEffects.chosen_pools ? 1 : 2) : 0;
-        draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, false, 0);
-        if (own->lawn == 2 || detail > 0) {
-            draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, true, detail);
+        if (own->lawn <= 3) {
+            const int detail = own->lawn == 1 ? (gSceneEffects.chosen_pools ? 1 : 2) : 0;
+            draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, false, 0);
+            if (own->lawn == 2 || detail > 0) {
+                draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, true, detail);
+            }
+        } else {
+            // Desert sand (lawn == 4 -> detail 3) and Snow (lawn == 5 -> detail 4) 3D biome props
+            draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, true, own->lawn == 4 ? 3 : 4);
         }
     }
 }

@@ -33,6 +33,9 @@ size_t grass_keep_meadows(size_t count);
 // Keeps natural organic clusters of 3D bushes, mossy rocks and wildflowers on outdoor lawns outside the castle.
 size_t grass_keep_wild_details(size_t count);
 
+// Keeps sparse desert sandstone rocks/dry scrub or frosted alpine rocks/ice crystals on sand and snow.
+size_t grass_keep_biome_props(size_t count);
+
 // The same for the upright sides of a flower bed, where leaves hang out
 const struct GrassTuft *grass_on_side(const float origin[3], const float corners[3][3], const float shades[3][4], size_t *count);
 

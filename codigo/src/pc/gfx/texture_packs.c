@@ -621,11 +621,15 @@ int hd_textures_lawn(const uint8_t *data, size_t size) {
     static const char *const names[] = {
         "textures/outside/castle_grounds_textures.03800.rgba16", "textures/outside/castle_grounds_textures.04000.rgba16",
         "textures/generic/bob_textures.05800.rgba16", "textures/grass/wf_textures.05800.rgba16",
-        "textures/grass/wf_textures.02000.rgba16", "levels/bob/2.rgba16", // Flowers
-        "textures/grass/wf_textures.02800.rgba16", "levels/bob/3.rgba16", // The sides of the flower beds
+        "textures/grass/wf_textures.02000.rgba16", "levels/bob/2.rgba16", // Flowers (2)
+        "textures/grass/wf_textures.02800.rgba16", "levels/bob/3.rgba16", // The sides of the flower beds (3)
+        "levels/ssl/2.rgba16", "levels/ssl/7.rgba16", // Desert sand biome props (4)
+        "textures/snow/ccm_textures.01000.rgba16", "textures/snow/ccm_textures.02000.rgba16",
+        "textures/snow/ccm_textures.03000.rgba16", "textures/snow/ccm_textures.06000.rgba16",
+        "textures/snow/ccm_textures.08800.rgba16", "levels/ccm/12.rgba16", "levels/sl/4.rgba16", // Snow biome props (5)
     };
-    const int k = which_of(data, size, names, 8);
-    return k < 0 ? 0 : k < 4 ? 1 : k < 6 ? 2 : 3;
+    const int k = which_of(data, size, names, sizeof(names) / sizeof(names[0]));
+    return k < 0 ? 0 : k < 4 ? 1 : k < 6 ? 2 : k < 8 ? 3 : k < 10 ? 4 : 5;
 }
 
 int hd_textures_water(const uint8_t *data, size_t size) {

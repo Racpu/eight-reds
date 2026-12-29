@@ -210,7 +210,7 @@ static void draw_grass(const float *vertices, size_t num_floats, size_t num_tria
     const struct SceneEffects *scene = &gSceneEffects;
     const struct CCFeatures *cc = &sProgram->cc;
     const size_t fog = 6, inputs = cc->opt_fog ? 10 : 6, surface = num_floats - SURFACE_FLOATS;
-    const float spacing = (configGrass == 1 ? 8.5f : 6.5f) * (detail_mode == 2 ? 2.7f : detail_mode == 1 ? 2.2f : flowers ? 1.1f : 1.0f);
+    const float spacing = (configGrass == 1 ? 8.5f : 6.5f) * (detail_mode >= 3 ? 3.2f : detail_mode == 2 ? 2.7f : detail_mode == 1 ? 2.2f : flowers ? 1.1f : 1.0f);
     const bool sides = sTextures[sSelected[0]].lawn == 3;
 
     grass_begin((float) sSceneWidth / sSceneHeight, spacing);
@@ -244,6 +244,8 @@ static void draw_grass(const float *vertices, size_t num_floats, size_t num_tria
             count = grass_keep_meadows(count);
         } else if (detail_mode == 2) {
             count = grass_keep_wild_details(count);
+        } else if (detail_mode >= 3) {
+            count = grass_keep_biome_props(count);
         }
         if (count == 0) {
             continue;

@@ -456,6 +456,20 @@ size_t grass_keep_wild_details(size_t count) {
     return kept;
 }
 
+size_t grass_keep_biome_props(size_t count) {
+    size_t kept = 0;
+    for (size_t i = 0; i < count; i++) {
+        const float x = tufts[i].position[0], z = tufts[i].position[2];
+        float patch = 0.5f + 0.5f * (0.60f * sinf(x * 0.0048f - 0.9f) * cosf(z * 0.0052f + 1.4f)
+                                     + 0.40f * sinf((x + z) * 0.0095f + 0.5f));
+        float chance = patch > 0.56f ? 0.035f + 0.16f * (patch - 0.56f) / 0.44f : 0.020f;
+        if ((scramble(tufts[i].random * 0x9E3779B1u + 211u) & 0xFFFF) < chance * 65535.0f) {
+            tufts[kept++] = tufts[i];
+        }
+    }
+    return kept;
+}
+
 const struct GrassTuft *grass_on_side(const float origin[3], const float p[3][3], const float shades[3][4], size_t *count) {
     num_tufts = *count = 0;
 

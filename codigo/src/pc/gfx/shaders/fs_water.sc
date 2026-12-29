@@ -309,6 +309,63 @@ vec4 water_color(vec3 shade, vec2 tex, vec3 p, vec3 side, vec3 camera, vec2 pixe
 				foam = max(foam, pl_ring * pl_surf * (0.45 + 0.55 * fine) * pl_wave * 0.85);
 			}
 			result = mix(result, vec3(0.93, 0.97, 1.0) * (0.55 + 0.4 * max(OPEN_SKY, shade.g * 0.5)), foam * 0.5 * saturate(1.5 - footprint / 30.0));
+			// Floating lily pads with notched leaves & occasional tiny blossoms in calm shallow outdoor water
+			float lily_fade = saturate(1.6 - footprint / 16.0) * smoothstep(14.0, 48.0, deep) * (1.0 - smoothstep(140.0, 260.0, deep))
+			                  * smoothstep(0.42, 0.14, wind) * step(0.5, OPEN_SKY) * smoothstep(0.85, 0.35, RAIN);
+			BRANCH
+			if (lily_fade > 0.01 && body.g > body.r * 1.02)
+			{
+				// Keep clear right where Mario is swimming
+				float away_pl = smoothstep(55.0, 120.0, length(p.xz - PLAYER.xz));
+				vec2 lp = p.xz + slope * 14.0;
+				// Organic clusters along calm banks rather than uniform coverage
+				float cluster = 0.5 + 0.5 * water_noise(lp / 460.0 + vec2(3.7, 9.1)).x;
+				vec2 cell = floor(lp / 108.0);
+				vec2 cf = lp / 108.0 - cell;
+				float h0 = water_hash(cell + vec2(17.0, 43.0));
+				float h1 = water_hash(cell + vec2(71.0, 13.0));
+				float h2 = water_hash(cell + vec2(29.0, 89.0));
+				float h3 = water_hash(cell + vec2(53.0, 61.0));
+				float present = step(0.52, cluster + 0.34 * (h0 - 0.5)) * step(0.46, h0) * lily_fade * away_pl;
+				if (present > 0.01)
+				{
+					vec2 center = vec2(0.28 + 0.44 * h1, 0.28 + 0.44 * h2);
+					vec2 dp = (cf - center) * 108.0;
+					float pad_r = 14.0 + 13.0 * h3;
+					float r = length(dp);
+					float ang = atan2(dp.y, dp.x);
+					float notch_a = h1 * 6.2831853;
+					float da = abs(fract((ang - notch_a) / 6.2831853 + 0.5) - 0.5) * 6.2831853;
+					float edge_wobble = pad_r * (0.94 + 0.06 * sin(ang * 5.0 + h2 * 6.28));
+					float notch_mask = smoothstep(0.14, 0.32, da + smoothstep(0.0, pad_r * 0.22, r) * 0.05);
+					// Soft dark shadow directly under the floating leaf in the water
+					float sh_r = length(dp - SUN.xz * 7.0);
+					float under_sh = (1.0 - smoothstep(edge_wobble * 0.85, edge_wobble * 1.12, sh_r)) * present * 0.36;
+					result *= 1.0 - under_sh;
+					float pad_mask = (1.0 - smoothstep(edge_wobble - 1.4, edge_wobble + 0.8, r)) * notch_mask * present;
+					if (pad_mask > 0.01)
+					{
+						float veins = 0.5 + 0.5 * cos(ang * 10.0 + r * 0.14);
+						float radial = saturate(r / max(pad_r, 1.0));
+						vec3 pad_col = mix(vec3(0.18, 0.42, 0.12), vec3(0.28, 0.54, 0.16), radial * 0.75 + veins * 0.20);
+						pad_col *= 1.0 - 0.18 * smoothstep(0.80, 1.0, radial);
+						float pad_lit = 0.62 + 0.42 * saturate(dot(normalize(vec3(-slope.x * 0.4, 1.0, -slope.y * 0.4)), SUN));
+						pad_col *= pad_lit;
+						// Occasional delicate pale-pink / cream water-lily blossom in the pad center
+						if (h3 > 0.74)
+						{
+							float petal_r = pad_r * 0.30 * (0.78 + 0.22 * cos(ang * 6.0 + h0 * 6.28));
+							float flower_m = 1.0 - smoothstep(petal_r - 0.8, petal_r + 0.5, r);
+							float heart_m = 1.0 - smoothstep(pad_r * 0.07, pad_r * 0.13, r);
+							vec3 bloom_col = mix(vec3(0.98, 0.82, 0.88), vec3(1.0, 0.96, 0.90), h2);
+							bloom_col = mix(bloom_col, vec3(1.0, 0.82, 0.20), heart_m) * (0.75 + 0.30 * pad_lit);
+							pad_col = mix(pad_col, bloom_col, flower_m);
+						}
+						result = mix(result, pad_col, pad_mask);
+						seen_ground = mix(seen_ground, 1.0, pad_mask);
+					}
+				}
+			}
 			float far_foam = saturate(1.6 - footprint / 34.0);
 			if (wind > 0.22 && far_foam > 0.0)
 			{
