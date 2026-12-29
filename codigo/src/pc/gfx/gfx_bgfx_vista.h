@@ -976,6 +976,12 @@ static void submit_vista_translucent(enum VistaMeshId id, const struct VistaInst
         BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_BLEND_ALPHA | BGFX_STATE_MSAA);
 }
 
+static void wildlife_push_vflock(struct VistaInstance *list, int *count, int nBirds, float kindCode,
+                                 float t, float cx, float cy, float cz, float rx, float rz,
+                                 float speed, float phase, float weave, float yAmp,
+                                 float scale, float flapFreq, float glideRatio, float spacing,
+                                 float pr, float pg, float pb, float ar, float ag, float ab);
+
 // Draws the true 3D "World Beyond" distant scenery in two passes (opaque landmarks + translucent
 // alpha-blended waterfalls & spray mist), using the exact live sky/weather uniforms from sky.sh!
 static void draw_world_beyond(const float sky_u[13][4]) {
@@ -1058,10 +1064,10 @@ static void draw_world_beyond(const float sky_u[13][4]) {
 
     struct VistaInstance foothills[32], mountains[40], houses[32], towers[24], islands[24];
     struct VistaInstance pyramids[24], balloons[12], ships[4], waterfalls[24];
-    struct VistaInstance fortresses[4], castles[4], spiralPeaks[4], seaDisk[1];
+    struct VistaInstance fortresses[4], castles[4], spiralPeaks[4], seaDisk[1], horizonBirds[48];
     int nFoot = 0, nMtn = 0, nHouses = 0, nTowers = 0, nIslands = 0;
     int nPyramids = 0, nBalloons = 0, nShips = 0, nFalls = 0;
-    int nFort = 0, nCastle = 0, nSpiral = 0, nSea = 0;
+    int nFort = 0, nCastle = 0, nSpiral = 0, nSea = 0, nHorBirds = 0;
 
     if (has3dSea) {
         // Real 3D distant ocean extending smoothly out to the horizon at exact world Y = seaY!
@@ -1368,6 +1374,58 @@ static void draw_world_beyond(const float sky_u[13][4]) {
         }
     }
 
+    // Distant Horizon Bird Flocks: sweeping V-formations soaring far across mountain ridges, valleys & ocean!
+    if (balloonVis > 0.02f && biome >= 1 && biome <= 6) {
+        const float ht = sTime;
+        const float liftH = (1.0f - balloonVis) * 3200.0f;
+        const float scH = 0.45f + 0.55f * balloonVis;
+        const float baseY = (biome == 6) ? (seaY + 4600.0f)
+                          : (biome == 3) ? (camY * 0.75f + 2600.0f)
+                          : (biome == 4 || biome == 5) ? (camY + 2800.0f)
+                          : 4600.0f;
+        const float ctrX = (biome == 1 || biome == 2 || biome == 6) ? 0.0f : camX;
+        const float ctrZ = (biome == 1 || biome == 2 || biome == 6) ? 0.0f : camZ;
+
+        // Biome-matched crisp silhouettes & sunlit wing colors that read clearly against blue skies & golden sunsets
+        float p1[3] = { 0.88f, 0.24f, 0.18f }, a1[3] = { 0.14f, 0.22f, 0.36f }; // Scarlet/dark-tipped valley flock
+        float p2[3] = { 0.94f, 0.95f, 0.98f }, a2[3] = { 0.20f, 0.26f, 0.36f }; // Bright white/slate soaring flock
+        if (biome == 6) {
+            p1[0] = 0.96f; p1[1] = 0.97f; p1[2] = 0.99f; a1[0] = 0.18f; a1[1] = 0.24f; a1[2] = 0.34f; // Sea gulls
+            p2[0] = 0.24f; p2[1] = 0.34f; p2[2] = 0.48f; a2[0] = 0.10f; a2[1] = 0.14f; a2[2] = 0.22f; // Shearwaters
+        } else if (biome == 4) {
+            p1[0] = 0.94f; p1[1] = 0.96f; p1[2] = 1.00f; a1[0] = 0.26f; a1[1] = 0.38f; a1[2] = 0.56f; // Alpine doves
+            p2[0] = 0.26f; p2[1] = 0.34f; p2[2] = 0.48f; a2[0] = 0.12f; a2[1] = 0.16f; a2[2] = 0.24f;
+        } else if (biome == 5) {
+            p1[0] = 0.46f; p1[1] = 0.34f; p1[2] = 0.22f; a1[0] = 0.18f; a1[1] = 0.14f; a1[2] = 0.10f; // Desert swifts/hawks
+            p2[0] = 0.96f; p2[1] = 0.80f; p2[2] = 0.32f; a2[0] = 0.42f; a2[1] = 0.24f; a2[2] = 0.14f;
+        }
+
+        // Flock 1: Wide majestic 8-bird V-formation gliding clockwise across the distant mountain range
+        wildlife_push_vflock(horizonBirds, &nHorBirds, 8, 16.0f, ht,
+                             ctrX, baseY + 1200.0f + liftH, ctrZ, 23500.0f, 21000.0f,
+                             0.022f, 0.35f, 1600.0f, 650.0f,
+                             245.0f * scH, 5.2f, 0.64f, 940.0f,
+                             p1[0], p1[1], p1[2], a1[0], a1[1], a1[2]);
+        // Flock 2: Counter-orbiting 7-bird V-formation crossing the opposite valley & foothills
+        wildlife_push_vflock(horizonBirds, &nHorBirds, 7, 16.0f, ht,
+                             ctrX, baseY + 2600.0f + liftH, ctrZ, 27000.0f, 24500.0f,
+                             -0.019f, 2.45f, 1800.0f, 750.0f,
+                             265.0f * scH, 4.8f, 0.68f, 1020.0f,
+                             p2[0], p2[1], p2[2], a2[0], a2[1], a2[2]);
+        // Flock 3: High silhouette 7-bird migratory V soaring near the far horizon clouds
+        wildlife_push_vflock(horizonBirds, &nHorBirds, 7, 16.0f, ht,
+                             ctrX, baseY + 4200.0f + liftH, ctrZ, 30500.0f, 28500.0f,
+                             0.016f, 4.30f, 2100.0f, 820.0f,
+                             290.0f * scH, 4.5f, 0.72f, 1140.0f,
+                             0.24f, 0.28f, 0.36f, 0.12f, 0.14f, 0.20f);
+        // Flock 4: Mid-horizon 6-bird V weaving gracefully above Toad Town / coastal islands / sky castles
+        wildlife_push_vflock(horizonBirds, &nHorBirds, 6, 16.0f, ht,
+                             ctrX, baseY + 400.0f + liftH, ctrZ, 19500.0f, 18000.0f,
+                             -0.025f, 5.40f, 1400.0f, 520.0f,
+                             220.0f * scH, 5.6f, 0.60f, 860.0f,
+                             p2[0], p2[1], p2[2], a1[0], a1[1], a1[2]);
+    }
+
     // Pass 1: Real 3D Ocean + Sculpted 3D distant terrain, villages, floating islands & interconnected landmarks
     submit_vista_opaque(VISTA_MESH_SEA, seaDisk, nSea, u);
     const uint64_t terrainState = (u[6][1] > -5.0f)
@@ -1384,6 +1442,8 @@ static void draw_world_beyond(const float sky_u[13][4]) {
     submit_vista_mesh_state(VISTA_MESH_PYRAMID,     pyramids,    nPyramids, u, terrainState);
     submit_vista_opaque(VISTA_MESH_BALLOON,     balloons,    nBalloons, u);
     submit_vista_opaque(VISTA_MESH_AIRSHIP,     ships,       nShips,    u);
+    submit_vista_mesh_state(VISTA_MESH_BIRD,        horizonBirds, nHorBirds, u,
+                            BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_MSAA);
 
     // Pass 2: True alpha-blended translucent parabolic waterfalls & billowing mist plumes!
     submit_vista_translucent(VISTA_MESH_WATERFALL, waterfalls, nFalls, u);
@@ -1501,7 +1561,7 @@ static void wildlife_push_vflock(struct VistaInstance *list, int *count, int nBi
 // Ground & perched birds naturally walk/hop, peck the ground, look around, stretch & flutter their
 // colorful rainbow wings, react with Alert -> Hop-Launch -> 3D Pitched Flight -> Landing Flare!
 
-#define MAX_WILDLIFE_PERCHES 96
+#define MAX_WILDLIFE_PERCHES 128
 
 enum PerchState { PERCH_IDLE = 0, PERCH_ALERT, PERCH_TAKEOFF, PERCH_SOARING, PERCH_RETURNING };
 enum IdleAct    { IDLE_LOOK = 0, IDLE_WALK, IDLE_PECK, IDLE_STRETCH };
@@ -1531,6 +1591,7 @@ struct WildlifePerch {
     int spotKind;        // 0 = Castle facade/pillar/balcony, 1 = Tree crown, 2 = Ground walking/pecking
     bool isBat;
     bool hasGround;
+    bool isDynamic;      // Streamed ground/tree bird that relocates seamlessly as Mario explores the whole level!
     bool active;
 };
 
@@ -1545,7 +1606,7 @@ static struct {
     float soundCooldown;
 } sPerches;
 
-static struct VistaInstance sBirdShadows[128];
+static struct VistaInstance sBirdShadows[160];
 static struct VistaInstance sBatShadows[64];
 static int sNumBirdShadows = 0;
 static int sNumBatShadows = 0;
@@ -1631,13 +1692,9 @@ static int wildlife_biome_palette(int lvl, int idx, float pr[3], float ac[3]) {
     return v;
 }
 
-static void wildlife_add_perch(float x, float y, float z, float yaw, float scale, int spotKind,
-                               bool isBat, bool hasGround, int variant,
-                               float pr, float pg, float pb, float ar, float ag, float ab, uint32_t seed) {
-    if (sPerches.count >= MAX_WILDLIFE_PERCHES) {
-        return;
-    }
-    struct WildlifePerch *p = &sPerches.list[sPerches.count++];
+static void wildlife_init_perch(struct WildlifePerch *p, float x, float y, float z, float yaw, float scale,
+                                int spotKind, bool isBat, bool hasGround, bool isDynamic, int variant,
+                                float pr, float pg, float pb, float ar, float ag, float ab, uint32_t seed) {
     memset(p, 0, sizeof(*p));
     p->home[0] = p->pos[0] = p->hopStart[0] = p->hopEnd[0] = x;
     p->home[1] = p->pos[1] = p->hopStart[1] = p->hopEnd[1] = y;
@@ -1660,7 +1717,18 @@ static void wildlife_add_perch(float x, float y, float z, float yaw, float scale
     p->spotKind = spotKind;
     p->isBat = isBat;
     p->hasGround = hasGround;
+    p->isDynamic = isDynamic;
     p->active = true;
+}
+
+static void wildlife_add_perch(float x, float y, float z, float yaw, float scale, int spotKind,
+                               bool isBat, bool hasGround, bool isDynamic, int variant,
+                               float pr, float pg, float pb, float ar, float ag, float ab, uint32_t seed) {
+    if (sPerches.count >= MAX_WILDLIFE_PERCHES) {
+        return;
+    }
+    wildlife_init_perch(&sPerches.list[sPerches.count++], x, y, z, yaw, scale, spotKind, isBat, hasGround,
+                        isDynamic, variant, pr, pg, pb, ar, ag, ab, seed);
 }
 
 static void wildlife_init_level_perches(const struct SceneEffects *scene, int lvl) {
@@ -1687,7 +1755,7 @@ static void wildlife_init_level_perches(const struct SceneEffects *scene, int lv
             float pr[3], ac[3];
             int v = wildlife_biome_palette(1, (k < 2) ? 0 : (k == 2 || k == 3) ? 5 : k, pr, ac);
             wildlife_add_perch(castleFacade[k][0], castleFacade[k][1], castleFacade[k][2], castleFacade[k][3],
-                               54.0f, 0, false, true, v,
+                               54.0f, 0, false, true, false, v,
                                pr[0], pr[1], pr[2], ac[0], ac[1], ac[2], sd);
         }
 
@@ -1722,45 +1790,105 @@ static void wildlife_init_level_perches(const struct SceneEffects *scene, int lv
             }
             wildlife_add_perch(castleGround[k][0], ok ? gy : castleGround[k][1], castleGround[k][2],
                                wildlife_rand01(&sd) * 6.283f, 48.0f + 5.0f * (float) (k % 2),
-                               2, false, ok, v,
+                               2, false, ok, false, v,
                                pr[0], pr[1], pr[2], ac[0], ac[1], ac[2], sd);
-            sPerches.groundBirdCount++;
+        }
+    } else if (lvl == 2) {
+        // Bob-omb Battlefield: curated landmarks spread from starting meadow all the way up the mountain & floating island!
+        static const float bobLandmarks[10][3] = {
+            { -3100.0f,  150.0f,  5200.0f }, // Starting bridge approach
+            {   780.0f,  768.0f,  3100.0f }, // Chain Chomp meadow
+            { -4900.0f,  850.0f,  1950.0f }, // Red-coin post pasture
+            { -1850.0f,    0.0f,  -450.0f }, // Central valley crossing
+            {  2650.0f, 1580.0f, -1550.0f }, // Lower mountain slope terrace
+            {  5300.0f, 1880.0f, -3400.0f }, // Mid-mountain outer trail
+            {  1700.0f, 2917.0f, -2250.0f }, // Upper cliff ledge near plank bridge
+            {  4450.0f, 3075.0f, -2750.0f }, // Upper spiral bend
+            {  3800.0f, 4242.0f, -4200.0f }, // Mountain summit arena
+            {  4500.0f, 3072.0f,  1550.0f }, // Floating sky island
+        };
+        for (int k = 0; k < 10; k++) {
+            uint32_t sd = 3001u + (uint32_t) k * 67u;
+            float pr[3], ac[3];
+            int v = wildlife_biome_palette(2, k, pr, ac);
+            float gy = bobLandmarks[k][1];
+            bool ok = wildlife_ground_y(scene, bobLandmarks[k][0], bobLandmarks[k][2], &gy);
+            wildlife_add_perch(bobLandmarks[k][0], ok ? gy : bobLandmarks[k][1], bobLandmarks[k][2],
+                               wildlife_rand01(&sd) * 6.283f, 50.0f + 4.0f * (float) (k & 1),
+                               2, false, ok, false, v,
+                               pr[0], pr[1], pr[2], ac[0], ac[1], ac[2], sd);
         }
     }
 }
 
-// Automatically populates lively walking/pecking ground birds in ALL other outdoor bird-friendly levels
+// Streams & recycles lively walking/pecking ground birds seamlessly across the ENTIRE level (not just the start!)
 static void wildlife_discover_ground_birds(const struct SceneEffects *scene, int lvl) {
-    if (lvl == 1 || lvl == 10 || lvl == 11 || lvl == 8) {
+    if (lvl == 10 || lvl == 11 || lvl == 8) {
         return;
     }
-    const int targetGround = (lvl == 2) ? 12 : (lvl == 3 || lvl == 4 || lvl == 5 || lvl == 12) ? 10 : 8;
-    if (sPerches.groundBirdCount >= targetGround) {
-        return;
-    }
+    const int targetDyn = (lvl == 1) ? 8 : (lvl == 2 || lvl == 4 || lvl == 5 || lvl == 9) ? 14 : 12;
+    const bool initialLoad = (sPerches.levelTime < 1.2f);
+    const int curCap = initialLoad ? (targetDyn / 2) : targetDyn;
 
     const float px = scene->player[0];
+    const float py = scene->player[1];
     const float pz = scene->player[2];
-    const bool initialLoad = (sPerches.levelTime < 1.2f);
-    const float minR = initialLoad ? 420.0f : 1150.0f;
-    const float maxR = 1650.0f;
+    const float cx = scene->camera[0];
+    const float cz = scene->camera[2];
+
+    // Find a far-behind idle dynamic bird slot we can seamlessly relocate ahead as Mario explores the map!
+    int recycleIdx = -1;
+    if (sPerches.groundBirdCount >= curCap && !initialLoad) {
+        float worstD2 = 2700.0f * 2700.0f;
+        for (int p = 0; p < sPerches.count; p++) {
+            const struct WildlifePerch *wp = &sPerches.list[p];
+            if (!wp->active || !wp->isDynamic || wp->isBat || wp->spotKind != 2 || wp->state != PERCH_IDLE) {
+                continue;
+            }
+            float pdx = wp->home[0] - px, pdz = wp->home[2] - pz;
+            float pd2 = pdx * pdx + pdz * pdz;
+            float cdx = wp->home[0] - cx, cdz = wp->home[2] - cz;
+            float cd2 = cdx * cdx + cdz * cdz;
+            if (pd2 > worstD2 && cd2 > 2100.0f * 2100.0f) {
+                worstD2 = pd2;
+                recycleIdx = p;
+            }
+        }
+        if (recycleIdx < 0) {
+            return;
+        }
+    }
+
+    const float minR = initialLoad ? 420.0f : 980.0f;
+    const float maxR = 1750.0f;
+    const float camFwdX = -scene->axes[2][0];
+    const float camFwdZ = -scene->axes[2][2];
+    const float camFwdLen = sqrtf(camFwdX * camFwdX + camFwdZ * camFwdZ);
+    const float lookAng = (camFwdLen > 0.05f) ? atan2f(camFwdZ, camFwdX) : 0.0f;
 
     uint32_t sd = (uint32_t) (lvl * 977) ^ ((uint32_t) sPerches.groundBirdCount * 2654435761u) ^ (uint32_t) (sPerches.levelTime * 60.0f);
-    for (int tries = 0; tries < 24 && sPerches.groundBirdCount < targetGround && sPerches.count < MAX_WILDLIFE_PERCHES; tries++) {
-        float ang = wildlife_rand01(&sd) * 6.2831853f;
+    int spawnedThisFrame = 0;
+    for (int tries = 0; tries < 24 && spawnedThisFrame < 2; tries++) {
+        if (recycleIdx < 0 && (sPerches.groundBirdCount >= curCap || sPerches.count >= MAX_WILDLIFE_PERCHES)) {
+            break;
+        }
+        // Bias sampling gently toward the direction Mario is exploring so fresh zones ahead populate immediately!
+        float ang = (tries < 14 && !initialLoad)
+            ? (lookAng + (wildlife_rand01(&sd) - 0.5f) * 2.6f)
+            : (wildlife_rand01(&sd) * 6.2831853f);
         float rad = minR + (maxR - minR) * wildlife_rand01(&sd);
         float gx = px + cosf(ang) * rad;
         float gz = pz + sinf(ang) * rad;
         float gy = 0.0f;
-        if (!wildlife_ground_y(scene, gx, gz, &gy) || fabsf(gy - scene->player[1]) > 750.0f) {
+        if (!wildlife_ground_y(scene, gx, gz, &gy) || fabsf(gy - py) > 850.0f) {
             continue;
         }
         bool tooClose = false;
         for (int p = 0; p < sPerches.count; p++) {
-            if (sPerches.list[p].spotKind != 2) continue;
+            if (p == recycleIdx || sPerches.list[p].spotKind != 2) continue;
             float dx = gx - sPerches.list[p].home[0];
             float dz = gz - sPerches.list[p].home[2];
-            if (dx * dx + dz * dz < 540.0f * 540.0f) {
+            if (dx * dx + dz * dz < 480.0f * 480.0f) {
                 tooClose = true;
                 break;
             }
@@ -1769,22 +1897,33 @@ static void wildlife_discover_ground_birds(const struct SceneEffects *scene, int
             continue;
         }
         float pr[3], ac[3];
-        int v = wildlife_biome_palette(lvl, sPerches.groundBirdCount, pr, ac);
-        float sc = 50.0f + 4.0f * (float) (sPerches.groundBirdCount & 1);
-        wildlife_add_perch(gx, gy, gz, wildlife_rand01(&sd) * 6.283f, sc, 2, false, true, v,
-                           pr[0], pr[1], pr[2], ac[0], ac[1], ac[2], sd);
-        sPerches.groundBirdCount++;
+        int palIdx = (recycleIdx >= 0) ? (recycleIdx + (int) (sPerches.levelTime * 3.0f)) : sPerches.groundBirdCount;
+        int v = wildlife_biome_palette(lvl, palIdx, pr, ac);
+        float sc = 50.0f + 4.0f * (float) (palIdx & 1);
 
-        if (sPerches.groundBirdCount < targetGround && sPerches.count < MAX_WILDLIFE_PERCHES && (sPerches.groundBirdCount & 1) == 1) {
-            float bang = wildlife_rand01(&sd) * 6.2831853f;
-            float bx = gx + cosf(bang) * 130.0f;
-            float bz = gz + sinf(bang) * 130.0f;
-            float by = gy;
-            if (wildlife_ground_y(scene, bx, bz, &by) && fabsf(by - gy) < 40.0f) {
-                int v2 = wildlife_biome_palette(lvl, sPerches.groundBirdCount, pr, ac);
-                wildlife_add_perch(bx, by, bz, wildlife_rand01(&sd) * 6.283f, sc * 0.96f, 2, false, true, v2,
-                                   pr[0], pr[1], pr[2], ac[0], ac[1], ac[2], sd ^ 0x3C3Cu);
-                sPerches.groundBirdCount++;
+        if (recycleIdx >= 0) {
+            wildlife_init_perch(&sPerches.list[recycleIdx], gx, gy, gz, wildlife_rand01(&sd) * 6.283f, sc,
+                                2, false, true, true, v, pr[0], pr[1], pr[2], ac[0], ac[1], ac[2], sd);
+            recycleIdx = -1;
+            spawnedThisFrame++;
+            break;
+        } else {
+            wildlife_add_perch(gx, gy, gz, wildlife_rand01(&sd) * 6.283f, sc, 2, false, true, true, v,
+                               pr[0], pr[1], pr[2], ac[0], ac[1], ac[2], sd);
+            sPerches.groundBirdCount++;
+            spawnedThisFrame++;
+
+            if (sPerches.groundBirdCount < curCap && sPerches.count < MAX_WILDLIFE_PERCHES && (sPerches.groundBirdCount & 1) == 1) {
+                float bang = wildlife_rand01(&sd) * 6.2831853f;
+                float bx = gx + cosf(bang) * 130.0f;
+                float bz = gz + sinf(bang) * 130.0f;
+                float by = gy;
+                if (wildlife_ground_y(scene, bx, bz, &by) && fabsf(by - gy) < 40.0f) {
+                    int v2 = wildlife_biome_palette(lvl, sPerches.groundBirdCount, pr, ac);
+                    wildlife_add_perch(bx, by, bz, wildlife_rand01(&sd) * 6.283f, sc * 0.96f, 2, false, true, true, v2,
+                                       pr[0], pr[1], pr[2], ac[0], ac[1], ac[2], sd ^ 0x3C3Cu);
+                    sPerches.groundBirdCount++;
+                }
             }
         }
     }
@@ -1794,24 +1933,26 @@ static void wildlife_register_trees(const struct SceneEffects *scene, int lvl) {
     const bool isHaunted = (lvl == 10 || lvl == 11);
     const bool isSnow    = (lvl == 6 || lvl == 7);
 
-    const int maxTreeBirds = isHaunted ? 0 : (lvl == 1 ? 6 : 4);
-    const int maxTreeBats  = isSnow ? 0 : (isHaunted ? 6 : 3);
-    if (sPerches.treeBirdCount >= maxTreeBirds && sPerches.treeBatCount >= maxTreeBats) {
-        return;
-    }
+    const int maxTreeBirds = isHaunted ? 0 : (lvl == 1 ? 10 : 8);
+    const int maxTreeBats  = isSnow ? 0 : (isHaunted ? 8 : 5);
 
-    for (int i = 0; i < scene->num_trees && sPerches.count < MAX_WILDLIFE_PERCHES; i++) {
-        if (sPerches.treeBirdCount >= maxTreeBirds && sPerches.treeBatCount >= maxTreeBats) {
-            break;
-        }
+    const float px = scene->player[0];
+    const float pz = scene->player[2];
+    const float cx = scene->camera[0];
+    const float cz = scene->camera[2];
+
+    for (int i = 0; i < scene->num_trees; i++) {
         const struct SceneTree *tr = &scene->trees[i];
         if (tr->kind == TREE_KIND_NONE || tr->scale < 0.45f) {
             continue;
         }
+        float pdx = tr->position[0] - px;
+        float pdz = tr->position[2] - pz;
+        float treePlayerD2 = pdx * pdx + pdz * pdz;
         if (sPerches.levelTime > 1.2f) {
-            float cdx = tr->position[0] - scene->camera[0];
-            float cdz = tr->position[2] - scene->camera[2];
-            if (cdx * cdx + cdz * cdz < 1500.0f * 1500.0f) {
+            float cdx = tr->position[0] - cx;
+            float cdz = tr->position[2] - cz;
+            if (cdx * cdx + cdz * cdz < 1200.0f * 1200.0f) {
                 continue;
             }
         }
@@ -1820,7 +1961,7 @@ static void wildlife_register_trees(const struct SceneEffects *scene, int lvl) {
             if (sPerches.list[p].spotKind != 1) continue;
             float dx = tr->position[0] - sPerches.list[p].home[0];
             float dz = tr->position[2] - sPerches.list[p].home[2];
-            if (dx * dx + dz * dz < 980.0f * 980.0f) {
+            if (dx * dx + dz * dz < 880.0f * 880.0f) {
                 tooClose = true;
                 break;
             }
@@ -1828,6 +1969,32 @@ static void wildlife_register_trees(const struct SceneEffects *scene, int lvl) {
         if (tooClose) {
             continue;
         }
+
+        // Check if we can add a new tree bird/bat OR recycle a far-away idle tree bird onto this closer tree!
+        int recycleBird = -1;
+        if (sPerches.treeBirdCount >= maxTreeBirds && !isHaunted && treePlayerD2 < 2400.0f * 2400.0f) {
+            float worstD2 = 3200.0f * 3200.0f;
+            for (int p = 0; p < sPerches.count; p++) {
+                const struct WildlifePerch *wp = &sPerches.list[p];
+                if (!wp->active || !wp->isDynamic || wp->isBat || wp->spotKind != 1 || wp->state != PERCH_IDLE) {
+                    continue;
+                }
+                float wdx = wp->home[0] - px, wdz = wp->home[2] - pz;
+                float wd2 = wdx * wdx + wdz * wdz;
+                float wcx = wp->home[0] - cx, wcz = wp->home[2] - cz;
+                if (wd2 > worstD2 && wcx * wcx + wcz * wcz > 2400.0f * 2400.0f) {
+                    worstD2 = wd2;
+                    recycleBird = p;
+                }
+            }
+        }
+
+        bool wantBird = (sPerches.treeBirdCount < maxTreeBirds && sPerches.count < MAX_WILDLIFE_PERCHES) || (recycleBird >= 0);
+        bool wantBat  = (!wantBird && sPerches.treeBatCount < maxTreeBats && sPerches.count < MAX_WILDLIFE_PERCHES);
+        if (!wantBird && !wantBat) {
+            continue;
+        }
+
         uint32_t sd = (uint32_t) lroundf(tr->position[0]) * 73856093u ^ (uint32_t) lroundf(tr->position[2]) * 19349663u;
         float ang = wildlife_rand01(&sd) * 6.2831853f;
         float offR = (tr->kind == TREE_KIND_BROADLEAF) ? (75.0f * tr->scale)
@@ -1837,19 +2004,27 @@ static void wildlife_register_trees(const struct SceneEffects *scene, int lvl) {
                    : (tr->kind == TREE_KIND_PALM)      ? (468.0f * tr->scale)
                                                        : (518.0f * tr->scale);
 
-        if (sPerches.treeBirdCount < maxTreeBirds) {
+        if (wantBird) {
             float pr[3], ac[3];
-            int v = wildlife_biome_palette(lvl, sPerches.treeBirdCount, pr, ac);
-            wildlife_add_perch(tr->position[0] + cosf(ang) * offR, tr->position[1] + topY,
-                               tr->position[2] + sinf(ang) * offR, ang, 52.0f, 1, false, true, v,
-                               pr[0], pr[1], pr[2], ac[0], ac[1], ac[2], sd);
-            sPerches.treeBirdCount++;
-        } else if (sPerches.treeBatCount < maxTreeBats) {
+            int pal = (recycleBird >= 0) ? recycleBird : sPerches.treeBirdCount;
+            int v = wildlife_biome_palette(lvl, pal, pr, ac);
+            if (recycleBird >= 0) {
+                wildlife_init_perch(&sPerches.list[recycleBird],
+                                    tr->position[0] + cosf(ang) * offR, tr->position[1] + topY,
+                                    tr->position[2] + sinf(ang) * offR, ang, 52.0f, 1, false, true, true, v,
+                                    pr[0], pr[1], pr[2], ac[0], ac[1], ac[2], sd);
+            } else {
+                wildlife_add_perch(tr->position[0] + cosf(ang) * offR, tr->position[1] + topY,
+                                   tr->position[2] + sinf(ang) * offR, ang, 52.0f, 1, false, true, true, v,
+                                   pr[0], pr[1], pr[2], ac[0], ac[1], ac[2], sd);
+                sPerches.treeBirdCount++;
+            }
+        } else if (wantBat) {
             float batR = (tr->kind == TREE_KIND_BROADLEAF) ? (116.0f * tr->scale) : (62.0f * tr->scale);
             float batY = (tr->kind == TREE_KIND_BROADLEAF) ? (335.0f * tr->scale) : (310.0f * tr->scale);
             wildlife_add_perch(tr->position[0] + cosf(ang) * batR, tr->position[1] + batY,
                                tr->position[2] + sinf(ang) * batR, ang,
-                               42.0f, 1, true, true, 0,
+                               42.0f, 1, true, true, true, 0,
                                0.11f, 0.10f, 0.14f, 0.17f, 0.13f, 0.21f, sd ^ 0x55AAu);
             sPerches.treeBatCount++;
         }
@@ -1951,7 +2126,7 @@ static void draw_wildlife(void) {
     u[5][2] = t;
     u[5][3] = (float) scene->vista_biome;
 
-    struct VistaInstance birds[128], bats[64];
+    struct VistaInstance birds[160], bats[64];
     int nBirds = 0, nBats = 0;
 
     // === PART A: INTERACTIVE ODYSSEY GROUND, FACADE & TREE BIRDS + NIGHT BATS ===
@@ -2353,7 +2528,7 @@ static void draw_wildlife(void) {
                            p->colorA[0], p->colorA[1], p->colorA[2], p->foldAmt);
             }
         } else {
-            if (nBirds < 128) {
+            if (nBirds < 160) {
                 vista_push(birds, &nBirds, p->pos[0], p->pos[1], p->pos[2], scOut, p->pitch, p->yaw, p->bank, p->wingAngle,
                            p->colorP[0], p->colorP[1], p->colorP[2], 12.0f + 0.1f * (float) p->variant,
                            p->colorA[0], p->colorA[1], p->colorA[2], p->foldAmt);
@@ -2383,7 +2558,7 @@ static void draw_wildlife(void) {
                                        floorY, shOp, 0.0f, 15.0f, 0.0f, 0.0f, 0.0f, p->foldAmt);
                         }
                     } else {
-                        if (sNumBirdShadows < 128) {
+                        if (sNumBirdShadows < 160) {
                             vista_push(sBirdShadows, &sNumBirdShadows, p->pos[0], p->pos[1], p->pos[2], scOut, p->pitch, p->yaw, p->bank, p->wingAngle,
                                        floorY, shOp, 0.0f, 14.0f, 0.0f, 0.0f, 0.0f, p->foldAmt);
                         }
@@ -2393,32 +2568,33 @@ static void draw_wildlife(void) {
         }
     }
 
-    // === PART B: DISTANT SOARING ODYSSEY BIRD FLOCKS (CLEAN, FAR OUT OVER HORIZON & OCEAN!) ===
+    // === PART B: MID-SKY SOARING ODYSSEY BIRD FLOCKS (CLEAN V-FORMATIONS OVER VALLEYS & PEAKS!) ===
     if (birdVis > 0.02f) {
         const float liftY = (1.0f - birdVis) * 1600.0f;
         const float scVis = 0.25f + 0.75f * birdVis;
 
         if (lvl == 1) {
-            // Castle Grounds: majestic distant V-flock of 6 Odyssey Scarlet Macaws soaring far across the valley!
             wildlife_push_vflock(birds, &nBirds, 6, 12.0f, t,
                                  0.0f, 3650.0f + liftY, -2800.0f, 6400.0f, 5600.0f,
                                  0.056f, 0.45f, 360.0f, 200.0f,
                                  96.0f * scVis, 6.2f, 0.56f, 410.0f,
                                  0.96f, 0.24f, 0.16f, 0.14f, 0.60f, 0.98f);
+            wildlife_push_vflock(birds, &nBirds, 5, 12.3f, t,
+                                 600.0f, 4400.0f + liftY, -1600.0f, 7200.0f, 6200.0f,
+                                 -0.048f, 3.10f, 400.0f, 220.0f,
+                                 92.0f * scVis, 5.8f, 0.62f, 430.0f,
+                                 0.97f, 0.96f, 0.95f, 0.36f, 0.50f, 0.74f);
         } else if (lvl == 2) {
-            wildlife_push_vflock(birds, &nBirds, 5, 12.0f, t,
+            wildlife_push_vflock(birds, &nBirds, 6, 12.0f, t,
                                  400.0f, 3900.0f + liftY, 0.0f, 6600.0f, 5800.0f,
                                  0.054f, 0.7f, 400.0f, 220.0f,
                                  96.0f * scVis, 6.0f, 0.58f, 420.0f,
                                  0.96f, 0.24f, 0.16f, 0.14f, 0.60f, 0.98f);
-            for (int k = 0; k < 2; k++) {
-                wildlife_push_flyer(birds, &nBirds, 12.1f, t,
-                                    1800.0f, 4750.0f + 380.0f * (float) k + liftY, -1600.0f,
-                                    3800.0f + 600.0f * (float) k, 3400.0f,
-                                    0.050f * (k == 0 ? 1.0f : -1.0f), (float) k * 3.1f + 0.5f, 260.0f, 180.0f,
-                                    94.0f * scVis, 5.2f, 0.76f,
-                                    0.14f, 0.58f, 0.96f, 0.10f, 0.28f, 0.72f);
-            }
+            wildlife_push_vflock(birds, &nBirds, 5, 12.1f, t,
+                                 1600.0f, 4950.0f + liftY, -2400.0f, 5800.0f, 5200.0f,
+                                 -0.048f, 2.9f, 360.0f, 200.0f,
+                                 94.0f * scVis, 5.4f, 0.68f, 410.0f,
+                                 0.14f, 0.58f, 0.96f, 0.10f, 0.28f, 0.72f);
         } else if (lvl == 4 || lvl == 5 || lvl == 12) {
             float baseH = (lvl == 12) ? 2100.0f : fmaxf(camY + 1150.0f, scene->vista_sea_y + 2400.0f);
             wildlife_push_vflock(birds, &nBirds, 5, 12.4f, t,

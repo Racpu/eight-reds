@@ -119,6 +119,37 @@ index cfac1e8..d94f947 100644
 @@ -948 +1036 @@ endif
 -.PHONY: all clean distclean default diff test load libultra
 +.PHONY: all app clean distclean default diff test load libultra
+diff --git a/data/behavior_data.c b/data/behavior_data.c
+index 379fb2a..b94e4f6 100644
+--- a/data/behavior_data.c
++++ b/data/behavior_data.c
+@@ -3796 +3796 @@ const BehaviorScript bhvCannonClosed[] = {
+-    OR_INT(oFlags, (OBJ_FLAG_PERSISTENT_RESPAWN | OBJ_FLAG_UPDATE_GFX_POS_AND_ANGLE)),
++    OR_INT(oFlags, (OBJ_FLAG_ACTIVE_FROM_AFAR | OBJ_FLAG_PERSISTENT_RESPAWN | OBJ_FLAG_UPDATE_GFX_POS_AND_ANGLE)),
+@@ -4306 +4306 @@ const BehaviorScript bhvPitBowlingBall[] = {
+-    OR_INT(oFlags, OBJ_FLAG_UPDATE_GFX_POS_AND_ANGLE),
++    OR_INT(oFlags, (OBJ_FLAG_ACTIVE_FROM_AFAR | OBJ_FLAG_UPDATE_GFX_POS_AND_ANGLE)),
+@@ -4317 +4317 @@ const BehaviorScript bhvFreeBowlingBall[] = {
+-    OR_INT(oFlags, OBJ_FLAG_UPDATE_GFX_POS_AND_ANGLE),
++    OR_INT(oFlags, (OBJ_FLAG_ACTIVE_FROM_AFAR | OBJ_FLAG_UPDATE_GFX_POS_AND_ANGLE)),
+@@ -4328 +4328 @@ const BehaviorScript bhvBowlingBall[] = {
+-    OR_INT(oFlags, OBJ_FLAG_UPDATE_GFX_POS_AND_ANGLE),
++    OR_INT(oFlags, (OBJ_FLAG_ACTIVE_FROM_AFAR | OBJ_FLAG_UPDATE_GFX_POS_AND_ANGLE)),
+@@ -4339 +4339 @@ const BehaviorScript bhvTtmBowlingBallSpawner[] = {
+-    OR_INT(oFlags, OBJ_FLAG_UPDATE_GFX_POS_AND_ANGLE),
++    OR_INT(oFlags, (OBJ_FLAG_ACTIVE_FROM_AFAR | OBJ_FLAG_UPDATE_GFX_POS_AND_ANGLE)),
+@@ -4349 +4349 @@ const BehaviorScript bhvBobBowlingBallSpawner[] = {
+-    OR_INT(oFlags, OBJ_FLAG_UPDATE_GFX_POS_AND_ANGLE),
++    OR_INT(oFlags, (OBJ_FLAG_ACTIVE_FROM_AFAR | OBJ_FLAG_UPDATE_GFX_POS_AND_ANGLE)),
+@@ -4359 +4359 @@ const BehaviorScript bhvThiBowlingBallSpawner[] = {
+-    OR_INT(oFlags, OBJ_FLAG_UPDATE_GFX_POS_AND_ANGLE),
++    OR_INT(oFlags, (OBJ_FLAG_ACTIVE_FROM_AFAR | OBJ_FLAG_UPDATE_GFX_POS_AND_ANGLE)),
+@@ -5641 +5641 @@ const BehaviorScript bhvWaterBombCannon[] = {
+-    OR_INT(oFlags, (OBJ_FLAG_COMPUTE_DIST_TO_MARIO | OBJ_FLAG_UPDATE_GFX_POS_AND_ANGLE)),
++    OR_INT(oFlags, (OBJ_FLAG_ACTIVE_FROM_AFAR | OBJ_FLAG_COMPUTE_DIST_TO_MARIO | OBJ_FLAG_UPDATE_GFX_POS_AND_ANGLE)),
+@@ -5649 +5649 @@ const BehaviorScript bhvCannonBarrelBubbles[] = {
+-    OR_INT(oFlags, (OBJ_FLAG_SET_FACE_YAW_TO_MOVE_YAW | OBJ_FLAG_UPDATE_GFX_POS_AND_ANGLE)),
++    OR_INT(oFlags, (OBJ_FLAG_ACTIVE_FROM_AFAR | OBJ_FLAG_SET_FACE_YAW_TO_MOVE_YAW | OBJ_FLAG_UPDATE_GFX_POS_AND_ANGLE)),
 diff --git a/include/types.h b/include/types.h
 index 5b092bb..2edadf8 100644
 --- a/include/types.h
@@ -404,6 +435,54 @@ index e6d081a..71d3fbd 100644
 +    if (o->oBehParams2ndByte != BIRD_BP_SPAWNED && (configTrees || configHaze || configClouds)) {
 +        return;
 +    }
+diff --git a/src/game/behaviors/bowling_ball.inc.c b/src/game/behaviors/bowling_ball.inc.c
+index 0b9a139..84d00bf 100644
+--- a/src/game/behaviors/bowling_ball.inc.c
++++ b/src/game/behaviors/bowling_ball.inc.c
+@@ -81,0 +82,2 @@ void bhv_bowling_ball_roll_loop(void) {
++    f32 targetScale = (o->oBehParams2ndByte == BBALL_BP_STYPE_THI_SMALL) ? 0.3f : 1.0f;
++    f32 targetOffset = (o->oBehParams2ndByte == BBALL_BP_STYPE_THI_SMALL) ? 39.0f : 130.0f;
+@@ -85,0 +88,11 @@ void bhv_bowling_ball_roll_loop(void) {
++    // Smoothly emerge upward from below the ground while starting to roll (never pops in out of thin air!)
++    if (o->oTimer <= 16) {
++        f32 t = (f32) o->oTimer / 16.0f;
++        f32 s = t * t * (3.0f - 2.0f * t);
++        o->oGraphYOffset = (-0.65f + 1.65f * s) * targetOffset;
++        cur_obj_scale(targetScale * (0.45f + 0.55f * s));
++    } else if (o->oTimer == 17) {
++        o->oGraphYOffset = targetOffset;
++        cur_obj_scale(targetScale);
++    }
++
+@@ -101 +114 @@ void bhv_bowling_ball_roll_loop(void) {
+-        if (is_point_within_radius_of_mario(o->oPosX, o->oPosY, o->oPosZ, 7000)) {
++        if (is_point_within_radius_of_mario(o->oPosX, o->oPosY, o->oPosZ, 12000)) {
+@@ -114,0 +128,2 @@ void bhv_bowling_ball_initializeLoop(void) {
++    f32 targetScale = (o->oBehParams2ndByte == BBALL_BP_STYPE_THI_SMALL) ? 0.3f : 1.0f;
++    f32 targetOffset = (o->oBehParams2ndByte == BBALL_BP_STYPE_THI_SMALL) ? 39.0f : 130.0f;
+@@ -145,2 +159,0 @@ void bhv_bowling_ball_initializeLoop(void) {
+-            cur_obj_scale(0.3f);
+-            o->oGraphYOffset = 39.0f;
+@@ -148,0 +162,7 @@ void bhv_bowling_ball_initializeLoop(void) {
++
++    // Begin tucked beneath the terrain with a dust puff so it rises smoothly into its roll
++    o->oGraphYOffset = -0.65f * targetOffset;
++    cur_obj_scale(targetScale * 0.45f);
++    if (is_point_within_radius_of_mario(o->oPosX, o->oPosY, o->oPosZ, 12000)) {
++        spawn_mist_particles_variable(0, 0, targetScale * 52.0f);
++    }
+@@ -172 +192 @@ void bhv_generic_bowling_ball_spawner_init(void) {
+-            o->oBBallSpawnerMaxSpawnDist = 7000.0f;
++            o->oBBallSpawnerMaxSpawnDist = 14000.0f;
+@@ -177 +197 @@ void bhv_generic_bowling_ball_spawner_init(void) {
+-            o->oBBallSpawnerMaxSpawnDist = 8000.0f;
++            o->oBBallSpawnerMaxSpawnDist = 14000.0f;
+@@ -182 +202 @@ void bhv_generic_bowling_ball_spawner_init(void) {
+-            o->oBBallSpawnerMaxSpawnDist = 6000.0f;
++            o->oBBallSpawnerMaxSpawnDist = 14000.0f;
+@@ -220 +240 @@ void bhv_thi_bowling_ball_spawner_loop(void) {
+-        if (is_point_within_radius_of_mario(o->oPosX, o->oPosY, o->oPosZ, 12000)) {
++        if (is_point_within_radius_of_mario(o->oPosX, o->oPosY, o->oPosZ, 16000)) {
 diff --git a/src/game/behaviors/bub.inc.c b/src/game/behaviors/bub.inc.c
 index e8e6309..2c8d9cb 100644
 --- a/src/game/behaviors/bub.inc.c
@@ -451,6 +530,13 @@ index 2b530d8..7329ded 100644
 +        return;
 +    }
 +#endif
+diff --git a/src/game/behaviors/cannon_door.inc.c b/src/game/behaviors/cannon_door.inc.c
+index cb71032..341a10d 100644
+--- a/src/game/behaviors/cannon_door.inc.c
++++ b/src/game/behaviors/cannon_door.inc.c
+@@ -44 +44 @@ void bhv_cannon_closed_loop(void) {
+-            o->oDrawingDistance = 4000.0f;
++            o->oDrawingDistance = 20000.0f;
 diff --git a/src/game/behaviors/chain_chomp.inc.c b/src/game/behaviors/chain_chomp.inc.c
 index 57afa83..41d7c6d 100644
 --- a/src/game/behaviors/chain_chomp.inc.c
@@ -589,6 +675,25 @@ index 3da4f57..011465d 100644
 +        return;
 +    }
 +#endif
+diff --git a/src/game/behaviors/water_bomb_cannon.inc.c b/src/game/behaviors/water_bomb_cannon.inc.c
+index 8e9ba33..e7bcba1 100644
+--- a/src/game/behaviors/water_bomb_cannon.inc.c
++++ b/src/game/behaviors/water_bomb_cannon.inc.c
+@@ -41 +41 @@ void water_bomb_cannon_act_0(void) {
+-    if (o->oDistanceToMario < 2000.0f) {
++    if (o->oDistanceToMario < 16000.0f) {
+@@ -51 +51 @@ void water_bomb_cannon_act_1(void) {
+-    if (o->oDistanceToMario > 2500.0f) {
++    if (o->oDistanceToMario > 18000.0f) {
+@@ -63 +63 @@ void water_bomb_cannon_act_1(void) {
+-                } else {
++                } else if (o->oDistanceToMario < 2400.0f) {
+@@ -68,0 +69,5 @@ void water_bomb_cannon_act_1(void) {
++                } else {
++                    // When Mario is far away, keep the cannon visibly scanning/aiming without firing spam shots
++                    o->oWaterCannonUnkFC = 0x1000 + 0x400 * (random_u16() & 0x3);
++                    o->oWaterCannonUnk100 = -0x2000 + o->oMoveAngleYaw + 0x1000 * (random_u16() % 5);
++                    o->oWaterCannonUnkF8 = 75;
 diff --git a/src/game/behaviors/water_splashes_and_waves.inc.c b/src/game/behaviors/water_splashes_and_waves.inc.c
 index de512d5..8a420e5 100644
 --- a/src/game/behaviors/water_splashes_and_waves.inc.c
@@ -2170,14 +2275,19 @@ index 56e1a0a..b60f4d9 100644
 +        }
 +#endif
 diff --git a/src/game/obj_behaviors.c b/src/game/obj_behaviors.c
-index fdfc70f..14a03c5 100644
+index fdfc70f..79dcf05 100644
 --- a/src/game/obj_behaviors.c
 +++ b/src/game/obj_behaviors.c
 @@ -33,0 +34,3 @@
 +#ifndef TARGET_N64
 +#include "pc/weather.h"
 +#endif
-@@ -826,0 +830,4 @@ s8 UNUSED debug_sequence_tracker(s16 debugInputSequence[]) {
+@@ -532,0 +536 @@ void set_object_visibility(struct Object *obj, s32 dist) {
++    s32 effDist = dist < 20000 ? 20000 : dist;
+@@ -534 +538 @@ void set_object_visibility(struct Object *obj, s32 dist) {
+-    if (is_point_within_radius_of_mario(objX, objY, objZ, dist) == TRUE) {
++    if (is_point_within_radius_of_mario(objX, objY, objZ, effDist) == TRUE) {
+@@ -826,0 +831,4 @@ s8 UNUSED debug_sequence_tracker(s16 debugInputSequence[]) {
 +#ifndef TARGET_N64
 +#include "pc/particles.h"
 +#include "pc/graphics_options.h"

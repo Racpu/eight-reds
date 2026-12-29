@@ -31,10 +31,11 @@ void main()
 	if (kind > 11.5)
 	{
 		// === LIVING 3D WILDLIFE: ODYSSEY BIRDS (kind 12.x), NOCTURNAL BATS (kind 13.0) ===
-		// === & REAL DYNAMIC SHADOW PASS (kind 14.0 = bird shadow, kind 15.0 = bat shadow) ===
+		// === REAL DYNAMIC SHADOW PASS (kind 14.0/15.0) & FAR HORIZON BIRD FLOCKS (kind 16.0) ===
 		// Rendered at silky 60 FPS with rigid shoulder-pivot wings & real 3D pitch!
-		bool is_shadow = (kind > 13.5);
-		bool is_bat = is_shadow ? (kind > 14.5) : (kind > 12.5);
+		bool is_horizon_bird = (kind > 15.5);
+		bool is_shadow = (!is_horizon_bird && kind > 13.5);
+		bool is_bat = is_shadow ? (kind > 14.5) : (!is_horizon_bird && kind > 12.5);
 		float scale = scale_xz;
 		float pitch = scale_y;       // i_data1.x: true 3D body pitch angle in radians (+up climb/flare, -down peck/dive!)
 		float bank = bob_amp;        // i_data1.z: aerodynamic roll angle into turns (rad)
@@ -166,6 +167,15 @@ void main()
 			float height = world.y - MAP_CENTER.y;
 			clip_pos = vec4(on_map.x, SCREEN_UP * on_map.y, saturate(0.5 - height / 20000.0), 1.0);
 			out_leaf = vec4(height, floor_y - MAP_CENTER.y, sh_op, 1.0);
+		}
+		else if (is_horizon_bird)
+		{
+			vec3 v = seen(world - CAMERA);
+			float v_near = 250.0;
+			float v_far = 115000.0;
+			float z = v_far * (v.z - v_near) / (v_far - v_near);
+			clip_pos = vec4(v.x / (TAN_HALF_FOV * ASPECT), v.y / TAN_HALF_FOV, HOMOGENEOUS > 0.5 ? 2.0 * z - v.z : z, v.z);
+			extra_y = v.y / (max(v.z, 1.0) * TAN_HALF_FOV);
 		}
 		else
 		{

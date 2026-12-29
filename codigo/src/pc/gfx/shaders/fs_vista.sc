@@ -33,7 +33,7 @@ void main()
 	vec3 n = normalize(v_facing.xyz);
 	int kind = (v_facing.w > 11.5) ? int(floor(v_facing.w + 0.02)) : int(v_facing.w + 0.5);
 	// === REAL DYNAMIC SHADOW MAP OUTPUT FOR 3D BIRDS (kind == 14) & BATS (kind == 15) ===
-	if (kind >= 14)
+	if (kind >= 14 && kind < 16)
 	{
 		gl_FragColor = vec4(v_leaf.x, v_leaf.y, v_leaf.z, 1.0);
 		return;
@@ -715,6 +715,14 @@ void main()
 		sea_col = mix(sea_col, refl_sky, saturate(max(rim_fade, rain_veil)));
 		gl_FragColor = vec4(saturate(sea_col), 1.0);
 		return;
+	}
+	else if (kind == 16)
+	{
+		// === DISTANT HORIZON BIRD FLOCKS (sweeping V-formations across far mountains, valleys & sea!) ===
+		float w_dist = length(lp - vec3(sign(lp.x) * 0.34, 0.42, 0.04));
+		float span_t = saturate(w_dist / 1.28);
+		albedo = (part == 3) ? mix(primary, accent, smoothstep(0.35, 0.88, span_t)) : primary;
+		spec = 0.10;
 	}
 	else
 	{
