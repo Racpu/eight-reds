@@ -421,7 +421,10 @@ size_t grass_keep_meadows(size_t count) {
     size_t kept = 0;
     for (size_t i = 0; i < count; i++) {
         const float x = tufts[i].position[0], z = tufts[i].position[2];
-        float chance = 0.065f; // Scattered mossy pebbles, fern tufts and wildflowers across the lawns
+        // Organic clusters of shrubs, berry bushes, ferns, pebbles and rocks across lawns, leaving open clearings
+        float patch = 0.5f + 0.5f * (0.60f * sinf(x * 0.0062f + 0.9f) * cosf(z * 0.0058f - 1.1f)
+                                     + 0.40f * sinf((x + z) * 0.0105f + 1.7f));
+        float chance = patch > 0.54f ? 0.068f + 0.145f * (patch - 0.54f) / 0.46f : 0.042f;
         for (int k = 0; k < NUM_CASTLE_FLOWERS; k++) {
             float dx = x - meadows[k][0], dz = z - meadows[k][1], distance = sqrtf(dx * dx + dz * dz) / meadows[k][2];
             // No round beds
@@ -445,10 +448,10 @@ size_t grass_keep_wild_details(size_t count) {
     size_t kept = 0;
     for (size_t i = 0; i < count; i++) {
         const float x = tufts[i].position[0], z = tufts[i].position[2];
-        // Natural organic clusters along hills and paths rather than uniform scatter
+        // Natural organic clusters of bushes, ferns, mushrooms and rocks with clean open clearings between them
         float patch = 0.5f + 0.5f * (0.62f * sinf(x * 0.0058f + 1.3f) * cosf(z * 0.0061f - 0.7f)
                                      + 0.38f * sinf((x - z) * 0.0115f + 2.1f));
-        float chance = patch > 0.58f ? 0.045f + 0.24f * (patch - 0.58f) / 0.42f : 0.032f;
+        float chance = patch > 0.55f ? 0.055f + 0.28f * (patch - 0.55f) / 0.45f : 0.036f;
         if ((scramble(tufts[i].random * 0x9E3779B1u + 131u) & 0xFFFF) < chance * 65535.0f) {
             tufts[kept++] = tufts[i];
         }
@@ -462,7 +465,7 @@ size_t grass_keep_biome_props(size_t count) {
         const float x = tufts[i].position[0], z = tufts[i].position[2];
         float patch = 0.5f + 0.5f * (0.60f * sinf(x * 0.0048f - 0.9f) * cosf(z * 0.0052f + 1.4f)
                                      + 0.40f * sinf((x + z) * 0.0095f + 0.5f));
-        float chance = patch > 0.56f ? 0.035f + 0.16f * (patch - 0.56f) / 0.44f : 0.020f;
+        float chance = patch > 0.54f ? 0.045f + 0.20f * (patch - 0.54f) / 0.46f : 0.025f;
         if ((scramble(tufts[i].random * 0x9E3779B1u + 211u) & 0xFFFF) < chance * 65535.0f) {
             tufts[kept++] = tufts[i];
         }

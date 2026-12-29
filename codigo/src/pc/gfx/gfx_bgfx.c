@@ -1094,8 +1094,9 @@ static void gfx_bgfx_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t 
                 draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, true, detail);
             }
         } else {
-            // Desert sand (lawn == 4 -> detail 3) and Snow (lawn == 5 -> detail 4) 3D biome props
-            draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, true, own->lawn == 4 ? 3 : 4);
+            // Desert sand (lawn 4 -> detail 3), Snow (lawn 5 -> detail 4), Mountain ground (lawn 6 -> detail 5)
+            const int biome_detail = own->lawn == 4 ? 3 : own->lawn == 5 ? 4 : 5;
+            draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, true, biome_detail);
         }
     }
 }
