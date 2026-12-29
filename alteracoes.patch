@@ -3766,7 +3766,7 @@ index 097c787..54dc7d8 100644
 +void interpolate_vectors_s16(Vec3s res, Vec3s a, Vec3s b);
 +
 diff --git a/src/game/screen_transition.c b/src/game/screen_transition.c
-index b9fa99b..e85bac4 100644
+index b9fa99b..53c5574 100644
 --- a/src/game/screen_transition.c
 +++ b/src/game/screen_transition.c
 @@ -18,0 +19,13 @@ u16 sTransitionTextureFadeCount[2] = { 0 };
@@ -3783,6 +3783,15 @@ index b9fa99b..e85bac4 100644
 +    }
 +}
 +
+@@ -53,4 +66,4 @@ Vtx *vertex_transition_color(struct WarpTransitionData *transData, u8 alpha) {
+-        make_vertex(verts, 0, GFX_DIMENSIONS_FROM_LEFT_EDGE(0), 0, -1, 0, 0, r, g, b, alpha);
+-        make_vertex(verts, 1, GFX_DIMENSIONS_FROM_RIGHT_EDGE(0), 0, -1, 0, 0, r, g, b, alpha);
+-        make_vertex(verts, 2, GFX_DIMENSIONS_FROM_RIGHT_EDGE(0), SCREEN_HEIGHT, -1, 0, 0, r, g, b, alpha);
+-        make_vertex(verts, 3, GFX_DIMENSIONS_FROM_LEFT_EDGE(0), SCREEN_HEIGHT, -1, 0, 0, r, g, b, alpha);
++        make_vertex(verts, 0, GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(0), 0, -1, 0, 0, r, g, b, alpha);
++        make_vertex(verts, 1, GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(0), 0, -1, 0, 0, r, g, b, alpha);
++        make_vertex(verts, 2, GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(0), SCREEN_HEIGHT, -1, 0, 0, r, g, b, alpha);
++        make_vertex(verts, 3, GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(0), SCREEN_HEIGHT, -1, 0, 0, r, g, b, alpha);
 @@ -87,0 +101,2 @@ s32 render_fade_transition_into_color(s8 fadeTimer, u8 transTime, struct WarpTra
 +#if 0
 +
@@ -3941,7 +3950,7 @@ index 1eb1feb..ee9c4d4 100644
 -    obj->header.gfx.node.flags &= ~GRAPH_RENDER_ACTIVE;
 +    obj->header.gfx.node.flags &= ~(GRAPH_RENDER_ACTIVE | GRAPH_RENDER_FAR);
 diff --git a/src/menu/file_select.c b/src/menu/file_select.c
-index 9437dcc..ace3123 100644
+index 9437dcc..6477444 100644
 --- a/src/menu/file_select.c
 +++ b/src/menu/file_select.c
 @@ -23,0 +24,17 @@
@@ -3987,6 +3996,36 @@ index 9437dcc..ace3123 100644
 +        }
 +    }
 +#endif
+@@ -1333 +1373 @@ void bhv_menu_button_manager_init(void) {
+-                                      bhvMenuButton, 1500, 2800, 0, 0, 0, 0);
++                                      bhvMenuButton, 2134, 2800, 0, 0, 0, 0);
+@@ -1337 +1377 @@ void bhv_menu_button_manager_init(void) {
+-                                      bhvMenuButton, 1500, 2800, 0, 0, 0, 0);
++                                      bhvMenuButton, 2134, 2800, 0, 0, 0, 0);
+@@ -1353 +1393 @@ void bhv_menu_button_manager_init(void) {
+-            gCurrentObject, MODEL_MAIN_MENU_MARIO_SAVE_BUTTON_FADE, bhvMenuButton, 1500, 0, 0, 0, 0, 0);
++            gCurrentObject, MODEL_MAIN_MENU_MARIO_SAVE_BUTTON_FADE, bhvMenuButton, 2134, 0, 0, 0, 0, 0);
+@@ -1356 +1396 @@ void bhv_menu_button_manager_init(void) {
+-            gCurrentObject, MODEL_MAIN_MENU_MARIO_NEW_BUTTON_FADE, bhvMenuButton, 1500, 0, 0, 0, 0, 0);
++            gCurrentObject, MODEL_MAIN_MENU_MARIO_NEW_BUTTON_FADE, bhvMenuButton, 2134, 0, 0, 0, 0, 0);
+@@ -1791 +1831 @@ void print_save_file_star_count(s8 fileIndex, s16 x, s16 y) {
+-    #define SAVEFILE_X2 209
++    #define SAVEFILE_X2 216
+@@ -1793 +1833 @@ void print_save_file_star_count(s8 fileIndex, s16 x, s16 y) {
+-    #define MARIOTEXT_X2 207
++    #define MARIOTEXT_X2 216
+@@ -1801 +1841 @@ void print_save_file_star_count(s8 fileIndex, s16 x, s16 y) {
+-    #define SAVEFILE_X2 209
++    #define SAVEFILE_X2 216
+@@ -1803 +1843 @@ void print_save_file_star_count(s8 fileIndex, s16 x, s16 y) {
+-    #define MARIOTEXT_X2 207
++    #define MARIOTEXT_X2 216
+@@ -1806 +1846 @@ void print_save_file_star_count(s8 fileIndex, s16 x, s16 y) {
+-    #define SAVEFILE_X2 204
++    #define SAVEFILE_X2 213
+@@ -1808 +1848 @@ void print_save_file_star_count(s8 fileIndex, s16 x, s16 y) {
+-    #define MARIOTEXT_X2 204
++    #define MARIOTEXT_X2 213
 @@ -1838,0 +1879,13 @@ void print_main_menu_strings(void) {
 +#ifndef TARGET_N64
 +    {
@@ -4213,6 +4252,27 @@ index 9437dcc..ace3123 100644
 @@ -2773,0 +2958,2 @@ void print_save_file_scores(s8 fileIndex) {
 +#elif !defined(TARGET_N64)
 +        print_menu_generic_string(HISCORE_X, 24, loc_fs("HI SCORE", textHiScore));
+@@ -2873 +3059 @@ s32 lvl_init_menu_values_and_cursor_pos(UNUSED s32 arg, UNUSED s32 unused) {
+-            sCursorPos[0] = 24.0f;
++            sCursorPos[0] = 32.0f;
+@@ -2881 +3067 @@ s32 lvl_init_menu_values_and_cursor_pos(UNUSED s32 arg, UNUSED s32 unused) {
+-            sCursorPos[0] = 24.0f;
++            sCursorPos[0] = 32.0f;
+@@ -2920,0 +3107,14 @@ s32 lvl_update_obj_and_load_file_selected(UNUSED s32 arg, UNUSED s32 unused) {
++#ifndef TARGET_N64
++    if (sSelectedFileNum != 0) {
++        struct Object *btn = sMainMenuButtons[MENU_BUTTON_PLAY_FILE_A + (sSelectedFileNum - 1)];
++        if (btn != NULL) {
++            btn->header.gfx.scale[0] = btn->oMenuButtonScale * file_select_widescreen_scale();
++            btn->header.gfx.scale[1] = btn->oMenuButtonScale;
++            btn->header.gfx.scale[2] = btn->oMenuButtonScale;
++            vec3f_copy(btn->header.gfx.prevScale, btn->header.gfx.scale);
++            btn->header.gfx.prevScaleTimestamp = 0;
++            btn->header.gfx.prevTimestamp = 0;
++            btn->header.gfx.throwMatrix = NULL;
++        }
++    }
++#endif
 diff --git a/src/menu/intro_geo.c b/src/menu/intro_geo.c
 index 48d53f8..b77be16 100644
 --- a/src/menu/intro_geo.c
