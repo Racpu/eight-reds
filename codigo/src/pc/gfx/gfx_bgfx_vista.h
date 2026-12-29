@@ -857,19 +857,28 @@ static void draw_world_beyond(const float sky_u[13][4]) {
     u[5][2] = t;
     u[5][3] = (float) biome;
     u[6][0] = sky_center;
-    // Biome 6 (TTM/THI ocean archipelago): allow translucent rippled water-reflection / shoreline blend down to l.p = -0.026!
-    if (biome == 6) {
-        u[6][1] = -0.026f;
+    // Horizon shoreline / soft alpha feathering (ZERO hard horizontal cuts in ANY level, including Wing Cap flight!)
+    // Biomes 1, 2, 6 share BACKGROUND_OCEAN_SKY (sea meets sky at l.p == 0.0):
+    //   smoothly blend coastal shore + rippled water reflection from l.p = +0.008 down to -0.028!
+    // Biome 5 (SSL desert): feather smoothly into desert sand horizon across l.p = +0.006..-0.030
+    // Biome 4 (CCM/SL snow): feather smoothly into alpine valley mist across l.p = -0.02..-0.14
+    // Biome 3 (Sky levels above clouds): no horizon clip (-10.0)
+    if (biome == 1 || biome == 2 || biome == 6) {
+        u[6][1] = -0.028f;
         u[6][2] = 1.0f;
+        u[6][3] = 1.0f; // ocean waterline mode (coast + surf + rippled water reflection)
     } else if (biome == 5) {
-        u[6][1] = -0.012f;
-        u[6][2] = 0.7f;
-    } else if (biome == 2 || biome == 4) {
-        u[6][1] = -0.22f;
-        u[6][2] = 0.35f;
+        u[6][1] = -0.030f;
+        u[6][2] = 0.80f;
+        u[6][3] = 0.0f; // desert sand horizon feather
+    } else if (biome == 4) {
+        u[6][1] = -0.14f;
+        u[6][2] = 0.65f;
+        u[6][3] = 0.0f; // snowy valley mist feather
     } else {
         u[6][1] = -10.0f;
         u[6][2] = 0.0f;
+        u[6][3] = 0.0f;
     }
 
     // Hot-air balloons only fly in calm daytime / golden-hour skies (descend & hide in rain, snow & night!)
@@ -899,7 +908,7 @@ static void draw_world_beyond(const float sky_u[13][4]) {
             float dist = 42500.0f + 8500.0f * (0.5f + 0.5f * sinf((float) k * 1.9f + 0.5f));
             float sXZ  = 16200.0f + 4600.0f * (0.5f + 0.5f * cosf((float) k * 2.7f));
             float sY   = (biome == 1 ? 10600.0f : 8200.0f) + 3800.0f * (0.5f + 0.5f * sinf((float) k * 3.1f + 0.9f));
-            float baseY = lockHorizon ? (vista_skybox_horizon_y(scene, sky_center, dist) - 2100.0f) : -1250.0f;
+            float baseY = lockHorizon ? (vista_skybox_horizon_y(scene, sky_center, dist) - 950.0f) : -1250.0f;
             float snowAmt = (sY > (biome == 1 ? 11600.0f : 9400.0f)) ? 1.0f : 0.48f;
             float tone = 0.5f + 0.5f * sinf((float) k * 1.7f);
             vista_push(mountains, &nMtn, ox + cosf(a) * dist, baseY, oz + sinf(a) * dist, sXZ, sY, a + 0.7f * k, 0.0f, 0.0f,
@@ -914,7 +923,7 @@ static void draw_world_beyond(const float sky_u[13][4]) {
             float dist = 31500.0f + 4200.0f * (0.5f + 0.5f * cosf((float) k * 2.4f));
             float sXZ  = 12800.0f + 3200.0f * (0.5f + 0.5f * sinf((float) k * 1.9f));
             float sY   = (biome == 1 ? 6800.0f : 5200.0f) + 1800.0f * (0.5f + 0.5f * sinf((float) k * 2.7f));
-            float baseY = lockHorizon ? (vista_skybox_horizon_y(scene, sky_center, dist) - 1650.0f) : -900.0f;
+            float baseY = lockHorizon ? (vista_skybox_horizon_y(scene, sky_center, dist) - 750.0f) : -900.0f;
             float tone = 0.5f + 0.5f * cosf((float) k * 1.5f);
             vista_push(mountains, &nMtn, ox + cosf(a) * dist, baseY, oz + sinf(a) * dist, sXZ, sY, a + 1.1f * k, 0.0f, 0.0f,
                        0.20f + 0.05f * tone, 0.42f + 0.06f * tone, 0.17f + 0.04f * tone, 0,
@@ -928,7 +937,7 @@ static void draw_world_beyond(const float sky_u[13][4]) {
             float dist = 21200.0f + 3200.0f * (0.5f + 0.5f * cosf((float) k * 2.1f));
             float sXZ  = 8800.0f + 2200.0f * (0.5f + 0.5f * sinf((float) k * 1.7f));
             float sY   = (biome == 1 ? 4250.0f : 3150.0f) + 950.0f * (0.5f + 0.5f * cosf((float) k * 2.9f));
-            float baseY = lockHorizon ? (vista_skybox_horizon_y(scene, sky_center, dist) - 1250.0f) : -520.0f;
+            float baseY = lockHorizon ? (vista_skybox_horizon_y(scene, sky_center, dist) - 550.0f) : -520.0f;
             float v = 0.5f + 0.5f * sinf((float) k * 2.3f);
             vista_push(foothills, &nFoot, ox + cosf(a) * dist, baseY, oz + sinf(a) * dist, sXZ, sY, a + 0.4f, 0.0f, 0.0f,
                        0.19f + 0.05f * v, 0.50f + 0.06f * v, 0.12f + 0.03f * v, 7,
@@ -1201,23 +1210,21 @@ static void draw_world_beyond(const float sky_u[13][4]) {
         }
     }
 
-    // Pass 1: Opaque sculpted 3D distant terrain, villages, floating islands & interconnected landmarks
-    // In Ocean Archipelago (biome == 6), enable alpha-blending on mountains so the coastal shoreline &
-    // subtle rippled ocean reflection melt seamlessly into the painted sea with ZERO sharp cut line!
-    if (biome == 6) {
-        submit_vista_mesh_state(VISTA_MESH_MOUNTAIN, mountains, nMtn, u,
-            BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_CULL_CW | BGFX_STATE_BLEND_ALPHA | BGFX_STATE_MSAA);
-    } else {
-        submit_vista_opaque(VISTA_MESH_MOUNTAIN, mountains, nMtn, u);
-    }
-    submit_vista_opaque(VISTA_MESH_FOOTHILL,    foothills,   nFoot,     u);
+    // Pass 1: Sculpted 3D distant terrain, villages, floating islands & interconnected landmarks.
+    // Terrain meshes (mountains, foothills, pyramids) enable alpha-blending whenever horizon feathering
+    // is active so coastlines, ocean reflections & desert/snow horizons NEVER have a hard horizontal cut!
+    const uint64_t terrainState = (u[6][1] > -5.0f)
+        ? (BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_CULL_CW | BGFX_STATE_BLEND_ALPHA | BGFX_STATE_MSAA)
+        : (BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_CULL_CW | BGFX_STATE_MSAA);
+    submit_vista_mesh_state(VISTA_MESH_MOUNTAIN,    mountains,   nMtn,      u, terrainState);
+    submit_vista_mesh_state(VISTA_MESH_FOOTHILL,    foothills,   nFoot,     u, terrainState);
     submit_vista_opaque(VISTA_MESH_SPIRAL_PEAK, spiralPeaks, nSpiral,   u);
     submit_vista_opaque(VISTA_MESH_TOAD_HOUSE,  houses,      nHouses,   u);
     submit_vista_opaque(VISTA_MESH_TOWER,       towers,      nTowers,   u);
     submit_vista_opaque(VISTA_MESH_CASTLE,      castles,     nCastle,   u);
     submit_vista_opaque(VISTA_MESH_ISLAND,      islands,     nIslands,  u);
     submit_vista_opaque(VISTA_MESH_FORTRESS,    fortresses,  nFort,     u);
-    submit_vista_opaque(VISTA_MESH_PYRAMID,     pyramids,    nPyramids, u);
+    submit_vista_mesh_state(VISTA_MESH_PYRAMID,     pyramids,    nPyramids, u, terrainState);
     submit_vista_opaque(VISTA_MESH_BALLOON,     balloons,    nBalloons, u);
     submit_vista_opaque(VISTA_MESH_AIRSHIP,     ships,       nShips,    u);
 
