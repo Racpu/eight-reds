@@ -677,30 +677,23 @@ static void draw_world_beyond(const float sky_u[13][4]) {
     const float warm  = sky_u[8][3];
     const float bright = day->active ? day->bright : 1.0f;
 
-    // Exact live atmospheric coupling with sky.sh!
+    // Exact live atmospheric coupling with sky.sh & daytime.c!
     // u[0]: sky_horizon.rgb + night
     // u[1]: sky_top.rgb     + storm
-    // u[2]: sun_light.rgb   + warm (sunrise/sunset factor)
+    // u[2]: sky_under.rgb   + warm (exact shadow/cloud-underside tint for day/sunset/twilight/night/dawn!)
     // u[3]: haze_col.rgb    + snows
-    // u[4]: moon_dir.xyz    + bright
+    // u[4]: sun_disc.xyz    + bright (true solar disc direction for directional sunset horizon scattering)
     // u[5]: wetness, cloud_cover, sky_time, biome
     float u[6][4] = { { 0 } };
     for (int i = 0; i < 3; i++) {
         u[0][i] = sky_u[2][i]; // exact HORIZON.rgb
         u[1][i] = sky_u[1][i]; // exact TOP.rgb
+        u[2][i] = day->active ? day->under[i] : (i == 0 ? 0.66f : i == 1 ? 0.74f : 0.88f);
         u[3][i] = sky_u[4][i]; // exact HAZE.rgb
-        u[4][i] = day->active ? day->moon[i] : 0.0f;
-    }
-    if (!day->active) {
-        u[4][1] = 0.55f;
-        u[4][2] = -0.83f;
+        u[4][i] = day->active ? day->sun[i] : scene->day.light_from[i];
     }
     u[0][3] = night;
     u[1][3] = storm;
-    // Live sun/moon direct tint (warm amber at sunrise/sunset, crisp sunlight by day, silver-blue at night)
-    u[2][0] = (1.00f - 0.36f * night);
-    u[2][1] = (0.96f - 0.32f * warm - 0.24f * night);
-    u[2][2] = (0.88f - 0.56f * warm + 0.06f * night);
     u[2][3] = warm;
     u[3][3] = snows;
     u[4][3] = bright;
@@ -708,6 +701,14 @@ static void draw_world_beyond(const float sky_u[13][4]) {
     u[5][1] = fminf(fmaxf(scene->cloud_cover, 0.0f), 1.0f);
     u[5][2] = t;
     u[5][3] = (float) biome;
+
+    // Hot-air balloons only fly in calm daytime / golden-hour skies:
+    // they smoothly descend behind the hills and hide during rain/storms, snow, and night!
+    float badWeather = fminf(1.0f, storm * 1.15f + u[5][0] * 0.85f + snows * 1.25f);
+    float weatherHide = fminf(fmaxf((badWeather - 0.14f) / 0.34f, 0.0f), 1.0f);
+    float nightHide   = fminf(fmaxf((night - 0.08f) / 0.36f, 0.0f), 1.0f);
+    float balloonVis  = (1.0f - weatherHide) * (1.0f - nightHide);
+    balloonVis = balloonVis * balloonVis * (3.0f - 2.0f * balloonVis); // smoothstep curve
 
     struct VistaInstance foothills[32], mountains[32], houses[32], towers[24], islands[24], pyramids[24], balloons[12], ships[4];
     int nFoot = 0, nMtn = 0, nHouses = 0, nTowers = 0, nIslands = 0, nPyramids = 0, nBalloons = 0, nShips = 0;
@@ -802,18 +803,21 @@ static void draw_world_beyond(const float sky_u[13][4]) {
                        0.94f, 0.80f, 0.32f, 0.0f);
         }
 
-        // 5. Distant, Graceful Mushroom Kingdom Hot-Air Balloons drifting slowly above the hills
-        static const float balP[3][3] = { { 0.82f, 0.26f, 0.24f }, { 0.24f, 0.50f, 0.80f }, { 0.86f, 0.68f, 0.22f } };
-        static const float balA[3][3] = { { 0.95f, 0.88f, 0.68f }, { 0.94f, 0.94f, 0.90f }, { 0.76f, 0.30f, 0.42f } };
-        const int nBal = (biome == 1) ? 3 : 2;
-        for (int k = 0; k < nBal; k++) {
-            float a = t * (0.006f + 0.002f * k) * ((k & 1) ? -1.0f : 1.0f) + (float) k * 2.15f + 0.45f;
-            float dist = 25000.0f + 4200.0f * (float) k;
-            float by = 7400.0f + 1150.0f * (float) k;
-            float sc = 520.0f + 75.0f * (float) k;
-            vista_push(balloons, &nBalloons, cosf(a) * dist, by, sinf(a) * dist, sc, sc, a,
-                       110.0f, (float) k * 2.3f,
-                       balP[k][0], balP[k][1], balP[k][2], 5, balA[k][0], balA[k][1], balA[k][2], 0.0f);
+        // 5. Distant, Graceful Mushroom Kingdom Hot-Air Balloons (only in calm daytime; descend & hide in rain/night!)
+        if (balloonVis > 0.02f) {
+            static const float balP[3][3] = { { 0.82f, 0.26f, 0.24f }, { 0.24f, 0.50f, 0.80f }, { 0.86f, 0.68f, 0.22f } };
+            static const float balA[3][3] = { { 0.95f, 0.88f, 0.68f }, { 0.94f, 0.94f, 0.90f }, { 0.76f, 0.30f, 0.42f } };
+            const int nBal = (biome == 1) ? 3 : 2;
+            const float dropY = (1.0f - balloonVis) * 6200.0f;
+            for (int k = 0; k < nBal; k++) {
+                float a = t * (0.006f + 0.002f * k) * ((k & 1) ? -1.0f : 1.0f) + (float) k * 2.15f + 0.45f;
+                float dist = 25000.0f + 4200.0f * (float) k;
+                float by = 7400.0f + 1150.0f * (float) k - dropY;
+                float sc = (520.0f + 75.0f * (float) k) * (0.65f + 0.35f * balloonVis);
+                vista_push(balloons, &nBalloons, cosf(a) * dist, by, sinf(a) * dist, sc, sc, a,
+                           110.0f * balloonVis, (float) k * 2.3f,
+                           balP[k][0], balP[k][1], balP[k][2], 5, balA[k][0], balA[k][1], balA[k][2], 0.0f);
+            }
         }
     } else if (biome == 3) {
         // === BIOME 3 (WF, RR, TOTWC, WMOTR): FLOATING SKY KINGDOM ABOVE THE CLOUDS ===
@@ -849,14 +853,18 @@ static void draw_world_beyond(const float sky_u[13][4]) {
                        1250.0f, 1250.0f, k == 0 ? -a : -a + 3.14159f, 105.0f, (float) k * 2.0f,
                        0.44f, 0.28f, 0.16f, 6, 0.80f, 0.24f, 0.22f, 0.0f);
         }
-        // Three distant striped Hot-Air Balloons
-        static const float bp[3][3] = { { 0.84f, 0.26f, 0.24f }, { 0.24f, 0.52f, 0.82f }, { 0.88f, 0.70f, 0.22f } };
-        for (int k = 0; k < 3; k++) {
-            float a = t * 0.008f * ((k & 1) ? -1.0f : 1.0f) + (float) k * 2.1f;
-            float dist = 19500.0f + 4200.0f * (float) k;
-            vista_push(balloons, &nBalloons, cosf(a) * dist, 3400.0f + 950.0f * (float) k, sinf(a) * dist,
-                       540.0f, 540.0f, a, 120.0f, (float) k * 1.8f,
-                       bp[k][0], bp[k][1], bp[k][2], 5, 0.95f, 0.94f, 0.90f, 0.0f);
+        // Three distant striped Hot-Air Balloons (hide smoothly during rain/storms and night!)
+        if (balloonVis > 0.02f) {
+            static const float bp[3][3] = { { 0.84f, 0.26f, 0.24f }, { 0.24f, 0.52f, 0.82f }, { 0.88f, 0.70f, 0.22f } };
+            const float dropY = (1.0f - balloonVis) * 5200.0f;
+            for (int k = 0; k < 3; k++) {
+                float a = t * 0.008f * ((k & 1) ? -1.0f : 1.0f) + (float) k * 2.1f;
+                float dist = 19500.0f + 4200.0f * (float) k;
+                float sc = 540.0f * (0.65f + 0.35f * balloonVis);
+                vista_push(balloons, &nBalloons, cosf(a) * dist, 3400.0f + 950.0f * (float) k - dropY, sinf(a) * dist,
+                           sc, sc, a, 120.0f * balloonVis, (float) k * 1.8f,
+                           bp[k][0], bp[k][1], bp[k][2], 5, 0.95f, 0.94f, 0.90f, 0.0f);
+            }
         }
     } else if (biome == 4) {
         // === BIOME 4 (CCM, SL): SNOWY ALPINE PEAKS & GROUNDED SNOWY COTTAGES ===

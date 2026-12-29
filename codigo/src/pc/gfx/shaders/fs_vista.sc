@@ -7,9 +7,9 @@ $input v_world, v_direction, v_facing, v_leaf, v_light
 // Exact live atmospheric uniforms passed directly from gfx_bgfx_draw_sky():
 // [0]: sky_horizon.rgb + night (0..1)
 // [1]: sky_top.rgb     + storm (0..1)
-// [2]: sun_light.rgb   + warm  (sunrise/sunset 0..1)
+// [2]: sky_under.rgb   + warm  (exact shadow/cloud-underside color + sunrise/sunset 0..1)
 // [3]: haze_col.rgb    + snows (0..1)
-// [4]: moon_dir.xyz    + bright (day/sky brightness)
+// [4]: sun_disc.xyz    + bright (solar disc direction + sky brightness)
 // [5]: wetness, cloud_cover, sky_time, biome
 uniform vec4 u_vista[6];
 
@@ -38,26 +38,28 @@ void main()
 	float night      = u_vista[0].a;
 	vec3 sky_top     = u_vista[1].rgb;
 	float storm      = u_vista[1].a;
-	vec3 sun_col     = u_vista[2].rgb;
+	vec3 sky_under   = u_vista[2].rgb;
 	float warm       = u_vista[2].a;
 	vec3 haze_col    = u_vista[3].rgb;
 	float snows      = u_vista[3].a;
-	vec3 moon_dir    = normalize(u_vista[4].xyz + vec3(0.0, 1e-4, 0.0));
+	vec3 sun_disc    = normalize(u_vista[4].xyz + vec3(0.0, 1e-4, 0.0));
 	float bright     = u_vista[4].a;
 	float wetness    = u_vista[5].x;
+	float cloud_cov  = u_vista[5].y;
 	float sky_time   = u_vista[5].z;
 	float biome_id   = u_vista[5].w;
 	float winter_env = max(snows, (biome_id > 3.5 && biome_id < 4.5) ? 0.85 : 0.0);
 
 	vec3 ray = normalize(world - CAMERA);
 	vec3 view_dir = -ray;
-	vec3 sun_dir = normalize(SUN);
-	// Smoothly transition primary key light from Sun (day/sunset) to real Moon direction (night)
-	vec3 key_dir = normalize(mix(sun_dir, moon_dir, smoothstep(0.35, 0.78, night)));
+	// SUN in u_scene is already scene->day.light_from (tracks Sun by day/sunset & Moon at night!)
+	vec3 key_dir = normalize(SUN + vec3(0.0, 1e-4, 0.0));
 	float ndl = saturate(dot(n, key_dir));
-	float wrap_lit = mix(0.36 + 0.64 * ndl, 0.58 + 0.42 * ndl, storm);
+	float wrap_lit = mix(0.28 + 0.72 * ndl, 0.60 + 0.40 * ndl, storm);
 	float hemi = 0.5 + 0.5 * n.y;
-	float rim = pow(1.0 - saturate(dot(n, view_dir)), 3.2) * saturate(dot(ray, sun_dir) * 0.5 + 0.5);
+	float rim = pow(1.0 - saturate(dot(n, view_dir)), 3.2) * saturate(dot(ray, key_dir) * 0.5 + 0.5);
+	// Warm dusk/dawn factor (glows cozy windows during golden sunset, twilight, rain & night!)
+	float dusk = saturate(1.0 - sun_disc.y * 2.5) * (1.0 - night);
 
 	// World-space organic multi-scale noise (adds crisp distant meadow, tree-tuft & rock-face texture!)
 	float fbm_macro  = vista_fbm(world.xz * 0.00018);
@@ -167,17 +169,17 @@ void main()
 		{
 			// Cozy weather-responsive windows: cool reflective glass in bright sun,
 			// warm inviting amber candlelight during rain/storm, sunset/dusk & starry night!
-			float dusk = saturate(1.0 - sun_dir.y * 2.4) * (1.0 - night);
-			float glow = saturate(0.08 + 1.05 * night + 0.72 * dusk + 0.68 * storm);
-			albedo = mix(vec3(0.34, 0.48, 0.60), vec3(1.0, 0.84, 0.46), glow);
-			emissive = glow * 1.25;
-			emissive_col = vec3(1.0, 0.78, 0.36);
+			float glow = saturate(0.04 + 1.15 * night + 0.76 * dusk + 0.72 * storm + 0.25 * wetness);
+			albedo = mix(vec3(0.30, 0.44, 0.58), vec3(1.0, 0.84, 0.46), glow);
+			emissive = glow * mix(1.05, 1.45, night);
+			emissive_col = vec3(1.0, 0.76, 0.34);
 		}
 		else if (part == 5)
 		{
-			// Soft wispy chimney smoke blending gently into the atmosphere
-			albedo = mix(vec3(0.84, 0.86, 0.90), vec3(0.55, 0.58, 0.64), storm);
-			mist_override = saturate(0.45 + (lp.y - 1.45) * 0.95);
+			// Soft wispy chimney smoke (slightly thicker & warmer-lit on rainy/winter nights)
+			vec3 smoke_day = mix(vec3(0.86, 0.88, 0.92), vec3(0.48, 0.52, 0.58), storm);
+			albedo = mix(smoke_day, vec3(0.22, 0.26, 0.38), night);
+			mist_override = saturate(0.42 + (lp.y - 1.45) * 0.95 - 0.10 * storm);
 		}
 		else
 		{
@@ -216,11 +218,10 @@ void main()
 		}
 		else
 		{
-			float dusk = saturate(1.0 - sun_dir.y * 2.4) * (1.0 - night);
-			float glow = saturate(0.10 + 1.08 * night + 0.70 * dusk + 0.65 * storm);
-			albedo = mix(vec3(0.32, 0.44, 0.56), vec3(1.0, 0.82, 0.42), glow);
-			emissive = glow * 1.20;
-			emissive_col = vec3(1.0, 0.76, 0.34);
+			float glow = saturate(0.05 + 1.18 * night + 0.74 * dusk + 0.68 * storm + 0.25 * wetness);
+			albedo = mix(vec3(0.28, 0.42, 0.56), vec3(1.0, 0.82, 0.42), glow);
+			emissive = glow * mix(1.05, 1.42, night);
+			emissive_col = vec3(1.0, 0.75, 0.32);
 		}
 	}
 	else if (kind == 3)
@@ -310,82 +311,86 @@ void main()
 		}
 		else
 		{
-			float dusk = saturate(1.0 - sun_dir.y * 2.4) * (1.0 - night);
-			float glow = saturate(0.22 + 1.00 * night + 0.65 * dusk + 0.55 * storm);
-			albedo = mix(vec3(0.42, 0.52, 0.60), vec3(1.0, 0.80, 0.38), glow);
-			emissive = glow * 1.15;
+			float glow = saturate(0.16 + 1.10 * night + 0.68 * dusk + 0.60 * storm);
+			albedo = mix(vec3(0.36, 0.48, 0.58), vec3(1.0, 0.80, 0.38), glow);
+			emissive = glow * mix(1.05, 1.38, night);
 		}
 	}
 
-	// Natural rain/storm desaturation & wet surface darkening (prevents "bright stickers" in storms!)
+	// Natural weather desaturation & wet surface darkening (rainy/overcast scenes tone down naturally!)
 	float luma = dot(albedo, vec3(0.299, 0.587, 0.114));
-	albedo = mix(albedo, vec3_splat(luma), storm * 0.36);
-	albedo *= (1.0 - 0.12 * wetness);
+	float overcast_desat = saturate(storm * 0.42 + wetness * 0.16 + cloud_cov * 0.08);
+	albedo = mix(albedo, vec3_splat(luma), overcast_desat);
+	albedo *= (1.0 - 0.15 * wetness);
 
-	// === TRUE LIVE ATMOSPHERE-COUPLED LIGHTING (Day / Sunset / Storm / Rain / Snow / Night) ===
-	// Exact sky-matched overcast/clear/sunset/night ambient hemisphere
-	vec3 clear_sky_amb = mix(mix(vec3(0.56, 0.72, 0.96), vec3(0.82, 0.58, 0.46), warm), vec3(0.11, 0.16, 0.30), night);
-	vec3 storm_sky_amb = mix(haze_col * 0.66, haze_col * 0.84, snows) * mix(bright, bright * 0.70, night);
-	vec3 sky_fill = mix(clear_sky_amb, storm_sky_amb, storm * 0.88);
+	// === EXACT CASTLE-UNIFIED DAY / SUNSET / TWILIGHT / NIGHT / WEATHER LIGHTING ===
+	// Uses DAY_LIGHT & SHADE (identical to Peach's Castle & playable grass!) + sky_under (exact shadow tone!)
+	vec3 storm_amb = mix(haze_col * 0.58, haze_col * 0.82, snows) * mix(bright, bright * 0.55, night);
+	vec3 sky_fill = mix(sky_under * mix(0.92, 0.72, night), storm_amb, storm * 0.86);
+	vec3 ground_fill = mix(sky_under * vec3(0.76, 0.74, 0.64) * mix(0.78, 0.45, night), storm_amb * 0.56, storm * 0.86);
 
-	vec3 clear_gnd_amb = mix(mix(vec3(0.42, 0.44, 0.34), vec3(0.38, 0.26, 0.34), warm), vec3(0.06, 0.09, 0.17), night);
-	vec3 storm_gnd_amb = storm_sky_amb * 0.62;
-	vec3 ground_fill = mix(clear_gnd_amb, storm_gnd_amb, storm * 0.88);
-
-	vec3 ambient = mix(ground_fill, sky_fill, hemi) * mix(0.52, 0.72, storm);
-	// Direct sunlight drops sharply in overcast/rain so rainy landscapes have moody soft shading!
-	float direct_str = mix(0.86, 0.26, night) * (1.0 - 0.80 * storm);
-	vec3 direct = sun_col * wrap_lit * direct_str;
+	vec3 ambient = mix(ground_fill, sky_fill, hemi) * mix(0.56, 0.74, storm);
+	// Direct light uses exact DAY_LIGHT & SHADE from daytime.c, softening smoothly under clouds & storms
+	float cloud_soft = 1.0 - 0.22 * cloud_cov * (1.0 - storm);
+	float direct_str = mix(0.84, 0.32, night) * (0.35 + 0.65 * SHADE) * cloud_soft * (1.0 - 0.84 * storm);
+	vec3 direct = DAY_LIGHT * wrap_lit * direct_str;
 	vec3 lit_col = albedo * (ambient + direct);
 
-	// Soft specular highlight only when not overcast/stormy
+	// Crisp specular highlight on sunlit snow/roofs (softens under clouds, vanishes in rain)
 	if (spec > 0.001)
 	{
 		vec3 hvec = normalize(view_dir + key_dir);
-		lit_col += sun_col * pow(saturate(dot(n, hvec)), 32.0) * spec * (1.0 - 0.88 * storm) * (1.0 - 0.55 * night);
+		lit_col += DAY_LIGHT * pow(saturate(dot(n, hvec)), 34.0) * spec * (1.0 - 0.90 * storm) * (1.0 - 0.60 * night);
 	}
-	// Delicate golden/silver atmospheric rim light along ridges facing the sun/moon
-	lit_col += sun_col * rim * mix(0.16, 0.30, warm) * (1.0 - 0.85 * storm) * (1.0 - 0.70 * night);
+	// Warm golden sunset rim / cool silver moonlight rim along ridge silhouettes
+	vec3 rim_tint = mix(DAY_LIGHT, vec3(0.62, 0.76, 1.0), night);
+	lit_col += rim_tint * rim * mix(0.14, 0.32, warm) * (1.0 - 0.88 * storm) * mix(1.0, 0.42, night);
 
-	// Add warm glowing windows, chimney hearth light & balloon burners
+	// Add warm glowing windows, cabin lanterns & hearth lights
 	lit_col += emissive_col * emissive;
 
-	// === EXACT SKY-MATCHED AERIAL PERSPECTIVE & DRIFTING VALLEY/STORM MIST ===
-	// Matches sky.sh's exact live horizon + zenith + sunset glow + storm cloud darkening!
+	// === EXACT SKY.SH-MATCHED AERIAL PERSPECTIVE & WEATHER MIST ===
+	// Replicates sky.sh's directional sunset sky & storm darkening pixel-for-pixel!
 	float ray_el = saturate(ray.y);
-	vec3 sky_grad = mix(sky_horizon, sky_top, smoothstep(0.0, 0.34, ray_el));
-	float sun_align = saturate(dot(normalize(vec3(ray.x, 0.0, ray.z) + vec3(1e-4, 0.0, 0.0)),
-	                               normalize(vec3(sun_dir.x, 0.0, sun_dir.z) + vec3(1e-4, 0.0, 0.0))));
-	sky_grad = mix(sky_grad, mix(sky_grad, vec3(1.0, 0.68, 0.38), 0.38 * pow(sun_align, 2.2)), warm * (1.0 - night));
-	// During rain/storm, sky.sh darkens toward HAZE * 0.72 and rain_clouds (~0.32..0.52 * bright)
-	vec3 storm_atmo = mix(haze_col * 0.64, haze_col * 0.86, snows) * mix(bright, bright * 0.72, night);
-	storm_atmo *= mix(0.82, 0.94, snows);
-	vec3 atmo_col = mix(sky_grad, storm_atmo, saturate(storm * 0.90));
+	vec3 sky_grad = mix(sky_horizon, sky_top, smoothstep(0.0, mix(0.42, 0.30, warm), ray_el));
+	vec2 ray_xz = normalize(ray.xz + vec2_splat(1e-4));
+	vec2 sun_xz = normalize(sun_disc.xz + vec2_splat(1e-4));
+	float sun_side = dot(ray_xz, sun_xz);
+	// Match sky.sh line 351: sunset glow is warm on the sun side and cool twilight blue on the opposite side!
+	sky_grad = mix(sky_grad, mix(sky_grad, sky_top * 1.25 + vec3_splat(0.08), 0.62 * (1.0 - smoothstep(-0.9, 0.35, sun_side))), warm);
+	// Extra golden-horizon forward scatter right behind silhouetted ridges facing the setting/rising sun
+	float sun_fwd = pow(saturate(dot(ray, sun_disc)), 5.0) * warm * (1.0 - night) * (1.0 - storm);
+	sky_grad += vec3(1.0, 0.62, 0.28) * sun_fwd * 0.34;
+	// Match sky.sh storm sky darkening (and much darker on rainy nights!)
+	vec3 storm_atmo = mix(haze_col * 0.60, haze_col * 0.84, snows) * mix(bright, bright * 0.52, night);
+	storm_atmo *= mix(0.80, 0.94, snows);
+	vec3 atmo_col = mix(sky_grad, storm_atmo, saturate(storm * 0.92));
 
-	// Physically-inspired exponential aerial fog (seamless transition from Castle lawn -> hills -> far peaks!)
-	float fog_scale = mix(82000.0, 24000.0, saturate(storm * 0.92 + wetness * 0.25 + snows * 0.35));
-	float d_fog = 1.0 - exp(-max(dist - 14500.0, 0.0) / fog_scale);
-	// Slightly denser aerial perspective near the ground, clearer high up
-	float height_att = mix(1.08, 0.76, smoothstep(0.0, 0.22, ray_el));
-	float fog_amt = saturate(d_fog * height_att * mix(0.68, 0.94, storm));
+	// Exponential aerial perspective: clear & crisp in dry sun, misty in rain/snow, moody silhouette at night
+	float fog_scale = mix(84000.0, 21000.0, saturate(storm * 0.92 + wetness * 0.30 + snows * 0.40));
+	float d_fog = 1.0 - exp(-max(dist - 14000.0, 0.0) / fog_scale);
+	float height_att = mix(1.10, 0.72, smoothstep(0.0, 0.22, ray_el));
+	float fog_amt = saturate(d_fog * height_att * mix(0.68, 0.96, storm));
 
-	// Soft animated valley mist hugging mountain bases + low rain-clouds curling around peaks in storms!
+	// Animated valley mist (morning/dawn mist, post-rain mist & thick storm clouds curling around mountain peaks!)
 	float mist_drift = vista_fbm(world.xz * 0.00011 + vec2(sky_time * 0.009, -sky_time * 0.006));
+	float valley_hum = saturate(storm * 0.90 + wetness * 0.55 + warm * 0.35 + snows * 0.45);
 	float base_mist = 0.0;
 	if (kind == 0 || kind == 7)
 	{
-		base_mist = (1.0 - smoothstep(-0.02, 0.28, lp.y)) * mix(0.24, 0.48, storm) * (0.65 + 0.35 * mist_drift);
-		// During heavy rain/storm, wispy cloud veils also drift across high alpine mountain peaks!
-		if (kind == 0 && storm > 0.05)
+		base_mist = (1.0 - smoothstep(-0.02, 0.28, lp.y)) * mix(0.16, 0.54, valley_hum) * (0.60 + 0.40 * mist_drift);
+		// During rain/storms, drifting low rain-cloud banks partially veil the high alpine peaks!
+		if (kind == 0 && (storm > 0.05 || wetness > 0.25))
 		{
-			float peak_cloud = smoothstep(0.48, 0.95, lp.y) * smoothstep(0.32, 0.74, mist_drift) * storm * 0.52;
+			float cloud_veil = saturate(storm + wetness * 0.35);
+			float peak_cloud = smoothstep(0.42, 0.92, lp.y) * smoothstep(0.28, 0.74, mist_drift) * cloud_veil * 0.62;
 			base_mist = max(base_mist, peak_cloud);
 		}
 	}
 
-	// Warm glowing windows & lights pierce softly through night/dusk/rain fog!
+	// Warm glowing Toad Town & watchtower windows shine cleanly through dusk, rain & night mist!
 	float final_fog = saturate(max(fog_amt + base_mist, mist_override));
-	final_fog *= (1.0 - 0.65 * saturate(emissive));
+	final_fog *= (1.0 - 0.72 * saturate(emissive));
 
 	vec3 final_col = mix(lit_col, atmo_col, final_fog);
 	gl_FragColor = vec4(saturate(final_col), 1.0);
