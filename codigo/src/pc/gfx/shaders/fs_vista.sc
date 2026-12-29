@@ -64,62 +64,108 @@ void main()
 	float shore_mist = u_vista[6].z;
 	float has_3d_sea = u_vista[6].w;
 
-	// === SILKY-SMOOTH IRIDESCENT LIQUID SOAP / WATER BUBBLE (kind == 20) ===
+	// === HIGH-DEFINITION OPTICAL IRIDESCENT SOAP / WATER BUBBLE (kind == 20) ===
 	if (kind == 20)
 	{
 		bool is_front = (primary.x > 0.5);
 		vec3 view_b = normalize(CAMERA - world);
-		vec3 nb = is_front ? n : -n;
-		float ndv = saturate(dot(nb, view_b));
-		float fresnel = pow(1.0 - ndv, 2.25);
-		float rim_tight = pow(1.0 - ndv, 4.4);
+		vec3 sp = normalize(lp + vec3(0.0, 1e-5, 0.0));
 
-		// Swirling thin-film soap interference: optical path difference creates organic pastel rainbow bands!
-		float swirl = vista_fbm(lp.xz * 2.1 + vec2(lp.y * 1.5 - sky_time * 0.32, extra * 2.3))
-			+ 0.42 * sin(lp.y * 4.8 - sky_time * 1.35 + extra * 3.1 + lp.x * 2.5);
-		float opd = (1.55 + 1.35 * swirl) * (0.42 + 0.58 * ndv) * 6.2832;
-		vec3 rainbow = vec3(
-			0.56 + 0.44 * cos(opd + 0.0),
-			0.56 + 0.44 * cos(opd + 2.094),
-			0.56 + 0.44 * cos(opd + 4.189)
+		// Per-pixel liquid capillary micro-ripples (adds crisp animated optical shimmer across reflections!)
+		float rip_t = sky_time * 1.65 + extra * 3.1;
+		vec3 rip_g = vec3(
+			cos(sp.x * 9.5 + sp.y * 5.2 + rip_t) * sin(sp.z * 7.8 - rip_t * 0.7),
+			sin(sp.y * 10.2 - rip_t * 1.1) * cos(sp.x * 6.4 + sp.z * 6.8),
+			cos(sp.z * 9.2 + sp.y * 4.8 - rip_t * 0.85) * sin(sp.x * 7.4 + rip_t * 0.6)
 		);
-		vec3 water_tint = mix(vec3(0.56, 0.88, 1.00), vec3(0.76, 0.92, 0.99), storm * 0.55);
-		vec3 soap_film = mix(water_tint, mix(vec3(0.95, 0.98, 1.00), rainbow, 0.74), 0.36 + 0.54 * fresnel);
+		vec3 nb_raw = is_front ? n : -n;
+		vec3 nb = normalize(nb_raw + (rip_g - nb_raw * dot(rip_g, nb_raw)) * 0.042);
 
-		// Live sky dome & meadow ground-bounce reflection (adapts cleanly to sun, sunset, rainstorm & night!)
+		float ndv = saturate(dot(nb, view_b));
+		float ndv_geo = saturate(dot(nb_raw, view_b));
+		float fresnel = pow(1.0 - ndv, 2.35);
+		float rim_sharp = pow(1.0 - ndv_geo, 4.8);
+		float rim_razor = pow(1.0 - ndv_geo, 8.5);
+
+		// True 3D spherical domain-warped soap-film fluid currents (zero equatorial stretching!)
+		vec2 uv_a = vec2(atan2(sp.z, sp.x) * 1.45, sp.y * 2.4 - sky_time * 0.24);
+		float warp_x = vista_fbm(sp.xy * 2.8 + vec2(sky_time * 0.18, extra * 1.9));
+		float warp_y = vista_fbm(sp.yz * 2.8 - vec2(sky_time * 0.15, extra * 2.7));
+		float film_flow = vista_fbm(uv_a + vec2(warp_x * 1.35, warp_y * 1.35))
+			+ 0.35 * vista_fbm(sp.xz * 4.6 + vec2(sp.y * 3.8 - sky_time * 0.42, extra * 3.3));
+		// Fine swirling soap-film thickness ripples -> crisp multi-order rainbow interference fringes!
+		float thickness = 1.35 + 2.15 * film_flow + 0.22 * sin(sp.y * 11.0 - sky_time * 2.1 + warp_x * 5.0);
+		float opd = thickness * (0.48 + 0.52 * ndv) * 6.2832;
+		vec3 rainbow = vec3(
+			0.54 + 0.46 * cos(opd + 0.0),
+			0.54 + 0.46 * cos(opd + 2.094),
+			0.54 + 0.46 * cos(opd + 4.189)
+		);
+		// Boost vibrant soap-film saturation slightly so thin-film cyan/magenta/gold bands read cleanly!
+		float rb_lum = dot(rainbow, vec3(0.299, 0.587, 0.114));
+		rainbow = saturate(mix(vec3_splat(rb_lum), rainbow, 1.32));
+
+		// High-definition curved environment reflection: live sky dome + crisp reflected clouds + horizon + hills!
 		vec3 refl = reflect(-view_b, nb);
-		vec3 sky_r = mix(sky_horizon, sky_top, pow(saturate(refl.y), 0.65));
-		vec3 gnd_r = mix(vec3(0.24, 0.42, 0.30), sky_under, 0.50);
-		vec3 env_r = mix(gnd_r, sky_r, smoothstep(-0.22, 0.25, refl.y));
-		env_r = mix(env_r, mix(vec3(0.66, 0.76, 0.84), sky_r, 0.55), storm * 0.45);
-		env_r = mix(env_r, vec3(0.26, 0.38, 0.58), night * 0.50);
+		vec3 sky_r = mix(sky_horizon, sky_top, pow(saturate(refl.y), 0.58));
+		if (refl.y > 0.02)
+		{
+			vec2 cl_uv = refl.xz / (refl.y + 0.28) * 0.85 + vec2(sky_time * 0.035, -sky_time * 0.02);
+			float cl = smoothstep(0.46, 0.74, vista_fbm(cl_uv));
+			vec3 cl_col = mix(vec3(0.98, 0.99, 1.00), vec3(0.76, 0.80, 0.86), storm);
+			cl_col = mix(cl_col, vec3(1.00, 0.82, 0.64), warm * 0.60);
+			cl_col *= mix(1.0, 0.32, night);
+			sky_r = mix(sky_r, cl_col, cl * smoothstep(0.02, 0.24, refl.y) * 0.72);
+		}
+		// Reflected curved meadow & distant hills silhouette below the horizon
+		float hill_line = 0.03 * sin(atan2(refl.z, refl.x) * 4.0 + 1.1) + 0.02 * cos(atan2(refl.z, refl.x) * 7.0);
+		vec3 gnd_r = mix(vec3(0.18, 0.40, 0.22), vec3(0.32, 0.50, 0.34), smoothstep(-0.65, -0.05, refl.y));
+		gnd_r = mix(gnd_r, sky_under * 0.68, storm * 0.55 + night * 0.50);
+		vec3 env_r = mix(gnd_r, sky_r, smoothstep(hill_line - 0.055, hill_line + 0.055, refl.y));
+		// Crisp bright horizon gleam ribbon
+		float hor_gleam = exp(-abs(refl.y - hill_line) * 18.0) * (1.0 - 0.55 * night);
+		env_r += mix(sky_horizon, vec3(1.0, 0.98, 0.94), 0.45) * hor_gleam * 0.30;
 
-		vec3 body_col = mix(soap_film * 0.88, env_r * 1.08 + soap_film * 0.34, 0.34 + 0.44 * fresnel);
-		// Subtle golden-hour tint & luminous translucent caustic glow at the bottom belly of the sphere
-		body_col = mix(body_col, body_col * vec3(1.12, 0.96, 0.84), warm * 0.40);
-		float caustic = smoothstep(-0.08, -0.82, nb.y) * (0.18 + 0.34 * fresnel);
-		body_col += mix(vec3(0.42, 0.88, 1.00), rainbow, 0.40) * caustic * 0.38;
+		vec3 water_tint = mix(vec3(0.62, 0.92, 1.00), vec3(0.80, 0.94, 1.00), storm * 0.50);
+		vec3 soap_film = mix(water_tint, rainbow, 0.46 + 0.48 * fresnel);
+		vec3 body_col = mix(soap_film * 0.86, env_r * 1.12 + soap_film * 0.40, 0.42 + 0.42 * fresnel);
+		body_col = mix(body_col, body_col * vec3(1.10, 0.96, 0.86), warm * 0.35);
+
+		vec3 key_b = normalize(SUN + vec3(0.0, 1e-4, 0.0));
 
 		if (!is_front)
 		{
-			// Inner far wall: delicate transparent depth & soft rainbow glow
-			float a_back = saturate(0.05 + 0.22 * fresnel + 0.08 * rim_tight);
-			gl_FragColor = vec4(saturate(body_col * 0.90) * a_back, a_back);
+			// Inner far wall: delicate glass-like depth + realistic inverted internal caustic catchlight!
+			vec3 h_in = normalize(view_b - key_b * 0.65 + vec3(0.0, -0.55, 0.0));
+			float in_glint = pow(saturate(dot(nb, h_in)), 48.0) * 0.48 * (1.0 - 0.45 * storm);
+			float a_back = saturate(0.04 + 0.20 * fresnel + 0.10 * rim_sharp);
+			vec3 col_back = saturate(body_col * 0.92) * a_back + mix(vec3(0.86, 0.97, 1.0), rainbow, 0.45) * in_glint;
+			gl_FragColor = vec4(col_back, a_back);
 			return;
 		}
 
-		// Outer front wall: crystal-clear center + glowing Fresnel rim + dual crisp additive specular glints!
-		vec3 key_b = normalize(SUN + vec3(0.0, 1e-4, 0.0));
+		// Outer front wall: crystal-clear center + razor-crisp iridescent rim + multi-layered optical highlights!
 		vec3 h1 = normalize(view_b + key_b);
-		float spec1 = pow(saturate(dot(nb, h1)), 92.0) * (1.30 - 0.50 * storm) * (1.0 - 0.45 * night);
-		// Soft curved sky-window studio reflection (stays glossy & readable even under overcast storm clouds!)
-		vec3 sky_key = normalize(vec3(-0.36, 0.88, 0.30));
-		vec3 h2 = normalize(view_b + sky_key);
-		float spec2 = smoothstep(0.925, 0.985, dot(nb, h2)) * 0.58 + pow(saturate(dot(nb, h2)), 24.0) * 0.32;
-		vec3 spec_col = mix(vec3(1.00, 0.99, 0.97), vec3(1.00, 0.88, 0.72), warm * 0.55) * (spec1 + spec2);
+		// Tight blazing sun reflection disc + crisp glossy halo
+		float spec_sun = (pow(saturate(dot(nb, h1)), 220.0) * 1.65 + pow(saturate(dot(nb, h1)), 42.0) * 0.36)
+			* (1.0 - 0.42 * storm) * (1.0 - 0.48 * night);
+		// Sharp curved skylight window reflection (upper-left bright curved reflection, razor-sharp even in rain!)
+		vec3 sky_w1 = normalize(vec3(-0.34, 0.86, 0.34));
+		vec3 h2 = normalize(view_b + sky_w1);
+		float ndh2 = saturate(dot(nb, h2));
+		float spec_win = smoothstep(0.952, 0.986, ndh2) * 0.82 + pow(ndh2, 34.0) * 0.26;
+		// Delicate secondary lower-right rim reflection bounce (completes the photographic sphere illusion!)
+		vec3 sky_w2 = normalize(vec3(0.46, -0.52, 0.62));
+		vec3 h3 = normalize(view_b + sky_w2);
+		float spec_bounce = smoothstep(0.935, 0.982, dot(nb, h3)) * 0.28;
 
-		float a_front = saturate(0.07 + 0.54 * fresnel + 0.20 * rim_tight);
-		vec3 premul = saturate(body_col) * a_front + spec_col + rainbow * rim_tight * 0.24;
+		vec3 spec_col = mix(vec3(1.00, 0.99, 0.98), vec3(1.00, 0.88, 0.72), warm * 0.50) * (spec_sun + spec_win)
+			+ mix(vec3(0.74, 0.96, 1.00), rainbow, 0.50) * spec_bounce;
+
+		// Razor-sharp optical edge highlight so silhouette definition pops crisply against any background
+		float a_front = saturate(0.05 + 0.52 * fresnel + 0.24 * rim_sharp + 0.14 * rim_razor);
+		vec3 edge_glow = mix(rainbow, vec3(0.94, 0.99, 1.00), 0.38) * (rim_sharp * 0.28 + rim_razor * 0.45);
+		vec3 premul = saturate(body_col) * a_front + spec_col + edge_glow;
 		gl_FragColor = vec4(premul, a_front);
 		return;
 	}

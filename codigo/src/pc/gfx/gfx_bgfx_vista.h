@@ -1003,10 +1003,10 @@ static void init_vista(enum Renderer renderer) {
         sVista.meshes[VISTA_MESH_FISH] = finish_vista_mesh(&b);
     }
 
-    // 19. MESH_WATER_BOMB: Ultra-smooth 36x22 high-res liquid soap/water bubble sphere (zero facets!)
+    // 19. MESH_WATER_BOMB: Cinema-grade 64x40 high-definition liquid soap/water bubble sphere (zero facets!)
     {
         b.nv = b.ni = 0;
-        vb_add_puff(&b, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 36, 22, 0.0f);
+        vb_add_puff(&b, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 64, 40, 0.0f);
         sVista.meshes[VISTA_MESH_WATER_BOMB] = finish_vista_mesh(&b);
     }
 

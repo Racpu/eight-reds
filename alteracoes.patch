@@ -676,7 +676,7 @@ index 3da4f57..011465d 100644
 +    }
 +#endif
 diff --git a/src/game/behaviors/water_bomb.inc.c b/src/game/behaviors/water_bomb.inc.c
-index 4133380..9665a3c 100644
+index 4133380..a21f402 100644
 --- a/src/game/behaviors/water_bomb.inc.c
 +++ b/src/game/behaviors/water_bomb.inc.c
 @@ -70,0 +71,8 @@ void water_bomb_spawn_explode_particles(s8 offsetY, s8 forwardVelRange, s8 velYB
@@ -702,6 +702,12 @@ index 4133380..9665a3c 100644
 +                    particles_burst(9, o->oPosX, o->oPosY + 120.0f, o->oPosZ, 0.55f);
 +                }
 +            } else
++#endif
+@@ -202,0 +224,5 @@ static void water_bomb_act_shot_from_cannon(void) {
++#ifndef TARGET_N64
++        else if (gCanDrawParticles && (o->oTimer == 14 || o->oTimer == 28 || o->oTimer == 44)) {
++            particles_burst(9, o->oPosX, o->oPosY, o->oPosZ, 0.32f);
++        }
 +#endif
 diff --git a/src/game/behaviors/water_bomb_cannon.inc.c b/src/game/behaviors/water_bomb_cannon.inc.c
 index 8e9ba33..e7bcba1 100644
@@ -1136,7 +1142,7 @@ index 5c3b2ca..c302d1e 100644
 @@ -83,0 +89 @@ void select_gfx_pool(void);
 +Gfx *reserve_display_list(u32 count);
 diff --git a/src/game/hud.c b/src/game/hud.c
-index 8c7de52..7095c47 100644
+index 8c7de52..d310e78 100644
 --- a/src/game/hud.c
 +++ b/src/game/hud.c
 @@ -15,0 +16,16 @@
@@ -1199,7 +1205,7 @@ index 8c7de52..7095c47 100644
 +#ifndef TARGET_N64
 +    if (!hud_model_star(GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(HUD_STARS_X), HUD_TOP_Y, gHudDisplay.stars))
 +#endif
-@@ -416,0 +468,397 @@ void render_hud_camera_status(void) {
+@@ -416,0 +468,402 @@ void render_hud_camera_status(void) {
 +#ifndef TARGET_N64
 +enum WeatherHudIcon {
 +    WICON_SUN = 0,
@@ -1237,19 +1243,6 @@ index 8c7de52..7095c47 100644
 +    return sqrtf(dx * dx + dy * dy);
 +}
 +
-+static void wh_blend(f32 *r, f32 *g, f32 *b, f32 *a, f32 sr, f32 sg, f32 sb, f32 sa) {
-+    if (sa <= 0.001f) {
-+        return;
-+    }
-+    f32 outA = sa + (*a) * (1.0f - sa);
-+    if (outA > 1e-5f) {
-+        *r = (sr * sa + (*r) * (*a) * (1.0f - sa)) / outA;
-+        *g = (sg * sa + (*g) * (*a) * (1.0f - sa)) / outA;
-+        *b = (sb * sa + (*b) * (*a) * (1.0f - sa)) / outA;
-+    }
-+    *a = outA;
-+}
-+
 +static f32 wh_cloud_sd(f32 x, f32 y, f32 cx, f32 cy, f32 sc) {
 +    f32 px = (x - cx) / sc, py = (y - cy) / sc;
 +    f32 d1 = sqrtf((px + 0.28f) * (px + 0.28f) + (py - 0.06f) * (py - 0.06f)) - 0.24f;
@@ -1272,192 +1265,191 @@ index 8c7de52..7095c47 100644
 +            for (s32 px = 0; px < 32; px++) {
 +                f32 x = ((f32) px + 0.5f) / 16.0f - 1.0f; // -1..+1 (y grows downward)
 +                f32 y = ((f32) py + 0.5f) / 16.0f - 1.0f;
-+                f32 r = 0.0f, g = 0.0f, b = 0.0f, a = 0.0f;
-+                const f32 aa = 0.075f;
++                f32 a = 0.0f;
++                const f32 aa = 0.070f;
 +
 +                if (kind == WICON_SUN) {
-+                    f32 rad = sqrtf(x * x + y * y);
-+                    // Soft outer halo
-+                    f32 halo = wh_smooth(0.95f, 0.36f, rad) * 0.26f;
-+                    wh_blend(&r, &g, &b, &a, 1.00f, 0.85f, 0.25f, halo);
-+                    // 8 crisp rays
++                    // Minimalist glowing dotted-ring sun: solid center disc + 8 crisp circular dots
++                    f32 core = wh_smooth(aa, -aa, sqrtf(x * x + y * y) - 0.31f);
++                    a = core;
 +                    for (s32 k = 0; k < 8; k++) {
 +                        f32 ang = (f32) k * (3.14159265f / 4.0f);
-+                        f32 ca = cosf(ang), sa = sinf(ang);
-+                        f32 d = wh_sd_seg(x, y, ca * 0.52f, sa * 0.52f, ca * 0.82f, sa * 0.82f) - 0.062f;
-+                        wh_blend(&r, &g, &b, &a, 1.00f, 0.84f, 0.22f, wh_smooth(aa, -aa, d));
++                        f32 dx = x - cosf(ang) * 0.66f;
++                        f32 dy = y - sinf(ang) * 0.66f;
++                        f32 dot = wh_smooth(aa, -aa, sqrtf(dx * dx + dy * dy) - 0.145f);
++                        if (dot > a) a = dot;
 +                    }
-+                    // Warm golden core
-+                    f32 core = wh_smooth(aa, -aa, rad - 0.38f);
-+                    f32 hi = wh_clamp01(1.0f - rad / 0.40f);
-+                    wh_blend(&r, &g, &b, &a, 1.00f, 0.78f + 0.18f * hi, 0.14f + 0.30f * hi, core);
 +                } else if (kind == WICON_PARTLY_CLOUDY) {
-+                    // Sun top-right
-+                    f32 sx = x - 0.26f, sy = y + 0.24f;
-+                    f32 rad = sqrtf(sx * sx + sy * sy);
++                    // Dotted mini-sun peeking upper-right behind a sleek foreground cloud
++                    f32 sx = x - 0.28f, sy = y + 0.26f;
++                    f32 sunA = wh_smooth(aa, -aa, sqrtf(sx * sx + sy * sy) - 0.24f);
 +                    for (s32 k = 0; k < 8; k++) {
 +                        f32 ang = (f32) k * (3.14159265f / 4.0f);
-+                        f32 ca = cosf(ang), sa = sinf(ang);
-+                        f32 d = wh_sd_seg(sx, sy, ca * 0.38f, sa * 0.38f, ca * 0.56f, sa * 0.56f) - 0.045f;
-+                        wh_blend(&r, &g, &b, &a, 1.00f, 0.84f, 0.24f, wh_smooth(aa, -aa, d));
++                        f32 dx = sx - cosf(ang) * 0.46f;
++                        f32 dy = sy - sinf(ang) * 0.46f;
++                        f32 dot = wh_smooth(aa, -aa, sqrtf(dx * dx + dy * dy) - 0.095f);
++                        if (dot > sunA) sunA = dot;
 +                    }
-+                    wh_blend(&r, &g, &b, &a, 1.00f, 0.84f, 0.20f, wh_smooth(aa, -aa, rad - 0.29f));
-+                    // White cloud front-left
-+                    f32 cd = wh_cloud_sd(x, y, -0.08f, 0.20f, 1.15f);
-+                    f32 shade = 0.84f + 0.16f * wh_clamp01(0.4f - y);
-+                    wh_blend(&r, &g, &b, &a, 0.94f * shade, 0.97f * shade, 1.00f, wh_smooth(aa, -aa, cd));
++                    f32 cd = wh_cloud_sd(x, y, -0.10f, 0.24f, 1.12f);
++                    f32 cloudA = wh_smooth(aa, -aa, cd);
++                    f32 cut = wh_smooth(aa, -aa, cd - 0.11f);
++                    a = sunA * (1.0f - cut) * 0.88f;
++                    if (cloudA > a) a = cloudA;
 +                } else if (kind == WICON_CLOUDY) {
-+                    f32 cdBack = wh_cloud_sd(x, y, 0.18f, -0.08f, 0.96f);
-+                    wh_blend(&r, &g, &b, &a, 0.68f, 0.74f, 0.84f, wh_smooth(aa, -aa, cdBack));
-+                    f32 cdFront = wh_cloud_sd(x, y, -0.10f, 0.18f, 1.16f);
-+                    f32 shade = 0.86f + 0.14f * wh_clamp01(0.4f - y);
-+                    wh_blend(&r, &g, &b, &a, 0.92f * shade, 0.95f * shade, 0.99f, wh_smooth(aa, -aa, cdFront));
++                    // Two sleek overlapping flat-bottomed clouds (smaller upper-right + main lower-left)
++                    f32 cdBack = wh_cloud_sd(x, y, 0.22f, -0.16f, 0.88f);
++                    f32 cdFront = wh_cloud_sd(x, y, -0.10f, 0.22f, 1.16f);
++                    f32 backA = wh_smooth(aa, -aa, cdBack) * 0.72f;
++                    f32 cut = wh_smooth(aa, -aa, cdFront - 0.09f);
++                    f32 frontA = wh_smooth(aa, -aa, cdFront);
++                    a = backA * (1.0f - cut);
++                    if (frontA > a) a = frontA;
 +                } else if (kind == WICON_SUNSET) {
-+                    // Warm sun dipping behind horizon
++                    // Horizon bar + half-sun + 5 crisp arching ray dots
 +                    f32 sx = x, sy = y - 0.22f;
-+                    f32 rad = sqrtf(sx * sx + sy * sy);
-+                    if (y < 0.30f) {
-+                        f32 halo = wh_smooth(0.95f, 0.25f, rad) * 0.32f;
-+                        wh_blend(&r, &g, &b, &a, 1.00f, 0.56f, 0.20f, halo);
++                    if (y < 0.26f) {
++                        f32 core = wh_smooth(aa, -aa, sqrtf(sx * sx + sy * sy) - 0.34f);
++                        a = core;
 +                        for (s32 k = 0; k < 5; k++) {
-+                            f32 ang = -3.14159265f * (0.12f + 0.19f * (f32) k);
-+                            f32 ca = cosf(ang), sa = sinf(ang);
-+                            f32 d = wh_sd_seg(sx, sy, ca * 0.54f, sa * 0.54f, ca * 0.80f, sa * 0.80f) - 0.050f;
-+                            wh_blend(&r, &g, &b, &a, 1.00f, 0.72f, 0.24f, wh_smooth(aa, -aa, d));
++                            f32 ang = -3.14159265f * (0.10f + 0.20f * (f32) k);
++                            f32 dx = sx - cosf(ang) * 0.66f;
++                            f32 dy = sy - sinf(ang) * 0.66f;
++                            f32 dot = wh_smooth(aa, -aa, sqrtf(dx * dx + dy * dy) - 0.12f);
++                            if (dot > a) a = dot;
 +                        }
-+                        f32 core = wh_smooth(aa, -aa, rad - 0.42f);
-+                        f32 grad = wh_clamp01((0.30f - y) / 0.58f);
-+                        wh_blend(&r, &g, &b, &a, 1.00f, 0.46f + 0.38f * grad, 0.16f + 0.14f * grad, core);
 +                    }
-+                    // Horizon glow bars
-+                    f32 h1 = wh_sd_seg(x, y, -0.82f, 0.34f, 0.82f, 0.34f) - 0.055f;
-+                    wh_blend(&r, &g, &b, &a, 1.00f, 0.66f, 0.34f, wh_smooth(aa, -aa, h1));
-+                    f32 h2 = wh_sd_seg(x, y, -0.54f, 0.56f, 0.54f, 0.56f) - 0.045f;
-+                    wh_blend(&r, &g, &b, &a, 0.92f, 0.48f, 0.38f, wh_smooth(aa, -aa, h2) * 0.85f);
++                    f32 h1 = wh_sd_seg(x, y, -0.78f, 0.36f, 0.78f, 0.36f) - 0.075f;
++                    f32 barA = wh_smooth(aa, -aa, h1);
++                    if (barA > a) a = barA;
 +                } else if (kind == WICON_MOON) {
-+                    // Silver-gold crescent moon
-+                    f32 dOuter = sqrtf((x + 0.08f) * (x + 0.08f) + (y - 0.04f) * (y - 0.04f)) - 0.56f;
-+                    f32 dCut = sqrtf((x - 0.24f) * (x - 0.24f) + (y + 0.18f) * (y + 0.18f)) - 0.46f;
++                    // Crisp sleek crescent moon + two sparkling star dots
++                    f32 dOuter = sqrtf((x + 0.08f) * (x + 0.08f) + (y - 0.02f) * (y - 0.02f)) - 0.58f;
++                    f32 dCut = sqrtf((x - 0.24f) * (x - 0.24f) + (y + 0.18f) * (y + 0.18f)) - 0.48f;
 +                    f32 crescent = dOuter > -dCut ? dOuter : -dCut;
-+                    f32 glow = wh_smooth(0.45f, -0.05f, crescent) * 0.22f;
-+                    wh_blend(&r, &g, &b, &a, 0.72f, 0.84f, 1.00f, glow);
-+                    wh_blend(&r, &g, &b, &a, 0.96f, 0.94f, 0.78f, wh_smooth(aa, -aa, crescent));
-+                    // Two tiny sparkling stars
-+                    f32 s1 = sqrtf((x - 0.46f) * (x - 0.46f) + (y + 0.42f) * (y + 0.42f)) - 0.10f;
-+                    f32 s2 = sqrtf((x - 0.62f) * (x - 0.62f) + (y - 0.06f) * (y - 0.06f)) - 0.075f;
-+                    wh_blend(&r, &g, &b, &a, 1.00f, 0.96f, 0.72f, wh_smooth(aa, -aa, s1));
-+                    wh_blend(&r, &g, &b, &a, 0.88f, 0.95f, 1.00f, wh_smooth(aa, -aa, s2));
++                    a = wh_smooth(aa, -aa, crescent);
++                    f32 s1 = wh_smooth(aa, -aa, sqrtf((x - 0.48f) * (x - 0.48f) + (y + 0.42f) * (y + 0.42f)) - 0.115f);
++                    f32 s2 = wh_smooth(aa, -aa, sqrtf((x - 0.62f) * (x - 0.62f) + (y - 0.08f) * (y - 0.08f)) - 0.085f);
++                    if (s1 > a) a = s1;
++                    if (s2 > a) a = s2;
 +                } else if (kind == WICON_RAIN) {
-+                    f32 cd = wh_cloud_sd(x, y, 0.0f, -0.18f, 1.18f);
-+                    wh_blend(&r, &g, &b, &a, 0.74f, 0.82f, 0.92f, wh_smooth(aa, -aa, cd));
-+                    // 3 diagonal cyan raindrops
++                    // Sleek cloud + 3 crisp slanted rain droplets
++                    f32 cd = wh_cloud_sd(x, y, 0.0f, -0.22f, 1.16f);
++                    a = wh_smooth(aa, -aa, cd);
 +                    for (s32 k = -1; k <= 1; k++) {
-+                        f32 rx = (f32) k * 0.34f;
-+                        f32 ry = (k == 0) ? 0.34f : 0.28f;
-+                        f32 d = wh_sd_seg(x, y, rx + 0.05f, ry, rx - 0.08f, ry + 0.36f) - 0.060f;
-+                        wh_blend(&r, &g, &b, &a, 0.40f, 0.82f, 1.00f, wh_smooth(aa, -aa, d));
++                        f32 rx = (f32) k * 0.36f;
++                        f32 ry = (k == 0) ? 0.36f : 0.28f;
++                        f32 d = wh_sd_seg(x, y, rx + 0.06f, ry, rx - 0.08f, ry + 0.36f) - 0.078f;
++                        f32 dropA = wh_smooth(aa, -aa, d);
++                        if (dropA > a) a = dropA;
 +                    }
 +                } else if (kind == WICON_STORM) {
-+                    f32 cd = wh_cloud_sd(x, y, 0.0f, -0.22f, 1.20f);
-+                    wh_blend(&r, &g, &b, &a, 0.50f, 0.56f, 0.70f, wh_smooth(aa, -aa, cd));
-+                    // Bright golden lightning bolt
-+                    f32 b1 = wh_sd_seg(x, y, 0.08f, 0.06f, -0.14f, 0.42f) - 0.075f;
-+                    f32 b2 = wh_sd_seg(x, y, -0.14f, 0.42f, 0.14f, 0.40f) - 0.065f;
-+                    f32 b3 = wh_sd_seg(x, y, 0.14f, 0.40f, -0.10f, 0.82f) - 0.065f;
++                    // Sleek cloud + bold sharp lightning bolt
++                    f32 cd = wh_cloud_sd(x, y, 0.0f, -0.26f, 1.16f);
++                    a = wh_smooth(aa, -aa, cd) * 0.88f;
++                    f32 b1 = wh_sd_seg(x, y,  0.10f, 0.04f, -0.16f, 0.42f) - 0.088f;
++                    f32 b2 = wh_sd_seg(x, y, -0.16f, 0.42f,  0.16f, 0.40f) - 0.078f;
++                    f32 b3 = wh_sd_seg(x, y,  0.16f, 0.40f, -0.12f, 0.84f) - 0.078f;
 +                    f32 bd = b1 < b2 ? b1 : b2;
 +                    if (b3 < bd) bd = b3;
-+                    wh_blend(&r, &g, &b, &a, 1.00f, 0.88f, 0.22f, wh_smooth(aa, -aa, bd));
-+                    // Flanking raindrops
-+                    f32 dr1 = wh_sd_seg(x, y, -0.44f, 0.30f, -0.54f, 0.60f) - 0.052f;
-+                    f32 dr2 = wh_sd_seg(x, y,  0.48f, 0.30f,  0.38f, 0.60f) - 0.052f;
-+                    wh_blend(&r, &g, &b, &a, 0.44f, 0.82f, 1.00f, wh_smooth(aa, -aa, dr1 < dr2 ? dr1 : dr2));
++                    f32 boltA = wh_smooth(aa, -aa, bd);
++                    if (boltA > a) a = boltA;
 +                } else if (kind == WICON_SNOW) {
-+                    // Crisp 6-pointed snowflake crystal
++                    // Crisp 6-pointed crystalline snowflake
 +                    f32 minD = 9.0f;
 +                    for (s32 k = 0; k < 6; k++) {
 +                        f32 ang = (f32) k * (3.14159265f / 3.0f);
 +                        f32 ca = cosf(ang), sa = sinf(ang);
-+                        f32 d = wh_sd_seg(x, y, 0.0f, 0.0f, ca * 0.78f, sa * 0.78f) - 0.055f;
++                        f32 d = wh_sd_seg(x, y, 0.0f, 0.0f, ca * 0.78f, sa * 0.78f) - 0.070f;
 +                        if (d < minD) minD = d;
-+                        // Little V-branches
-+                        f32 bx = ca * 0.48f, by = sa * 0.48f;
++                        f32 bx = ca * 0.46f, by = sa * 0.46f;
 +                        f32 a1 = ang + 0.68f, a2 = ang - 0.68f;
-+                        f32 t1 = wh_sd_seg(x, y, bx, by, bx + cosf(a1) * 0.24f, by + sinf(a1) * 0.24f) - 0.042f;
-+                        f32 t2 = wh_sd_seg(x, y, bx, by, bx + cosf(a2) * 0.24f, by + sinf(a2) * 0.24f) - 0.042f;
++                        f32 t1 = wh_sd_seg(x, y, bx, by, bx + cosf(a1) * 0.24f, by + sinf(a1) * 0.24f) - 0.055f;
++                        f32 t2 = wh_sd_seg(x, y, bx, by, bx + cosf(a2) * 0.24f, by + sinf(a2) * 0.24f) - 0.055f;
 +                        if (t1 < minD) minD = t1;
 +                        if (t2 < minD) minD = t2;
 +                    }
-+                    f32 center = sqrtf(x * x + y * y) - 0.14f;
++                    f32 center = sqrtf(x * x + y * y) - 0.16f;
 +                    if (center < minD) minD = center;
-+                    wh_blend(&r, &g, &b, &a, 0.56f, 0.88f, 1.00f, wh_smooth(0.18f, -0.02f, minD) * 0.45f);
-+                    wh_blend(&r, &g, &b, &a, 0.92f, 0.98f, 1.00f, wh_smooth(aa, -aa, minD));
++                    a = wh_smooth(aa, -aa, minD);
 +                } else if (kind == WICON_SAND) {
-+                    // Sweeping desert wind ribbons + sand specks
-+                    f32 w1 = fabsf(y + 0.30f - 0.10f * sinf(x * 3.4f)) - 0.065f;
-+                    if (fabsf(x) > 0.72f) w1 += fabsf(x) - 0.72f;
-+                    f32 w2 = fabsf(y - 0.04f - 0.10f * sinf(x * 3.4f + 1.1f)) - 0.065f;
-+                    if (fabsf(x) > 0.80f) w2 += fabsf(x) - 0.80f;
-+                    f32 w3 = fabsf(y - 0.38f - 0.10f * sinf(x * 3.4f + 2.2f)) - 0.060f;
-+                    if (fabsf(x) > 0.64f) w3 += fabsf(x) - 0.64f;
++                    // Sweeping wind ribbons
++                    f32 w1 = fabsf(y + 0.34f - 0.10f * sinf(x * 3.4f)) - 0.075f;
++                    if (fabsf(x) > 0.70f) w1 += fabsf(x) - 0.70f;
++                    f32 w2 = fabsf(y - 0.02f - 0.10f * sinf(x * 3.4f + 1.1f)) - 0.075f;
++                    if (fabsf(x) > 0.78f) w2 += fabsf(x) - 0.78f;
++                    f32 w3 = fabsf(y - 0.36f - 0.10f * sinf(x * 3.4f + 2.2f)) - 0.070f;
++                    if (fabsf(x) > 0.62f) w3 += fabsf(x) - 0.62f;
 +                    f32 wd = w1 < w2 ? w1 : w2;
 +                    if (w3 < wd) wd = w3;
-+                    wh_blend(&r, &g, &b, &a, 0.96f, 0.78f, 0.40f, wh_smooth(aa, -aa, wd));
++                    a = wh_smooth(aa, -aa, wd);
 +                } else if (kind == WICON_RAINBOW) {
-+                    // 5-band pastel rainbow arc
-+                    f32 rx = x, ry = y - 0.40f;
-+                    f32 rad = sqrtf(rx * rx + ry * ry);
-+                    if (y < 0.42f) {
-+                        static const f32 bandCol[5][3] = {
-+                            { 1.00f, 0.36f, 0.36f },
-+                            { 1.00f, 0.68f, 0.24f },
-+                            { 1.00f, 0.94f, 0.30f },
-+                            { 0.36f, 0.88f, 0.44f },
-+                            { 0.36f, 0.72f, 1.00f },
-+                        };
-+                        for (s32 k = 0; k < 5; k++) {
-+                            f32 rMid = 0.78f - (f32) k * 0.115f;
-+                            f32 d = fabsf(rad - rMid) - 0.058f;
-+                            wh_blend(&r, &g, &b, &a, bandCol[k][0], bandCol[k][1], bandCol[k][2], wh_smooth(aa, -aa, d));
++                    // 3 clean concentric rainbow arcs
++                    f32 rad = sqrtf(x * x + (y - 0.38f) * (y - 0.38f));
++                    if (y < 0.38f) {
++                        for (s32 k = 0; k < 3; k++) {
++                            f32 rMid = 0.76f - (f32) k * 0.22f;
++                            f32 d = fabsf(rad - rMid) - 0.068f;
++                            f32 arcA = wh_smooth(aa, -aa, d);
++                            if (arcA > a) a = arcA;
 +                        }
 +                    }
-+                    // Tiny puffy clouds at the feet of the arc
-+                    f32 c1 = wh_cloud_sd(x, y, -0.52f, 0.42f, 0.52f);
-+                    f32 c2 = wh_cloud_sd(x, y,  0.52f, 0.42f, 0.52f);
-+                    wh_blend(&r, &g, &b, &a, 0.96f, 0.98f, 1.00f, wh_smooth(aa, -aa, c1 < c2 ? c1 : c2));
++                    f32 c1 = wh_cloud_sd(x, y, -0.52f, 0.42f, 0.48f);
++                    f32 c2 = wh_cloud_sd(x, y,  0.52f, 0.42f, 0.48f);
++                    f32 clA = wh_smooth(aa, -aa, c1 < c2 ? c1 : c2);
++                    if (clA > a) a = clA;
 +                } else {
-+                    // WICON_FOG: 3 soft layered mist bars
-+                    f32 f1 = wh_sd_seg(x, y, -0.68f, -0.34f, 0.52f, -0.34f) - 0.095f;
-+                    f32 f2 = wh_sd_seg(x, y, -0.48f,  0.02f, 0.72f,  0.02f) - 0.095f;
-+                    f32 f3 = wh_sd_seg(x, y, -0.64f,  0.38f, 0.56f,  0.38f) - 0.095f;
++                    // WICON_FOG: 3 clean rounded horizontal mist bars
++                    f32 f1 = wh_sd_seg(x, y, -0.68f, -0.36f, 0.50f, -0.36f) - 0.095f;
++                    f32 f2 = wh_sd_seg(x, y, -0.46f,  0.00f, 0.72f,  0.00f) - 0.095f;
++                    f32 f3 = wh_sd_seg(x, y, -0.64f,  0.36f, 0.54f,  0.36f) - 0.095f;
 +                    f32 fd = f1 < f2 ? f1 : f2;
 +                    if (f3 < fd) fd = f3;
-+                    wh_blend(&r, &g, &b, &a, 0.84f, 0.90f, 0.96f, wh_smooth(aa, -aa, fd) * 0.92f);
++                    a = wh_smooth(aa, -aa, fd);
 +                }
 +
 +                s32 idx = (py * 32 + px) * 4;
-+                sWeatherIcons[kind][idx + 0] = (u8) (wh_clamp01(r) * 255.0f + 0.5f);
-+                sWeatherIcons[kind][idx + 1] = (u8) (wh_clamp01(g) * 255.0f + 0.5f);
-+                sWeatherIcons[kind][idx + 2] = (u8) (wh_clamp01(b) * 255.0f + 0.5f);
++                sWeatherIcons[kind][idx + 0] = 255;
++                sWeatherIcons[kind][idx + 1] = 255;
++                sWeatherIcons[kind][idx + 2] = 255;
 +                sWeatherIcons[kind][idx + 3] = (u8) (wh_clamp01(a) * 255.0f + 0.5f);
 +            }
 +        }
 +    }
 +}
 +
-+static void draw_hud_rounded_pill(s16 x, s16 y, s16 w, s16 h, s16 c, u8 r, u8 g, u8 b, u8 a) {
-+    // 8-vertex sleek capsule/stadium pill in ortho space (supports negative widescreen X cleanly)
-+    Vtx *v = alloc_display_list(8 * sizeof(*v));
++static void draw_hud_stadium_pill(f32 x, f32 y, f32 w, f32 h, u8 r, u8 g, u8 b, u8 a) {
++    // 24-vertex true semicircular stadium capsule in ortho space (silky rounded ends)
++    const s32 halfSegs = 11;
++    const s32 totalVerts = (halfSegs + 1) * 2;
++    Vtx *v = alloc_display_list(totalVerts * sizeof(*v));
 +    if (v == NULL) {
 +        return;
 +    }
-+    make_vertex(v, 0, x + c,     y,         -1, 0, 0, r, g, b, a);
-+    make_vertex(v, 1, x + w - c, y,         -1, 0, 0, r, g, b, a);
-+    make_vertex(v, 2, x + w,     y + c,     -1, 0, 0, r, g, b, a);
-+    make_vertex(v, 3, x + w,     y + h - c, -1, 0, 0, r, g, b, a);
-+    make_vertex(v, 4, x + w - c, y + h,     -1, 0, 0, r, g, b, a);
-+    make_vertex(v, 5, x + c,     y + h,     -1, 0, 0, r, g, b, a);
-+    make_vertex(v, 6, x,         y + h - c, -1, 0, 0, r, g, b, a);
-+    make_vertex(v, 7, x,         y + c,     -1, 0, 0, r, g, b, a);
++    f32 rad = h * 0.5f;
++    f32 cy = y + rad;
++    f32 rxR = x + w - rad;
++    f32 rxL = x + rad;
++    s32 idx = 0;
++    for (s32 i = 0; i <= halfSegs; i++) {
++        f32 ang = -1.5707963f + 3.1415926f * ((f32) i / (f32) halfSegs);
++        f32 vx = rxR + cosf(ang) * rad;
++        f32 vy = cy + sinf(ang) * rad;
++#ifdef GBI_FLOATS
++        make_vertex(v, idx++, vx, vy, -1.0f, 0, 0, r, g, b, a);
++#else
++        make_vertex(v, idx++, (s16) lroundf(vx), (s16) lroundf(vy), -1, 0, 0, r, g, b, a);
++#endif
++    }
++    for (s32 i = 0; i <= halfSegs; i++) {
++        f32 ang = 1.5707963f + 3.1415926f * ((f32) i / (f32) halfSegs);
++        f32 vx = rxL + cosf(ang) * rad;
++        f32 vy = cy + sinf(ang) * rad;
++#ifdef GBI_FLOATS
++        make_vertex(v, idx++, vx, vy, -1.0f, 0, 0, r, g, b, a);
++#else
++        make_vertex(v, idx++, (s16) lroundf(vx), (s16) lroundf(vy), -1, 0, 0, r, g, b, a);
++#endif
++    }
 +
 +    gDPPipeSync(gDisplayListHead++);
 +    gDPSetCycleType(gDisplayListHead++, G_CYC_1CYCLE);
@@ -1465,20 +1457,26 @@ index 8c7de52..7095c47 100644
 +    gSPSetGeometryMode(gDisplayListHead++, G_SHADE);
 +    gDPSetCombineMode(gDisplayListHead++, G_CC_SHADE, G_CC_SHADE);
 +    gDPSetRenderMode(gDisplayListHead++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
-+    gSPVertex(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(v), 8, 0);
-+    gSP2Triangles(gDisplayListHead++, 0, 1, 2, 0, 0, 2, 3, 0);
-+    gSP2Triangles(gDisplayListHead++, 0, 3, 4, 0, 0, 4, 5, 0);
-+    gSP2Triangles(gDisplayListHead++, 0, 5, 6, 0, 0, 6, 7, 0);
++    gSPVertex(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(v), totalVerts, 0);
++    for (s32 k = 1; k < totalVerts - 2; k += 2) {
++        gSP2Triangles(gDisplayListHead++, 0, k, k + 1, 0, 0, k + 1, k + 2, 0);
++    }
 +}
 +
-+static void draw_hud_down_caret(s16 cx, s16 tipY, u8 r, u8 g, u8 b, u8 a) {
++static void draw_hud_down_caret(f32 cx, f32 tipY, f32 halfW, f32 h, u8 r, u8 g, u8 b, u8 a) {
 +    Vtx *v = alloc_display_list(3 * sizeof(*v));
 +    if (v == NULL) {
 +        return;
 +    }
-+    make_vertex(v, 0, cx - 2, tipY + 2, -1, 0, 0, r, g, b, a);
-+    make_vertex(v, 1, cx + 2, tipY + 2, -1, 0, 0, r, g, b, a);
-+    make_vertex(v, 2, cx,     tipY,     -1, 0, 0, r, g, b, a);
++#ifdef GBI_FLOATS
++    make_vertex(v, 0, cx - halfW, tipY + h, -1.0f, 0, 0, r, g, b, a);
++    make_vertex(v, 1, cx + halfW, tipY + h, -1.0f, 0, 0, r, g, b, a);
++    make_vertex(v, 2, cx,         tipY,     -1.0f, 0, 0, r, g, b, a);
++#else
++    make_vertex(v, 0, (s16) lroundf(cx - halfW), (s16) lroundf(tipY + h), -1, 0, 0, r, g, b, a);
++    make_vertex(v, 1, (s16) lroundf(cx + halfW), (s16) lroundf(tipY + h), -1, 0, 0, r, g, b, a);
++    make_vertex(v, 2, (s16) lroundf(cx),         (s16) lroundf(tipY),     -1, 0, 0, r, g, b, a);
++#endif
 +    gDPPipeSync(gDisplayListHead++);
 +    gDPSetCycleType(gDisplayListHead++, G_CYC_1CYCLE);
 +    gSPClearGeometryMode(gDisplayListHead++, G_LIGHTING | G_CULL_BOTH | G_ZBUFFER | G_FOG);
@@ -1487,6 +1485,31 @@ index 8c7de52..7095c47 100644
 +    gDPSetRenderMode(gDisplayListHead++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
 +    gSPVertex(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(v), 3, 0);
 +    gSP1Triangle(gDisplayListHead++, 0, 1, 2, 0);
++}
++
++static void draw_hud_icon_quad(f32 x, f32 y, f32 sz, s32 ic, u8 cr, u8 cg, u8 cb, u8 ca) {
++    Vtx *iv = alloc_display_list(4 * sizeof(*iv));
++    if (iv == NULL) {
++        return;
++    }
++#ifdef GBI_FLOATS
++    make_vertex(iv, 0, x,      y,      -1.0f, 0,       31 << 5, cr, cg, cb, ca);
++    make_vertex(iv, 1, x + sz, y,      -1.0f, 31 << 5, 31 << 5, cr, cg, cb, ca);
++    make_vertex(iv, 2, x + sz, y + sz, -1.0f, 31 << 5, 0,       cr, cg, cb, ca);
++    make_vertex(iv, 3, x,      y + sz, -1.0f, 0,       0,       cr, cg, cb, ca);
++#else
++    s16 ix = (s16) lroundf(x), iy = (s16) lroundf(y), is = (s16) lroundf(sz);
++    make_vertex(iv, 0, ix,      iy,      -1, 0,       31 << 5, cr, cg, cb, ca);
++    make_vertex(iv, 1, ix + is, iy,      -1, 31 << 5, 31 << 5, cr, cg, cb, ca);
++    make_vertex(iv, 2, ix + is, iy + is, -1, 31 << 5, 0,       cr, cg, cb, ca);
++    make_vertex(iv, 3, ix,      iy + is, -1, 0,       0,       cr, cg, cb, ca);
++#endif
++    gDPLoadTextureBlock(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(sWeatherIcons[ic]),
++                        G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 32, 0,
++                        G_TX_CLAMP | G_TX_NOMIRROR, G_TX_CLAMP | G_TX_NOMIRROR,
++                        5, 5, G_TX_NOLOD, G_TX_NOLOD);
++    gSPVertex(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(iv), 4, 0);
++    gSP2Triangles(gDisplayListHead++, 0, 1, 2, 0, 0, 2, 3, 0);
 +}
 +
 +static void render_hud_weather_clock(void) {
@@ -1500,15 +1523,13 @@ index 8c7de52..7095c47 100644
 +
 +    s32 forecast[3] = { WICON_SUN, WICON_SUN, WICON_SUN };
 +    weather_get_forecast(forecast);
-+    bool isNight = (gSceneEffects.day.active && gSceneEffects.day.night > 0.45f) || gSceneEffects.vista_level == 10;
-+    bool isSunset = gSceneEffects.day.active && !isNight && gSceneEffects.day.sun[1] < 0.24f && gSceneEffects.day.own_haze > 0.35f;
 +    bool showClock = gSceneEffects.day.active;
 +
-+    // Minimalist forecast capsule (Now + Next + Upcoming) + floating clock cleanly above Star counter
-+    const s16 pillW = 34;
-+    const s16 pillH = 8;
-+    const s16 x0 = (s16) GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(pillW + 22);
-+    const s16 y0 = 224;
++    // Minimalist forecast capsule (Now + Next + Upcoming) + floating luminous cyan clock cleanly under Star counter
++    const f32 pillW = 58.0f;
++    const f32 pillH = 15.0f;
++    const f32 x0 = (f32) GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE((s32) pillW + 16);
++    const f32 y0 = 180.0f;
 +
 +    // Reset viewport scissor & ortho projection cleanly so previous/subsequent HUD draws never interfere
 +    gDPSetScissor(gDisplayListHead++, G_SC_NON_INTERLACE, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
@@ -1518,17 +1539,20 @@ index 8c7de52..7095c47 100644
 +    gDPSetTexturePersp(gDisplayListHead++, G_TP_NONE);
 +    gSPClearGeometryMode(gDisplayListHead++, G_LIGHTING | G_CULL_BOTH | G_ZBUFFER | G_FOG | G_TEXTURE_GEN | G_TEXTURE_GEN_LINEAR);
 +
-+    // Sleek dark smoky translucent stadium capsule (no loud frame)
-+    draw_hud_rounded_pill(x0, y0, pillW, pillH, 4, 10, 16, 20, 132);
-+    // Tiny luminous downward caret right above the active (leftmost) weather icon
-+    draw_hud_down_caret(x0 + 8, y0 + pillH - 1, 188, 240, 255, 235);
++    // Smooth dark smoky translucent stadium capsule (no border)
++    draw_hud_stadium_pill(x0, y0, pillW, pillH, 14, 24, 22, 152);
 +
-+    // 3 forecast weather icons side-by-side: [0] Active Now (bright), [1] Next (dim), [2] Upcoming (dimmer)
-+    static const s16 slotX[3] = { 5, 14, 23 };
++    // Glowing cyan downward triangle pointer tucked right into the top lip above the active (left) icon
++    const f32 caretX = x0 + 13.5f;
++    draw_hud_down_caret(caretX, y0 + pillH - 2.6f, 3.2f, 3.2f, 108, 228, 255, 88);
++    draw_hud_down_caret(caretX, y0 + pillH - 1.8f, 2.2f, 2.2f, 212, 252, 255, 255);
++
++    // 3 minimalist cyan forecast icons side-by-side: [0] Active Now (glowing cyan), [1] Next (muted), [2] Following (muted)
++    static const f32 slotX[3] = { 8.0f, 23.5f, 39.0f };
 +    static const u8 slotCol[3][4] = {
-+        { 255, 255, 255, 255 }, // Current weather: crisp full brightness
-+        { 148, 178, 196, 115 }, // Next weather: subtle dimmed preview
-+        { 132, 160, 178,  80 }, // Upcoming weather: soft faded preview
++        { 204, 250, 255, 255 }, // Current weather: bright luminous ice-cyan
++        { 104, 152, 168, 128 }, // Next weather: muted slate-cyan
++        {  94, 140, 156, 112 }, // Following weather: soft slate-cyan
 +    };
 +    gDPPipeSync(gDisplayListHead++);
 +    gDPSetCycleType(gDisplayListHead++, G_CYC_1CYCLE);
@@ -1541,24 +1565,14 @@ index 8c7de52..7095c47 100644
 +        if (ic < 0 || ic >= WICON_COUNT) {
 +            ic = WICON_SUN;
 +        }
-+        Vtx *iv = alloc_display_list(4 * sizeof(*iv));
-+        if (iv == NULL) {
-+            continue;
++        f32 ix = x0 + slotX[slot];
++        f32 iy = y0 + 2.0f;
++        if (slot == 0) {
++            // Subtle outer luminous cyan glow around active weather icon
++            draw_hud_icon_quad(ix - 1.0f, iy - 1.0f, 13.0f, ic, 110, 232, 255, 76);
 +        }
-+        s16 ix = x0 + slotX[slot];
-+        s16 iy = y0 + 1;
-+        u8 cr = slotCol[slot][0], cg = slotCol[slot][1], cb = slotCol[slot][2], ca = slotCol[slot][3];
-+        make_vertex(iv, 0, ix,     iy,     -1, 0,       31 << 5, cr, cg, cb, ca);
-+        make_vertex(iv, 1, ix + 6, iy,     -1, 31 << 5, 31 << 5, cr, cg, cb, ca);
-+        make_vertex(iv, 2, ix + 6, iy + 6, -1, 31 << 5, 0,       cr, cg, cb, ca);
-+        make_vertex(iv, 3, ix,     iy + 6, -1, 0,       0,       cr, cg, cb, ca);
-+
-+        gDPLoadTextureBlock(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(sWeatherIcons[ic]),
-+                            G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 32, 0,
-+                            G_TX_CLAMP | G_TX_NOMIRROR, G_TX_CLAMP | G_TX_NOMIRROR,
-+                            5, 5, G_TX_NOLOD, G_TX_NOLOD);
-+        gSPVertex(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(iv), 4, 0);
-+        gSP2Triangles(gDisplayListHead++, 0, 1, 2, 0, 0, 2, 3, 0);
++        draw_hud_icon_quad(ix, iy, 11.0f, ic,
++                           slotCol[slot][0], slotCol[slot][1], slotCol[slot][2], slotCol[slot][3]);
 +    }
 +    gSPTexture(gDisplayListHead++, 0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_OFF);
 +
@@ -1570,19 +1584,16 @@ index 8c7de52..7095c47 100644
 +        snprintf(ascii, sizeof(ascii), "%02d:%02d", hour, minute);
 +        i18n_encode_utf8(ascii, encoded, sizeof(encoded), false);
 +
-+        // Floating luminous pale-cyan clock text centered right above the forecast capsule
-+        const f32 scale = 0.38f;
-+        f32 tx = (f32) (x0 + 10) / scale;
-+        f32 ty = (f32) (y0 + pillH + 1.0f) / scale;
-+        u8 tr = isSunset ? 255 : (isNight ? 196 : 214);
-+        u8 tg = isSunset ? 228 : (isNight ? 224 : 246);
-+        u8 tb = isSunset ? 184 : 255;
++        // Floating luminous pale-cyan clock text directly above the dark capsule
++        const f32 scale = 0.62f;
++        f32 tx = (x0 + 10.0f) / scale;
++        f32 ty = (y0 + pillH + 2.5f) / scale;
 +
 +        create_dl_scale_matrix(MENU_MTX_PUSH, scale, scale, 1.0f);
 +        gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
-+        gDPSetEnvColor(gDisplayListHead++, 0, 0, 0, 155);
++        gDPSetEnvColor(gDisplayListHead++, 8, 22, 26, 175);
 +        print_generic_string((s16) (tx + 1.0f), (s16) (ty - 1.0f), encoded);
-+        gDPSetEnvColor(gDisplayListHead++, tr, tg, tb, 240);
++        gDPSetEnvColor(gDisplayListHead++, 196, 246, 255, 252);
 +        print_generic_string((s16) tx, (s16) ty, encoded);
 +        gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
 +        gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);
@@ -1597,7 +1608,7 @@ index 8c7de52..7095c47 100644
 +}
 +#endif
 +
-@@ -428,0 +877,29 @@ void render_hud(void) {
+@@ -428,0 +882,29 @@ void render_hud(void) {
 +#ifndef TARGET_N64
 +    if (options_menu_is_open() || photo_mode_active()) {
 +        return; // The coins would be on its title, or cluttering photo mode
@@ -1627,7 +1638,7 @@ index 8c7de52..7095c47 100644
 +    }
 +#endif
 +
-@@ -453,0 +931,25 @@ void render_hud(void) {
+@@ -453,0 +936,25 @@ void render_hud(void) {
 +#ifndef TARGET_N64
 +        if (configSpeedrunTimer) {
 +            static u32 sRunFrames;
@@ -1653,7 +1664,7 @@ index 8c7de52..7095c47 100644
 +        }
 +#endif
 +
-@@ -459,0 +962,10 @@ void render_hud(void) {
+@@ -459,0 +967,10 @@ void render_hud(void) {
 +#ifndef TARGET_N64
 +            if (configRedCoinsHud && gRedCoinsCollected > 0 && gMenuMode == MENU_MODE_NONE) {
 +                s32 ry = HUD_TOP_Y - 26;
