@@ -115,7 +115,7 @@ static void gfx_bgfx_draw_sky(int background) {
     draw_screen(sSky.programs[kind], BGFX_STATE_WRITE_RGB | BGFX_STATE_MSAA | (kind == SKY_BLACK_TREES
         ? BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_DST_COLOR, BGFX_STATE_BLEND_SRC_ALPHA)
         : BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ONE, BGFX_STATE_BLEND_INV_SRC_ALPHA)));
-    draw_world_beyond();
+    draw_world_beyond(u);
 }
 
 /* What shines at night: the windows of the castle, with their light on the walls, and fireflies */

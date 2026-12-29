@@ -1,11 +1,13 @@
-// Part of gfx_bgfx.c: True 3D "World Beyond" Mushroom Kingdom distant scenery
-// (iconic Mario hills, Toad Town mushroom houses, distant castle watchtowers, floating sky islands
-// with waterfalls, desert pyramids, snow chalets, striped hot-air balloons & wooden sky airships).
+// Part of gfx_bgfx.c: True 3D "World Beyond" Mushroom Kingdom distant scenery.
+// Sculpted alpine mountain ranges, rolling green foothills, grounded Toad Town villages
+// with chimney smoke, graceful Peach-style watchtowers, distant hot-air balloons, and
+// (in sky levels) craggy floating islands with mist-fading waterfalls & curved wooden airships.
 
 #define MAX_VISTA_INSTANCES 128
 
 enum VistaMeshId {
-    VISTA_MESH_HILL = 0,
+    VISTA_MESH_FOOTHILL = 0,
+    VISTA_MESH_MOUNTAIN,
     VISTA_MESH_TOAD_HOUSE,
     VISTA_MESH_TOWER,
     VISTA_MESH_ISLAND,
@@ -41,7 +43,6 @@ static struct {
     bool ready;
 } sVista;
 
-// Scratch builder for procedural 3D meshes at startup
 struct VistaBuilder {
     struct VistaVertex *v;
     uint16_t *i;
@@ -74,14 +75,54 @@ static void vb_tri(struct VistaBuilder *b, uint16_t a, uint16_t c, uint16_t d) {
     b->i[b->ni++] = d;
 }
 
-// Adds a smooth surface of revolution around Y (profile points (r[k], y[k]) from bottom to top)
+// Recomputes area-weighted smooth vertex normals over [v0..b->nv) using triangles [i0..b->ni)
+static void vb_recompute_normals(struct VistaBuilder *b, int v0, int i0) {
+    for (int k = v0; k < b->nv; k++) {
+        b->v[k].norm[0] = 0.0f;
+        b->v[k].norm[1] = 0.0f;
+        b->v[k].norm[2] = 0.0f;
+    }
+    for (int k = i0; k + 2 < b->ni; k += 3) {
+        uint16_t ia = b->i[k], ib = b->i[k + 1], ic = b->i[k + 2];
+        const float *pa = b->v[ia].pos;
+        const float *pb = b->v[ib].pos;
+        const float *pc = b->v[ic].pos;
+        float e1x = pb[0] - pa[0], e1y = pb[1] - pa[1], e1z = pb[2] - pa[2];
+        float e2x = pc[0] - pa[0], e2y = pc[1] - pa[1], e2z = pc[2] - pa[2];
+        float nx = e1y * e2z - e1z * e2y;
+        float ny = e1z * e2x - e1x * e2z;
+        float nz = e1x * e2y - e1y * e2x;
+        uint16_t tri[3] = { ia, ib, ic };
+        for (int t = 0; t < 3; t++) {
+            if (tri[t] >= v0) {
+                b->v[tri[t]].norm[0] += nx;
+                b->v[tri[t]].norm[1] += ny;
+                b->v[tri[t]].norm[2] += nz;
+            }
+        }
+    }
+    for (int k = v0; k < b->nv; k++) {
+        float nx = b->v[k].norm[0], ny = b->v[k].norm[1], nz = b->v[k].norm[2];
+        float len = sqrtf(nx * nx + ny * ny + nz * nz);
+        if (len > 1e-6f) {
+            b->v[k].norm[0] = nx / len;
+            b->v[k].norm[1] = ny / len;
+            b->v[k].norm[2] = nz / len;
+        } else {
+            b->v[k].norm[0] = 0.0f;
+            b->v[k].norm[1] = 1.0f;
+            b->v[k].norm[2] = 0.0f;
+        }
+    }
+}
+
+// Smooth surface of revolution around Y (profile points (r[k], y[k]) from bottom to top)
 static void vb_add_lathe(struct VistaBuilder *b, const float *r, const float *y, int rings, int segs,
                          float ox, float oy, float oz, float part) {
     const uint16_t base = (uint16_t) b->nv;
     for (int k = 0; k < rings; k++) {
         float dr = (k + 1 < rings ? r[k + 1] : r[k]) - (k > 0 ? r[k - 1] : r[k]);
         float dy = (k + 1 < rings ? y[k + 1] : y[k]) - (k > 0 ? y[k - 1] : y[k]);
-        // Outward normal in (r, y) plane: (dy, -dr)
         float nr = dy, ny = -dr;
         if (k == rings - 1 && r[k] < 0.001f) {
             nr = 0.0f, ny = 1.0f;
@@ -107,8 +148,9 @@ static void vb_add_lathe(struct VistaBuilder *b, const float *r, const float *y,
     }
 }
 
-// Adds an axis-aligned 3D box with clean outward face normals
-static void vb_add_box(struct VistaBuilder *b, float cx, float cy, float cz, float hx, float hy, float hz, float part) {
+// Axis-aligned 3D box (optionally rotated around Y by yaw)
+static void vb_add_box_rot(struct VistaBuilder *b, float cx, float cy, float cz,
+                           float hx, float hy, float hz, float yaw, float part) {
     static const float faces[6][4][3] = {
         { { -1, -1,  1 }, {  1, -1,  1 }, {  1,  1,  1 }, { -1,  1,  1 } }, // +Z
         { {  1, -1, -1 }, { -1, -1, -1 }, { -1,  1, -1 }, {  1,  1, -1 } }, // -Z
@@ -120,19 +162,32 @@ static void vb_add_box(struct VistaBuilder *b, float cx, float cy, float cz, flo
     static const float norms[6][3] = {
         { 0, 0, 1 }, { 0, 0, -1 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 },
     };
+    float cyw = cosf(yaw), syw = sinf(yaw);
     for (int f = 0; f < 6; f++) {
         uint16_t base = (uint16_t) b->nv;
+        float nx = norms[f][0] * cyw + norms[f][2] * syw;
+        float ny = norms[f][1];
+        float nz = -norms[f][0] * syw + norms[f][2] * cyw;
         for (int k = 0; k < 4; k++) {
-            vb_push_v(b, cx + faces[f][k][0] * hx, cy + faces[f][k][1] * hy, cz + faces[f][k][2] * hz,
-                      norms[f][0], norms[f][1], norms[f][2], part);
+            float lx = faces[f][k][0] * hx;
+            float ly = faces[f][k][1] * hy;
+            float lz = faces[f][k][2] * hz;
+            float rx = lx * cyw + lz * syw;
+            float rz = -lx * syw + lz * cyw;
+            vb_push_v(b, cx + rx, cy + ly, cz + rz, nx, ny, nz, part);
         }
         vb_tri(b, base, base + 1, base + 2);
         vb_tri(b, base, base + 2, base + 3);
     }
 }
 
-// Adds a smooth ellipsoid/sphere puff (for stylized Mario tree crowns & clouds)
-static void vb_add_puff(struct VistaBuilder *b, float cx, float cy, float cz, float rx, float ry, float rz, int segs, int rings, float part) {
+static void vb_add_box(struct VistaBuilder *b, float cx, float cy, float cz, float hx, float hy, float hz, float part) {
+    vb_add_box_rot(b, cx, cy, cz, hx, hy, hz, 0.0f, part);
+}
+
+// Smooth ellipsoid/sphere puff (for stylized organic tree crowns & chimney smoke)
+static void vb_add_puff(struct VistaBuilder *b, float cx, float cy, float cz,
+                        float rx, float ry, float rz, int segs, int rings, float part) {
     const uint16_t base = (uint16_t) b->nv;
     for (int k = 0; k <= rings; k++) {
         float phi = -1.5707963f + 3.1415926f * ((float) k / (float) rings);
@@ -156,6 +211,70 @@ static void vb_add_puff(struct VistaBuilder *b, float cx, float cy, float cz, fl
     }
 }
 
+// Analytic height of VISTA_MESH_FOOTHILL in local unit space (r in [0..1], angle a)
+// Used identically by mesh builder AND village/tower grounding so NOTHING ever floats!
+static float foothill_local_y(float lx, float lz) {
+    float r = sqrtf(lx * lx + lz * lz);
+    if (r >= 1.0f) {
+        return -0.10f;
+    }
+    float a = atan2f(lz, lx);
+    // Broad, natural rolling hill silhouette (gently domed crest, soft sweeping meadow skirts)
+    float core = 1.0f - r * r;
+    float base = core * sqrtf(fmaxf(core, 0.0f)); // (1 - r^2)^1.5
+    // Gentle organic shoulder lobes
+    float lobe1 = 0.34f * expf(-((lx - 0.42f) * (lx - 0.42f) + (lz - 0.16f) * (lz - 0.16f)) / 0.18f);
+    float lobe2 = 0.24f * expf(-((lx + 0.46f) * (lx + 0.46f) + (lz + 0.24f) * (lz + 0.24f)) / 0.20f);
+    float edgeFade = fminf(fmaxf((1.0f - r) / 0.28f, 0.0f), 1.0f);
+    float undul = (0.045f * sinf(a * 2.0f + 0.5f) + 0.025f * cosf(a * 3.0f - 0.9f)) * r * edgeFade;
+    float h = (base * 0.88f + (lobe1 + lobe2) * edgeFade + undul) / 0.98f;
+    return h - 0.10f * (1.0f - edgeFade);
+}
+
+// Evaluates the exact world Y on a placed foothill at local offset (lx, lz)
+static void foothill_point_world(const struct VistaInstance *hill, float lx, float lz, float *wx, float *wy, float *wz) {
+    float sXZ = hill->pos_scale[3];
+    float sY  = hill->shape[0];
+    float yaw = hill->shape[1];
+    float cy = cosf(yaw), sy = sinf(yaw);
+    float sx = lx * sXZ, sz = lz * sXZ;
+    *wx = hill->pos_scale[0] + (sx * cy + sz * sy);
+    *wz = hill->pos_scale[2] + (-sx * sy + sz * cy);
+    *wy = hill->pos_scale[1] + foothill_local_y(lx, lz) * sY;
+}
+
+// Sculpted alpine mountain massif height in local unit space (jagged ridges, asymmetric peaks & gullies)
+static float mountain_local_y(float lx, float lz) {
+    float r = sqrtf(lx * lx + lz * lz);
+    if (r >= 1.0f) {
+        return -0.12f;
+    }
+    float a = atan2f(lz, lx);
+    // Primary sharp alpine peak (slightly off-center)
+    float d1 = sqrtf((lx + 0.05f) * (lx + 0.05f) + (lz - 0.03f) * (lz - 0.03f));
+    float p1 = powf(fmaxf(0.0f, 1.0f - d1 * 1.04f), 1.48f);
+    // Secondary craggy shoulder peak
+    float d2 = sqrtf((lx - 0.44f) * (lx - 0.44f) + (lz + 0.14f) * (lz + 0.14f));
+    float p2 = 0.64f * powf(fmaxf(0.0f, 1.0f - d2 * 1.55f), 1.42f);
+    // Third subtle distant spur on the opposite flank
+    float d3 = sqrtf((lx + 0.48f) * (lx + 0.48f) + (lz + 0.22f) * (lz + 0.22f));
+    float p3 = 0.48f * powf(fmaxf(0.0f, 1.0f - d3 * 1.65f), 1.50f);
+
+    float h = fmaxf(p1, fmaxf(p2, p3));
+    // Smooth union blend so saddles between peaks feel naturally carved
+    h += 0.12f * (p1 * p2 + p1 * p3);
+
+    // Ridged alpine arêtes & eroded gullies (carves sharp rock ribs into the massif)
+    float ridge1 = 1.0f - fabsf(sinf(a * 3.0f + r * 2.8f + 0.4f));
+    float ridge2 = 1.0f - fabsf(sinf(a * 5.0f - r * 4.2f + 1.7f));
+    float crag   = sinf(lx * 9.5f + lz * 6.2f) * cosf(lz * 8.4f - lx * 5.1f);
+    float env = fminf(fmaxf((1.0f - r) / 0.22f, 0.0f), 1.0f) * fminf(r * 3.2f, 1.0f);
+    h += (0.095f * ridge1 * ridge1 + 0.045f * ridge2 + 0.028f * crag) * env * (0.35f + 0.65f * h);
+
+    float edgeFade = fminf(fmaxf((1.0f - r) / 0.18f, 0.0f), 1.0f);
+    return h * edgeFade - 0.12f * (1.0f - edgeFade);
+}
+
 static struct VistaMesh finish_vista_mesh(struct VistaBuilder *b) {
     return (struct VistaMesh) {
         .vb = bgfx_create_vertex_buffer(bgfx_copy(b->v, b->nv * sizeof(*b->v)), &sVista.layout, BGFX_BUFFER_NONE),
@@ -164,149 +283,320 @@ static struct VistaMesh finish_vista_mesh(struct VistaBuilder *b) {
     };
 }
 
+// Helper: builds a sculpted polar heightfield mesh with seamless recomputed normals
+static void vb_add_terrain_grid(struct VistaBuilder *b, int rings, int segs,
+                                float (*eval_y)(float, float), float part) {
+    const int v0 = b->nv;
+    const int i0 = b->ni;
+    // Center vertex
+    vb_push_v(b, 0.0f, eval_y(0.0f, 0.0f), 0.0f, 0.0f, 1.0f, 0.0f, part);
+    for (int k = 1; k <= rings; k++) {
+        // Non-linear radial spacing: denser near summit & slopes for crisp silhouettes
+        float t = (float) k / (float) rings;
+        float r = powf(t, 1.15f);
+        for (int s = 0; s < segs; s++) {
+            float a = (float) s * (6.2831853f / (float) segs);
+            float lx = r * cosf(a);
+            float lz = r * sinf(a);
+            vb_push_v(b, lx, eval_y(lx, lz), lz, 0.0f, 1.0f, 0.0f, part);
+        }
+    }
+    // Center fan (winding: outward normal = +Y)
+    for (int s = 0; s < segs; s++) {
+        int s2 = (s + 1) % segs;
+        uint16_t vc = (uint16_t) v0;
+        uint16_t v1 = (uint16_t) (v0 + 1 + s);
+        uint16_t v2 = (uint16_t) (v0 + 1 + s2);
+        vb_tri(b, vc, v2, v1);
+    }
+    // Outer rings (winding matches outward +Y normal)
+    for (int k = 1; k < rings; k++) {
+        for (int s = 0; s < segs; s++) {
+            int s2 = (s + 1) % segs;
+            uint16_t inner0 = (uint16_t) (v0 + 1 + (k - 1) * segs + s);
+            uint16_t inner1 = (uint16_t) (v0 + 1 + (k - 1) * segs + s2);
+            uint16_t outer0 = (uint16_t) (v0 + 1 + k * segs + s);
+            uint16_t outer1 = (uint16_t) (v0 + 1 + k * segs + s2);
+            vb_tri(b, inner0, inner1, outer1);
+            vb_tri(b, inner0, outer1, outer0);
+        }
+    }
+    vb_recompute_normals(b, v0, i0);
+}
+
+// Helper: adds a small stylized organic tree (deeply grounded tapered trunk + 2-3 layered foliage puffs)
+static void vb_add_mini_tree(struct VistaBuilder *b, float x, float y, float z, float s, float trunkPart, float crownPart) {
+    vb_add_box(b, x, y + 0.02f * s, z, 0.036f * s, 0.30f * s, 0.036f * s, trunkPart);
+    vb_add_puff(b, x, y + 0.34f * s, z, 0.16f * s, 0.15f * s, 0.16f * s, 8, 5, crownPart);
+    vb_add_puff(b, x + 0.06f * s, y + 0.43f * s, z - 0.04f * s, 0.11f * s, 0.11f * s, 0.11f * s, 7, 4, crownPart);
+}
+
 static void init_vista(enum Renderer renderer) {
-    static struct VistaVertex verts[2400];
-    static uint16_t inds[12000];
-    struct VistaBuilder b = { verts, inds, 0, 0, 2400, 12000 };
+    static struct VistaVertex verts[6000];
+    static uint16_t inds[24000];
+    struct VistaBuilder b = { verts, inds, 0, 0, 6000, 24000 };
 
     bgfx_vertex_layout_begin(&sVista.layout, bgfx_get_renderer_type());
     bgfx_vertex_layout_add(&sVista.layout, BGFX_ATTRIB_POSITION, 4, BGFX_ATTRIB_TYPE_FLOAT, false, false);
     bgfx_vertex_layout_add(&sVista.layout, BGFX_ATTRIB_NORMAL,   4, BGFX_ATTRIB_TYPE_FLOAT, false, false);
     bgfx_vertex_layout_end(&sVista.layout);
 
-    // 1. MESH_HILL: Iconic rounded Super Mario hill dome (plus 2 tiny stylized trees near its shoulder)
+    // 1. MESH_FOOTHILL: Broad, organic rolling emerald Mario foothill (grounded base for Toad Town & towers)
     {
         b.nv = b.ni = 0;
-        const float hr[8] = { 1.05f, 0.96f, 0.82f, 0.68f, 0.54f, 0.38f, 0.20f, 0.0f };
-        const float hy[8] = { -0.08f, 0.08f, 0.28f, 0.48f, 0.68f, 0.85f, 0.96f, 1.00f };
-        vb_add_lathe(&b, hr, hy, 8, 20, 0.0f, 0.0f, 0.0f, 0.0f);
-        // Subtle companion side knoll for organic Mario-world silhouette
-        const float kr[5] = { 0.52f, 0.44f, 0.32f, 0.16f, 0.0f };
-        const float ky[5] = { -0.06f, 0.12f, 0.32f, 0.48f, 0.54f };
-        vb_add_lathe(&b, kr, ky, 5, 14, 0.62f, 0.0f, 0.20f, 0.0f);
-        sVista.meshes[VISTA_MESH_HILL] = finish_vista_mesh(&b);
+        vb_add_terrain_grid(&b, 11, 28, foothill_local_y, 0.0f);
+        sVista.meshes[VISTA_MESH_FOOTHILL] = finish_vista_mesh(&b);
     }
 
-    // 2. MESH_TOAD_HOUSE: Cozy Mushroom Kingdom Toad House (cream base, wood door, glowing windows, plump polka-dot cap, chimney)
+    // 2. MESH_MOUNTAIN: Sculpted multi-peak craggy alpine mountain massif with natural ridges & valleys
     {
         b.nv = b.ni = 0;
-        // Cylindrical tapered cream house wall (part 0)
-        const float wr[4] = { 0.62f, 0.56f, 0.53f, 0.56f };
-        const float wy[4] = { 0.00f, 0.08f, 0.48f, 0.54f };
-        vb_add_lathe(&b, wr, wy, 4, 16, 0.0f, 0.0f, 0.0f, 0.0f);
-        // Wooden arched door (part 1)
-        vb_add_box(&b, 0.0f, 0.20f, 0.55f, 0.15f, 0.20f, 0.06f, 1.0f);
-        // Glowing round/square windows on 3 sides (part 4)
-        vb_add_box(&b,  0.46f, 0.30f,  0.32f, 0.09f, 0.10f, 0.09f, 4.0f);
-        vb_add_box(&b, -0.46f, 0.30f,  0.32f, 0.09f, 0.10f, 0.09f, 4.0f);
-        vb_add_box(&b,  0.54f, 0.30f, -0.14f, 0.08f, 0.10f, 0.09f, 4.0f);
-        vb_add_box(&b, -0.54f, 0.30f, -0.14f, 0.08f, 0.10f, 0.09f, 4.0f);
-        // Roof underside rim (part 1)
-        const float ur[3] = { 0.52f, 0.84f, 0.94f };
-        const float uy[3] = { 0.52f, 0.52f, 0.56f };
-        vb_add_lathe(&b, ur, uy, 3, 18, 0.0f, 0.0f, 0.0f, 1.0f);
-        // Plump hemispherical mushroom cap roof (part 2 -> shaded with crisp white polka dots!)
-        const float cr[7] = { 0.94f, 1.00f, 0.95f, 0.80f, 0.56f, 0.28f, 0.0f };
-        const float cy[7] = { 0.56f, 0.68f, 0.84f, 1.02f, 1.16f, 1.24f, 1.27f };
-        vb_add_lathe(&b, cr, cy, 7, 20, 0.0f, 0.0f, 0.0f, 2.0f);
-        // Cute little brick chimney on roof slope (part 3)
-        vb_add_box(&b, 0.42f, 1.16f, -0.16f, 0.10f, 0.18f, 0.10f, 3.0f);
+        vb_add_terrain_grid(&b, 15, 34, mountain_local_y, 0.0f);
+        sVista.meshes[VISTA_MESH_MOUNTAIN] = finish_vista_mesh(&b);
+    }
+
+    // 3. MESH_TOAD_HOUSE: Refined Mushroom Kingdom Toad Cottage with deep grounded stone plinth,
+    //    flush framed windows, cozy overhanging mushroom roof, brick chimney & rising smoke wisps
+    {
+        b.nv = b.ni = 0;
+        // Deep grounded stone foundation plinth + gently tapered cream plaster cottage wall (part 0)
+        const float wr[6] = { 0.78f, 0.70f, 0.62f, 0.56f, 0.52f, 0.55f };
+        const float wy[6] = { -0.78f, -0.10f, 0.08f, 0.12f, 0.50f, 0.56f };
+        vb_add_lathe(&b, wr, wy, 6, 20, 0.0f, 0.0f, 0.0f, 0.0f);
+        // Wooden arched door with neat lintel & doorstep, flush on front wall (part 1)
+        vb_add_box(&b, 0.0f, 0.24f, 0.545f, 0.125f, 0.165f, 0.028f, 1.0f);
+        vb_add_box(&b, 0.0f, 0.085f, 0.585f, 0.155f, 0.025f, 0.050f, 0.0f);
+        // 4 flush framed windows curved around the cylindrical wall (dark wood frame part 1 + glowing glass part 4)
+        static const float winAngles[4] = { 0.88f, -0.88f, 2.08f, -2.08f };
+        for (int w = 0; w < 4; w++) {
+            float wa = winAngles[w];
+            float wx = sinf(wa) * 0.535f;
+            float wz = cosf(wa) * 0.535f;
+            // Wooden trim frame flush against wall
+            vb_add_box_rot(&b, wx, 0.31f, wz, 0.095f, 0.105f, 0.020f, wa, 1.0f);
+            // Warm glowing window glass inset just 0.008 outside frame
+            vb_add_box_rot(&b, sinf(wa) * 0.546f, 0.31f, cosf(wa) * 0.546f, 0.072f, 0.082f, 0.014f, wa, 4.0f);
+        }
+        // Creamy mushroom cap underside / eaves (part 1)
+        const float ur[4] = { 0.50f, 0.78f, 0.94f, 0.96f };
+        const float uy[4] = { 0.54f, 0.52f, 0.55f, 0.60f };
+        vb_add_lathe(&b, ur, uy, 4, 22, 0.0f, 0.0f, 0.0f, 1.0f);
+        // Plump smoothly rounded overhanging mushroom cap roof (part 2 -> crisp 3D polka dots)
+        const float cr[9] = { 0.96f, 1.00f, 0.97f, 0.88f, 0.74f, 0.56f, 0.36f, 0.16f, 0.0f };
+        const float cy[9] = { 0.59f, 0.68f, 0.80f, 0.93f, 1.05f, 1.15f, 1.22f, 1.26f, 1.28f };
+        vb_add_lathe(&b, cr, cy, 9, 24, 0.0f, 0.0f, 0.0f, 2.0f);
+        // Slender brick chimney with neat cap rim (part 3)
+        vb_add_box(&b, 0.38f, 1.18f, -0.18f, 0.072f, 0.17f, 0.072f, 3.0f);
+        vb_add_box(&b, 0.38f, 1.35f, -0.18f, 0.090f, 0.025f, 0.090f, 3.0f);
+        // Gentle rising chimney smoke puffs (part 5 -> animated drift & soft fading in shader!)
+        vb_add_puff(&b, 0.40f, 1.50f, -0.18f, 0.055f, 0.050f, 0.055f, 7, 4, 5.0f);
+        vb_add_puff(&b, 0.47f, 1.66f, -0.16f, 0.075f, 0.060f, 0.075f, 7, 4, 5.0f);
+        vb_add_puff(&b, 0.56f, 1.84f, -0.14f, 0.095f, 0.068f, 0.095f, 7, 4, 5.0f);
+        // Two cozy tiny trees flanking the cottage garden (part 3 trunk, part 6 foliage)
+        vb_add_mini_tree(&b, -0.82f, -0.02f,  0.34f, 0.95f, 3.0f, 6.0f);
+        vb_add_mini_tree(&b,  0.86f, -0.04f, -0.22f, 0.82f, 3.0f, 6.0f);
         sVista.meshes[VISTA_MESH_TOAD_HOUSE] = finish_vista_mesh(&b);
     }
 
-    // 3. MESH_TOWER: Peach's Castle-style Distant Turret / Watchtower
+    // 4. MESH_TOWER: Graceful Peach's Castle-style distant spire & watchtower (deeply grounded base)
     {
         b.nv = b.ni = 0;
-        // White stone tower shaft & flared battlement collar (part 0)
-        const float tr[6] = { 0.52f, 0.46f, 0.44f, 0.52f, 0.52f, 0.44f };
-        const float ty[6] = { 0.00f, 0.10f, 0.92f, 0.96f, 1.06f, 1.06f };
-        vb_add_lathe(&b, tr, ty, 6, 16, 0.0f, 0.0f, 0.0f, 0.0f);
-        // Steep conical roof (part 1)
-        const float rr[4] = { 0.56f, 0.40f, 0.18f, 0.0f };
-        const float ry[4] = { 1.05f, 1.32f, 1.62f, 1.88f };
-        vb_add_lathe(&b, rr, ry, 4, 16, 0.0f, 0.0f, 0.0f, 1.0f);
-        // Golden spire & flagpole + pennant (part 2)
-        vb_add_puff(&b, 0.0f, 1.92f, 0.0f, 0.08f, 0.09f, 0.08f, 8, 4, 2.0f);
-        vb_add_box(&b, 0.16f, 2.04f, 0.0f, 0.16f, 0.06f, 0.015f, 2.0f);
-        // Warm glowing arched windows on 4 sides (part 4)
-        vb_add_box(&b,  0.0f,  0.72f,  0.45f, 0.09f, 0.14f, 0.04f, 4.0f);
-        vb_add_box(&b,  0.0f,  0.72f, -0.45f, 0.09f, 0.14f, 0.04f, 4.0f);
-        vb_add_box(&b,  0.45f, 0.72f,  0.0f,  0.04f, 0.14f, 0.09f, 4.0f);
-        vb_add_box(&b, -0.45f, 0.72f,  0.0f,  0.04f, 0.14f, 0.09f, 4.0f);
+        // Deep stone base + slender tapered stone shaft + corbelled battlement ring (part 0)
+        const float tr[8] = { 0.58f, 0.50f, 0.43f, 0.38f, 0.36f, 0.45f, 0.46f, 0.39f };
+        const float ty[8] = { -0.55f, 0.00f, 0.14f, 0.92f, 1.04f, 1.10f, 1.22f, 1.22f };
+        vb_add_lathe(&b, tr, ty, 8, 18, 0.0f, 0.0f, 0.0f, 0.0f);
+        // Tall slender conical turret roof with flared eaves (part 1)
+        const float rr[5] = { 0.52f, 0.42f, 0.28f, 0.13f, 0.0f };
+        const float ry[5] = { 1.20f, 1.42f, 1.68f, 1.94f, 2.16f };
+        vb_add_lathe(&b, rr, ry, 5, 18, 0.0f, 0.0f, 0.0f, 1.0f);
+        // Slender golden finial & gentle tapered pennant flag (part 2)
+        vb_add_box(&b, 0.0f, 2.24f, 0.0f, 0.016f, 0.14f, 0.016f, 2.0f);
+        vb_add_puff(&b, 0.0f, 2.18f, 0.0f, 0.055f, 0.060f, 0.055f, 8, 4, 2.0f);
+        vb_add_box(&b, 0.13f, 2.32f, 0.0f, 0.13f, 0.042f, 0.010f, 2.0f);
+        // Flush arched glowing windows on 4 sides (part 4)
+        for (int w = 0; w < 4; w++) {
+            float wa = (float) w * 1.5707963f;
+            vb_add_box_rot(&b, sinf(wa) * 0.385f, 0.80f, cosf(wa) * 0.385f, 0.062f, 0.115f, 0.016f, wa, 4.0f);
+        }
         sVista.meshes[VISTA_MESH_TOWER] = finish_vista_mesh(&b);
     }
 
-    // 4. MESH_ISLAND: 3D Floating Sky Island with rocky cone underside, lush grass cap, stylized Mario trees & waterfall!
+    // 5. MESH_ISLAND (SKY LEVELS ONLY): Sculpted craggy floating cliff island + tiered turf + organic trees + tapering waterfall
     {
         b.nv = b.ni = 0;
-        // Faceted tapering cliff rock underside (part 0)
-        const float ir[6] = { 0.0f, 0.24f, 0.56f, 0.80f, 0.96f, 0.98f };
-        const float iy[6] = { -1.15f, -0.85f, -0.52f, -0.22f, -0.04f, 0.04f };
-        vb_add_lathe(&b, ir, iy, 6, 12, 0.0f, 0.0f, 0.0f, 0.0f);
-        // Overhanging rounded grass/snow cap (part 1)
-        const float gr[5] = { 0.98f, 1.06f, 0.96f, 0.58f, 0.0f };
-        const float gy[5] = { 0.00f, 0.08f, 0.18f, 0.24f, 0.26f };
-        vb_add_lathe(&b, gr, gy, 5, 16, 0.0f, 0.0f, 0.0f, 1.0f);
-        // 3 stylized Mario trees perched on top of the floating island (part 3 trunk, part 2 round crown)
-        const float tx[3] = { -0.34f, 0.28f, -0.05f };
-        const float tz[3] = { -0.18f, 0.22f,  0.34f };
-        const float ts[3] = {  1.05f, 0.88f,  0.76f };
-        for (int t = 0; t < 3; t++) {
-            vb_add_box(&b, tx[t], 0.36f, tz[t], 0.055f * ts[t], 0.16f * ts[t], 0.055f * ts[t], 3.0f);
-            vb_add_puff(&b, tx[t], 0.56f + 0.06f * ts[t], tz[t], 0.22f * ts[t], 0.24f * ts[t], 0.22f * ts[t], 10, 6, 2.0f);
+        const int v0 = b.nv;
+        const int i0 = b.ni;
+        // Craggy, jagged asymmetrical rocky underside (NOT a smooth cone!)
+        const int rings = 9, segs = 18;
+        const float baseR[9] = { 0.0f, 0.18f, 0.36f, 0.56f, 0.72f, 0.84f, 0.94f, 0.99f, 0.96f };
+        const float baseY[9] = { -1.28f, -1.04f, -0.78f, -0.52f, -0.32f, -0.16f, -0.05f, 0.02f, 0.05f };
+        for (int k = 0; k < rings; k++) {
+            for (int s = 0; s < segs; s++) {
+                float a = (float) s * (6.2831853f / (float) segs);
+                float jag = 1.0f + 0.16f * sinf(a * 3.0f + k * 0.7f) + 0.11f * cosf(a * 5.0f - k * 1.1f);
+                if (k == 0 || k >= rings - 2) {
+                    jag = 1.0f + (jag - 1.0f) * 0.35f;
+                }
+                float r = baseR[k] * jag;
+                float yOff = (k > 0 && k < rings - 2) ? (0.06f * sinf(a * 4.0f + k * 1.5f)) : 0.0f;
+                vb_push_v(&b, r * cosf(a), baseY[k] + yOff, r * sinf(a), cosf(a), -0.3f, sinf(a), 0.0f);
+            }
         }
-        // Shimmering waterfall ribbon spilling off the front edge into the sky (part 6)
-        vb_add_box(&b, 0.0f, -0.62f, 0.98f, 0.12f, 0.68f, 0.03f, 6.0f);
+        for (int k = 0; k < rings - 1; k++) {
+            for (int s = 0; s < segs; s++) {
+                int s2 = (s + 1) % segs;
+                uint16_t v00 = (uint16_t) (v0 + k * segs + s);
+                uint16_t v01 = (uint16_t) (v0 + k * segs + s2);
+                uint16_t v10 = (uint16_t) (v0 + (k + 1) * segs + s);
+                uint16_t v11 = (uint16_t) (v0 + (k + 1) * segs + s2);
+                vb_tri(&b, v00, v10, v11);
+                vb_tri(&b, v00, v11, v01);
+            }
+        }
+        vb_recompute_normals(&b, v0, i0);
+
+        // Soft overhanging meadow turf top (part 1)
+        const float gr[6] = { 0.94f, 1.04f, 1.00f, 0.78f, 0.42f, 0.0f };
+        const float gy[6] = { 0.00f, 0.06f, 0.15f, 0.22f, 0.26f, 0.27f };
+        vb_add_lathe(&b, gr, gy, 6, 18, 0.0f, 0.0f, 0.0f, 1.0f);
+
+        // Organic cluster of stylized Mario trees (part 3 trunk, part 2 crown)
+        vb_add_mini_tree(&b, -0.38f, 0.22f, -0.18f, 1.25f, 3.0f, 2.0f);
+        vb_add_mini_tree(&b,  0.34f, 0.22f,  0.16f, 1.05f, 3.0f, 2.0f);
+        vb_add_mini_tree(&b, -0.06f, 0.24f,  0.32f, 0.88f, 3.0f, 2.0f);
+        vb_add_mini_tree(&b,  0.12f, 0.24f, -0.36f, 0.92f, 3.0f, 2.0f);
+
+        // Tapered cascading waterfall ribbon (part 6 -> dissolves smoothly into falling mist in shader!)
+        {
+            const int wSegs = 6;
+            const uint16_t wBase = (uint16_t) b.nv;
+            for (int k = 0; k <= wSegs; k++) {
+                float f = (float) k / (float) wSegs; // 0 = top lip, 1 = mist tail
+                float wy = 0.08f - f * 1.48f;
+                float wz = 0.96f + 0.10f * sinf(f * 1.57f);
+                float hw = 0.11f * (1.0f - 0.58f * f); // narrows gently into mist
+                vb_push_v(&b, -hw, wy, wz, 0.0f, 0.0f, 1.0f, 6.0f);
+                vb_push_v(&b,  hw, wy, wz, 0.0f, 0.0f, 1.0f, 6.0f);
+            }
+            for (int k = 0; k < wSegs; k++) {
+                uint16_t a0 = wBase + (uint16_t) (k * 2);
+                uint16_t a1 = a0 + 1;
+                uint16_t b0 = a0 + 2;
+                uint16_t b1 = a0 + 3;
+                vb_tri(&b, a0, b0, b1);
+                vb_tri(&b, a0, b1, a1);
+                // Back side so waterfall is visible from any orbit angle
+                vb_tri(&b, a0, b1, b0);
+                vb_tri(&b, a0, a1, b1);
+            }
+        }
         sVista.meshes[VISTA_MESH_ISLAND] = finish_vista_mesh(&b);
     }
 
-    // 5. MESH_PYRAMID: Monumental 4-sided Desert Pyramid with gleaming golden capstone
+    // 6. MESH_PYRAMID: Monumental 4-sided Desert Pyramid with gleaming golden capstone
     {
         b.nv = b.ni = 0;
-        // Main sandstone pyramid body (part 0)
-        const float pr[3] = { 1.00f, 0.18f, 0.18f };
-        const float py[3] = { -0.05f, 0.82f, 0.82f };
+        const float pr[3] = { 1.02f, 0.18f, 0.18f };
+        const float py[3] = { -0.10f, 0.82f, 0.82f };
         vb_add_lathe(&b, pr, py, 3, 4, 0.0f, 0.0f, 0.0f, 0.0f);
-        // Gleaming golden pyramidion apex (part 1)
         const float ar[2] = { 0.19f, 0.0f };
         const float ay[2] = { 0.81f, 1.00f };
         vb_add_lathe(&b, ar, ay, 2, 4, 0.0f, 0.0f, 0.0f, 1.0f);
         sVista.meshes[VISTA_MESH_PYRAMID] = finish_vista_mesh(&b);
     }
 
-    // 6. MESH_BALLOON: Iconic Striped Mushroom Kingdom Hot-Air Balloon
+    // 7. MESH_BALLOON: Graceful Mushroom Kingdom Striped Hot-Air Balloon
     {
         b.nv = b.ni = 0;
-        // Teardrop striped envelope (part 0)
-        const float br[8] = { 0.16f, 0.28f, 0.56f, 0.78f, 0.84f, 0.70f, 0.42f, 0.0f };
-        const float by[8] = { 0.14f, 0.26f, 0.48f, 0.74f, 0.98f, 1.22f, 1.40f, 1.48f };
-        vb_add_lathe(&b, br, by, 8, 18, 0.0f, 0.0f, 0.0f, 0.0f);
-        // Hanging wicker basket + thin ropes (part 1)
-        vb_add_box(&b, 0.0f, -0.06f, 0.0f, 0.18f, 0.14f, 0.18f, 1.0f);
-        vb_add_box(&b,  0.14f, 0.09f,  0.14f, 0.015f, 0.08f, 0.015f, 1.0f);
-        vb_add_box(&b, -0.14f, 0.09f,  0.14f, 0.015f, 0.08f, 0.015f, 1.0f);
-        vb_add_box(&b,  0.14f, 0.09f, -0.14f, 0.015f, 0.08f, 0.015f, 1.0f);
-        vb_add_box(&b, -0.14f, 0.09f, -0.14f, 0.015f, 0.08f, 0.015f, 1.0f);
+        const float br[10] = { 0.14f, 0.22f, 0.42f, 0.64f, 0.80f, 0.86f, 0.80f, 0.62f, 0.36f, 0.0f };
+        const float by[10] = { 0.14f, 0.24f, 0.40f, 0.62f, 0.86f, 1.08f, 1.28f, 1.44f, 1.54f, 1.60f };
+        vb_add_lathe(&b, br, by, 10, 22, 0.0f, 0.0f, 0.0f, 0.0f);
+        // Hanging wicker gondola & fine suspension ropes (part 1)
+        vb_add_box(&b, 0.0f, -0.08f, 0.0f, 0.15f, 0.12f, 0.15f, 1.0f);
+        vb_add_box(&b,  0.12f, 0.08f,  0.12f, 0.012f, 0.08f, 0.012f, 1.0f);
+        vb_add_box(&b, -0.12f, 0.08f,  0.12f, 0.012f, 0.08f, 0.012f, 1.0f);
+        vb_add_box(&b,  0.12f, 0.08f, -0.12f, 0.012f, 0.08f, 0.012f, 1.0f);
+        vb_add_box(&b, -0.12f, 0.08f, -0.12f, 0.012f, 0.08f, 0.012f, 1.0f);
         sVista.meshes[VISTA_MESH_BALLOON] = finish_vista_mesh(&b);
     }
 
-    // 7. MESH_AIRSHIP: Distant Mario Wooden Sky Airship with sails & glowing stern cabin
+    // 8. MESH_AIRSHIP (SKY LEVELS ONLY): Sculpted curved wooden Mario galleon with billowing curved sails
     {
         b.nv = b.ni = 0;
-        // Wooden hull & raised stern deck (part 0)
-        vb_add_box(&b,  0.00f, 0.18f, 0.0f, 1.15f, 0.24f, 0.44f, 0.0f);
-        vb_add_box(&b, -0.78f, 0.50f, 0.0f, 0.42f, 0.24f, 0.46f, 0.0f);
-        // Tapered prow & brass trim (part 2)
-        vb_add_box(&b,  1.28f, 0.26f, 0.0f, 0.34f, 0.12f, 0.22f, 2.0f);
-        vb_add_box(&b,  0.00f, 0.42f, 0.0f, 1.18f, 0.04f, 0.48f, 2.0f);
-        // Main mast & billowing cream/striped sails (part 1)
-        vb_add_box(&b,  0.16f, 0.96f, 0.0f, 0.04f, 0.62f, 0.04f, 0.0f);
-        vb_add_box(&b,  0.22f, 0.98f, 0.0f, 0.05f, 0.42f, 0.72f, 1.0f);
-        vb_add_box(&b,  0.72f, 0.78f, 0.0f, 0.04f, 0.28f, 0.50f, 1.0f);
-        // Glowing golden stern cabin portholes (part 4)
-        vb_add_box(&b, -0.78f, 0.52f,  0.47f, 0.22f, 0.09f, 0.03f, 4.0f);
-        vb_add_box(&b, -0.78f, 0.52f, -0.47f, 0.22f, 0.09f, 0.03f, 4.0f);
-        vb_add_box(&b, -1.21f, 0.52f,  0.00f, 0.03f, 0.10f, 0.26f, 4.0f);
+        // Curved tapered wooden ship hull along X (bow at +X, stern at -X)
+        const int hullV0 = b.nv, hullI0 = b.ni;
+        const int xSec = 9;
+        const float xs[9] = { -1.22f, -1.05f, -0.72f, -0.25f, 0.25f, 0.72f, 1.08f, 1.38f, 1.62f };
+        const float bw[9] = {  0.28f,  0.42f,  0.48f,  0.50f, 0.48f, 0.38f, 0.24f, 0.10f, 0.01f }; // half beam
+        const float ky[9] = {  0.18f,  0.02f, -0.10f, -0.14f, -0.12f, -0.06f, 0.06f, 0.20f, 0.34f }; // keel Y
+        const float dy[9] = {  0.64f,  0.66f,  0.62f,  0.44f,  0.42f,  0.44f, 0.50f, 0.56f, 0.44f }; // deck Y
+        // 7 cross-section points around hull perimeter (port deck -> port hull -> keel -> stbd hull -> stbd deck)
+        const int profN = 7;
+        for (int ix = 0; ix < xSec; ix++) {
+            float w = bw[ix], y0 = ky[ix], y1 = dy[ix], ym = 0.5f * (y0 + y1);
+            float py[7] = { y1, y1, ym, y0, ym, y1, y1 };
+            float pz[7] = { 0.0f, -w * 0.92f, -w * 1.05f, 0.0f, w * 1.05f, w * 0.92f, 0.0f };
+            for (int p = 0; p < profN; p++) {
+                vb_push_v(&b, xs[ix], py[p], pz[p], 0.0f, 0.0f, 1.0f, 0.0f);
+            }
+        }
+        for (int ix = 0; ix < xSec - 1; ix++) {
+            for (int p = 0; p < profN - 1; p++) {
+                uint16_t a0 = (uint16_t) (hullV0 + ix * profN + p);
+                uint16_t a1 = a0 + 1;
+                uint16_t b0 = (uint16_t) (hullV0 + (ix + 1) * profN + p);
+                uint16_t b1 = b0 + 1;
+                vb_tri(&b, a0, b0, b1);
+                vb_tri(&b, a0, b1, a1);
+            }
+        }
+        vb_recompute_normals(&b, hullV0, hullI0);
+
+        // Brass bowsprit & deck trim rails (part 2)
+        vb_add_box_rot(&b, 1.56f, 0.48f, 0.0f, 0.34f, 0.030f, 0.030f, 0.0f, 2.0f);
+        vb_add_box(&b, 0.0f, 0.45f,  0.45f, 0.80f, 0.032f, 0.025f, 2.0f);
+        vb_add_box(&b, 0.0f, 0.45f, -0.45f, 0.80f, 0.032f, 0.025f, 2.0f);
+        // Main & fore wooden masts (part 0)
+        vb_add_box(&b, 0.08f, 1.02f, 0.0f, 0.036f, 0.68f, 0.036f, 0.0f);
+        vb_add_box(&b, 0.72f, 0.84f, 0.0f, 0.030f, 0.46f, 0.030f, 0.0f);
+        // Curved billowing canvas sails (part 1)
+        const float sailX[2] = { 0.14f, 0.76f };
+        const float sailY[2] = { 1.06f, 0.88f };
+        const float sailH[2] = { 0.44f, 0.30f };
+        const float sailW[2] = { 0.68f, 0.46f };
+        for (int sm = 0; sm < 2; sm++) {
+            const uint16_t sBase = (uint16_t) b.nv;
+            for (int iy = 0; iy <= 4; iy++) {
+                float fy = (float) iy / 4.0f;
+                float y = sailY[sm] + (fy - 0.5f) * 2.0f * sailH[sm];
+                float belly = sinf(fy * 3.14159f) * 0.22f * sailH[sm] * 2.0f;
+                for (int iz = 0; iz <= 4; iz++) {
+                    float fz = (float) iz / 4.0f;
+                    float z = (fz - 0.5f) * 2.0f * sailW[sm];
+                    float curve = belly * (0.45f + 0.55f * sinf(fz * 3.14159f));
+                    vb_push_v(&b, sailX[sm] + curve, y, z, 1.0f, 0.1f, 0.0f, 1.0f);
+                }
+            }
+            for (int iy = 0; iy < 4; iy++) {
+                for (int iz = 0; iz < 4; iz++) {
+                    uint16_t a0 = sBase + (uint16_t) (iy * 5 + iz);
+                    uint16_t a1 = a0 + 1;
+                    uint16_t b0 = a0 + 5;
+                    uint16_t b1 = b0 + 1;
+                    vb_tri(&b, a0, b0, b1);
+                    vb_tri(&b, a0, b1, a1);
+                    vb_tri(&b, a0, b1, b0);
+                    vb_tri(&b, a0, a1, b1);
+                }
+            }
+        }
+        // Flush warm glowing stern cabin windows (part 4)
+        vb_add_box(&b, -0.88f, 0.46f,  0.46f, 0.20f, 0.075f, 0.020f, 4.0f);
+        vb_add_box(&b, -0.88f, 0.46f, -0.46f, 0.20f, 0.075f, 0.020f, 4.0f);
+        vb_add_box(&b, -1.21f, 0.46f,  0.00f, 0.020f, 0.080f, 0.22f, 4.0f);
+        // Rear wooden propeller blades (part 2)
+        vb_add_box(&b, -1.30f, 0.24f, 0.0f, 0.03f, 0.34f, 0.06f, 2.0f);
+        vb_add_box(&b, -1.30f, 0.24f, 0.0f, 0.03f, 0.06f, 0.34f, 2.0f);
         sVista.meshes[VISTA_MESH_AIRSHIP] = finish_vista_mesh(&b);
     }
 
@@ -323,7 +613,7 @@ static void init_vista(enum Renderer renderer) {
         return; // DXBC requires compiling vs_vista/fs_vista on Windows
     }
 #endif
-    sVista.uniform = new_uniform("u_vista", 2);
+    sVista.uniform = new_uniform("u_vista", 6);
     sVista.ready = true;
 }
 
@@ -343,7 +633,7 @@ static void vista_push(struct VistaInstance *list, int *count,
     };
 }
 
-static void submit_vista_mesh(enum VistaMeshId id, const struct VistaInstance *list, int count, const float u[2][4]) {
+static void submit_vista_mesh(enum VistaMeshId id, const struct VistaInstance *list, int count, const float u[6][4]) {
     if (count <= 0) {
         return;
     }
@@ -360,237 +650,272 @@ static void submit_vista_mesh(enum VistaMeshId id, const struct VistaInstance *l
     bgfx_set_vertex_buffer(0, m->vb, 0, UINT32_MAX);
     bgfx_set_index_buffer(m->ib, 0, m->num_indices);
     set_scene_uniforms();
-    bgfx_set_uniform(sVista.uniform, u, 2);
+    bgfx_set_uniform(sVista.uniform, u, 6);
     bgfx_set_state(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_CULL_CCW | BGFX_STATE_MSAA, 0);
     bgfx_submit(sView, sVista.program, 0, BGFX_DISCARD_ALL);
 }
 
-// Draws the true 3D "World Beyond" Mushroom Kingdom scenery right after the skybox,
-// then clears depth so the playable level always renders cleanly in front with zero clipping!
-static void draw_world_beyond(void) {
+// Draws the true 3D "World Beyond" Mushroom Kingdom scenery right after the skybox using
+// the exact live sky/weather uniforms from gfx_bgfx_draw_sky(), then clears depth so the
+// playable SM64 level always renders cleanly in front with zero clipping!
+static void draw_world_beyond(const float sky_u[13][4]) {
     const struct SceneEffects *scene = &gSceneEffects;
     const struct SceneDay *day = &scene->day;
     if (!sVista.ready || !scene->valid || scene->underwater || scene->vista_biome <= 0) {
         return;
     }
-    // Respect Classic 1996 mode (F2): only render the 3D World Beyond when Enhanced scenery/haze is active
+    // Respect Classic 1996 mode (F2)
     if (!configTrees && !configHaze && !configClouds) {
         return;
     }
 
     const int biome = scene->vista_biome;
     const float t = scene->particles.time;
-    const float night = day->active ? day->night : 0.0f;
-    const float storm = configClouds ? scene->clouds : 0.0f;
-    const float warm = day->active ? day->own_haze * (1.0f - night) : 0.0f;
+    const float night = sky_u[1][3];
+    const float storm = sky_u[0][1];
+    const float snows = sky_u[0][2];
+    const float warm  = sky_u[8][3];
+    const float bright = day->active ? day->bright : 1.0f;
 
-    // Match the active sky horizon / haze and sun/sunset tint
-    float u[2][4] = { { 0 } };
+    // Exact live atmospheric coupling with sky.sh!
+    // u[0]: sky_horizon.rgb + night
+    // u[1]: sky_top.rgb     + storm
+    // u[2]: sun_light.rgb   + warm (sunrise/sunset factor)
+    // u[3]: haze_col.rgb    + snows
+    // u[4]: moon_dir.xyz    + bright
+    // u[5]: wetness, cloud_cover, sky_time, biome
+    float u[6][4] = { { 0 } };
     for (int i = 0; i < 3; i++) {
-        float h = day->active ? day->horizon[i] : scene->haze_color[i];
-        u[0][i] = h + (scene->haze_color[i] * 0.85f - h) * storm * 0.7f;
+        u[0][i] = sky_u[2][i]; // exact HORIZON.rgb
+        u[1][i] = sky_u[1][i]; // exact TOP.rgb
+        u[3][i] = sky_u[4][i]; // exact HAZE.rgb
+        u[4][i] = day->active ? day->moon[i] : 0.0f;
+    }
+    if (!day->active) {
+        u[4][1] = 0.55f;
+        u[4][2] = -0.83f;
     }
     u[0][3] = night;
-    u[1][0] = 1.00f;
-    u[1][1] = 0.96f - 0.30f * warm - 0.16f * night;
-    u[1][2] = 0.88f - 0.52f * warm + 0.12f * night;
     u[1][3] = storm;
+    // Live sun/moon direct tint (warm amber at sunrise/sunset, crisp sunlight by day, silver-blue at night)
+    u[2][0] = (1.00f - 0.36f * night);
+    u[2][1] = (0.96f - 0.32f * warm - 0.24f * night);
+    u[2][2] = (0.88f - 0.56f * warm + 0.06f * night);
+    u[2][3] = warm;
+    u[3][3] = snows;
+    u[4][3] = bright;
+    u[5][0] = fminf(fmaxf(scene->wetness, 0.0f), 1.0f);
+    u[5][1] = fminf(fmaxf(scene->cloud_cover, 0.0f), 1.0f);
+    u[5][2] = t;
+    u[5][3] = (float) biome;
 
-    struct VistaInstance hills[64], houses[32], towers[24], islands[24], pyramids[24], balloons[12], ships[4];
-    int nHills = 0, nHouses = 0, nTowers = 0, nIslands = 0, nPyramids = 0, nBalloons = 0, nShips = 0;
+    struct VistaInstance foothills[32], mountains[32], houses[32], towers[24], islands[24], pyramids[24], balloons[12], ships[4];
+    int nFoot = 0, nMtn = 0, nHouses = 0, nTowers = 0, nIslands = 0, nPyramids = 0, nBalloons = 0, nShips = 0;
 
     if (biome == 1 || biome == 2) {
         // === BIOME 1 (PEACH'S CASTLE GROUNDS) & BIOME 2 (BOB, THI, JRB, TTM): MUSHROOM KINGDOM ===
-        // Far ring of towering rounded Super Mario hills & snow-dusted Mushroom Kingdom peaks
-        const int farCount = 18;
-        for (int k = 0; k < farCount; k++) {
-            float a = (float) k * (6.2831853f / (float) farCount) + 0.18f * sinf((float) k * 2.3f);
-            float dist = 25000.0f + 4200.0f * sinf((float) k * 1.9f);
-            float sXZ = 6200.0f + 2200.0f * (0.5f + 0.5f * cosf((float) k * 2.7f));
-            float sY  = (biome == 1 ? 6800.0f : 6200.0f) + 2900.0f * (0.5f + 0.5f * sinf((float) k * 3.1f + 0.8f));
-            float baseY = biome == 1 ? -900.0f : -1600.0f;
-            float snowCap = (sY > 7900.0f) ? 1.0f : 0.0f;
-            float greenShift = 0.5f + 0.5f * sinf((float) k * 1.7f);
-            vista_push(hills, &nHills, cosf(a) * dist, baseY, sinf(a) * dist, sXZ, sY, a, 0.0f, 0.0f,
-                       0.24f + 0.10f * greenShift, 0.58f + 0.10f * greenShift, 0.24f + 0.06f * greenShift, 0,
-                       0.44f, 0.38f, 0.28f, snowCap);
-        }
-        // Closer ring of lush emerald rounded Mario hills framing the castle valley
-        const int nearCount = 14;
-        for (int k = 0; k < nearCount; k++) {
-            float a = (float) k * (6.2831853f / (float) nearCount) + 0.22f;
-            float dist = 15800.0f + 2400.0f * cosf((float) k * 2.1f);
-            float sXZ = 4400.0f + 1300.0f * (0.5f + 0.5f * sinf((float) k * 1.7f));
-            float sY  = (biome == 1 ? 3900.0f : 3400.0f) + 1400.0f * (0.5f + 0.5f * cosf((float) k * 2.9f));
-            float baseY = biome == 1 ? -700.0f : -1400.0f;
-            vista_push(hills, &nHills, cosf(a) * dist, baseY, sinf(a) * dist, sXZ, sY, a + 0.6f, 0.0f, 0.0f,
-                       0.22f, 0.66f, 0.20f, 0, 0.42f, 0.34f, 0.22f, 0.0f);
+        // Castle Grounds has ONLY sculpted mountains, rolling hills, grounded Toad Town village,
+        // graceful castle watchtowers & distant hot-air balloons (NO floating islands or airships!).
+
+        // 1. Far Majestic Alpine Mountain Range (12°–16.5° elevation: rises gracefully behind the rolling foothills)
+        const int mtnCount = 16;
+        for (int k = 0; k < mtnCount; k++) {
+            float a = (float) k * (6.2831853f / (float) mtnCount) + 0.14f * sinf((float) k * 2.3f);
+            float dist = 39500.0f + 7500.0f * (0.5f + 0.5f * sinf((float) k * 1.9f + 0.5f));
+            float sXZ  = 14200.0f + 4400.0f * (0.5f + 0.5f * cosf((float) k * 2.7f));
+            float sY   = (biome == 1 ? 10200.0f : 8600.0f) + 3800.0f * (0.5f + 0.5f * sinf((float) k * 3.1f + 0.9f));
+            float baseY = biome == 1 ? -1100.0f : -1800.0f;
+            float snowAmt = (sY > 11200.0f) ? 1.0f : 0.45f; // higher peaks carry richer alpine snow caps
+            float tone = 0.5f + 0.5f * sinf((float) k * 1.7f);
+            // Natural muted alpine slate-pine & warm granite rock (matches Castle grass & sky harmoniously)
+            vista_push(mountains, &nMtn, cosf(a) * dist, baseY, sinf(a) * dist, sXZ, sY, a + 0.7f * k, 0.0f, 0.0f,
+                       0.24f + 0.06f * tone, 0.36f + 0.06f * tone, 0.25f + 0.05f * tone, 0,
+                       0.39f + 0.05f * tone, 0.38f + 0.04f * tone, 0.40f + 0.05f * tone, snowAmt);
         }
 
-        // Toad Town Mushroom Houses perched visibly on the scenic hills around the kingdom!
-        static const float toadCols[3][3] = {
-            { 0.94f, 0.18f, 0.16f }, // Classic Red Toad House
-            { 0.18f, 0.52f, 0.96f }, // Blue Toad House
-            { 0.98f, 0.78f, 0.14f }, // Yellow Toad House
+        // 2. Broad Rolling Emerald Foothills (9°–11.5° elevation: gently peeks above the Castle Grounds rim)
+        const int footCount = 14;
+        for (int k = 0; k < footCount; k++) {
+            float a = (float) k * (6.2831853f / (float) footCount) + 0.16f * cosf((float) k * 1.5f);
+            float dist = 21200.0f + 3200.0f * (0.5f + 0.5f * cosf((float) k * 2.1f));
+            float sXZ  = 8800.0f + 2200.0f * (0.5f + 0.5f * sinf((float) k * 1.7f));
+            float sY   = (biome == 1 ? 4250.0f : 3400.0f) + 950.0f * (0.5f + 0.5f * cosf((float) k * 2.9f));
+            float baseY = biome == 1 ? -520.0f : -1300.0f;
+            float v = 0.5f + 0.5f * sinf((float) k * 2.3f);
+            // Natural olive-emerald meadow grass (harmonizes with Peach's Castle Grounds!)
+            vista_push(foothills, &nFoot, cosf(a) * dist, baseY, sinf(a) * dist, sXZ, sY, a + 0.4f, 0.0f, 0.0f,
+                       0.21f + 0.05f * v, 0.45f + 0.06f * v, 0.16f + 0.04f * v, 7,
+                       0.36f, 0.31f, 0.23f, 0.0f);
+        }
+
+        // 3. Grounded Toad Town Village Clusters (anchored mathematically onto real foothill crests/shoulders!)
+        static const float toadCols[4][3] = {
+            { 0.78f, 0.22f, 0.20f }, // Tasteful storybook crimson
+            { 0.22f, 0.46f, 0.76f }, // Soft storybook cerulean blue
+            { 0.84f, 0.66f, 0.24f }, // Warm golden ochre
+            { 0.28f, 0.60f, 0.36f }, // Sage green Toad cottage
         };
-        const int numHouses = biome == 1 ? 11 : 6;
-        for (int k = 0; k < numHouses; k++) {
-            // Cluster Toad Town across the scenic east, west, and south hills (and behind the castle flanks)
-            float a = (biome == 1) ? (-2.65f + (float) k * 0.54f) : ((float) k * 1.05f + 0.35f);
-            float dist = 13600.0f + 2600.0f * (k % 3);
-            float hy = (biome == 1 ? 2650.0f : 2100.0f) + 520.0f * sinf((float) k * 2.1f);
-            float sc = 860.0f + 200.0f * (k % 3);
-            const float *tc = toadCols[k % 3];
-            vista_push(houses, &nHouses, cosf(a) * dist, hy, sinf(a) * dist, sc, sc, a + 3.14159f, 0.0f, 0.0f,
-                       tc[0], tc[1], tc[2], 1, 1.0f, 1.0f, 1.0f, 0.0f);
+        // Pick scenic foothills for Toad Town hamlets (3 cozy clusters in Castle Grounds, 2 in Biome 2)
+        static const int villageHillsCastle[3] = { 1, 5, 11 };
+        static const int villageHillsOther[2]  = { 2, 9 };
+        const int *vHills = (biome == 1) ? villageHillsCastle : villageHillsOther;
+        const int nClusters = (biome == 1) ? 3 : 2;
+        static const float cOffX[3] = { -0.04f,  0.18f, -0.19f };
+        static const float cOffZ[3] = {  0.02f, -0.10f,  0.11f };
+        for (int c = 0; c < nClusters; c++) {
+            int hi = vHills[c];
+            if (hi >= nFoot) {
+                continue;
+            }
+            const struct VistaInstance *hill = &foothills[hi];
+            int housesInHamlet = (biome == 1) ? 3 : 2;
+            for (int h = 0; h < housesInHamlet; h++) {
+                float wx, wy, wz;
+                foothill_point_world(hill, cOffX[h], cOffZ[h], &wx, &wy, &wz);
+                float sc = 560.0f + 85.0f * (float) ((c + h) % 3);
+                // Face gently toward the Castle valley center (0, 0)
+                float faceYaw = atan2f(-wx, -wz) + 0.35f * (float) (h - 1);
+                const float *tc = toadCols[(c * 3 + h) % 4];
+                vista_push(houses, &nHouses, wx, wy - sc * 0.06f, wz, sc, sc, faceYaw, 0.0f, 0.0f,
+                           tc[0], tc[1], tc[2], 1, 0.96f, 0.94f, 0.90f, (float) (c * 3 + h));
+            }
         }
 
-        // Distant Mushroom Kingdom Watchtowers on hill crests
-        const int numTowers = biome == 1 ? 6 : 5;
-        for (int k = 0; k < numTowers; k++) {
-            float a = (float) k * (6.2831853f / (float) numTowers) + 0.52f;
-            float dist = 18200.0f + 3400.0f * (k & 1);
-            float ty = (biome == 1 ? 3400.0f : 2800.0f) + 750.0f * (k % 2);
-            float sc = 960.0f + 240.0f * (k % 2);
+        // 4. Graceful Peach's Castle Outpost Watchtowers (also grounded directly on foothill crests!)
+        static const int towerHillsCastle[4] = { 3, 7, 9, 13 };
+        static const int towerHillsOther[3]  = { 0, 5, 11 };
+        const int *tHills = (biome == 1) ? towerHillsCastle : towerHillsOther;
+        const int nT = (biome == 1) ? 4 : 3;
+        for (int k = 0; k < nT; k++) {
+            int hi = tHills[k];
+            if (hi >= nFoot) {
+                continue;
+            }
+            const struct VistaInstance *hill = &foothills[hi];
+            float wx, wy, wz;
+            foothill_point_world(hill, 0.04f, -0.03f, &wx, &wy, &wz);
+            float sc = 650.0f + 100.0f * (float) (k & 1);
             bool redRoof = (k % 2 == 0);
-            vista_push(towers, &nTowers, cosf(a) * dist, ty, sinf(a) * dist, sc, sc * 1.25f, a, 0.0f, 0.0f,
-                       redRoof ? 0.86f : 0.22f, redRoof ? 0.24f : 0.48f, redRoof ? 0.20f : 0.90f, 2,
-                       1.00f, 0.84f, 0.26f, 0.0f);
+            float faceYaw = atan2f(-wx, -wz);
+            vista_push(towers, &nTowers, wx, wy - sc * 0.08f, wz, sc, sc * 1.18f, faceYaw, 0.0f, 0.0f,
+                       redRoof ? 0.74f : 0.24f, redRoof ? 0.25f : 0.44f, redRoof ? 0.22f : 0.74f, 2,
+                       0.94f, 0.80f, 0.32f, 0.0f);
         }
 
-        // Floating Sky Islands with stylized trees & shimmering waterfalls in the sky!
-        const int numIslands = biome == 1 ? 5 : 7;
-        for (int k = 0; k < numIslands; k++) {
-            float a = (float) k * (6.2831853f / (float) numIslands) + 0.42f;
-            float dist = 15400.0f + 4600.0f * (k % 3);
-            float iy = 4800.0f + 1500.0f * (k % 3);
-            float sc = 1550.0f + 480.0f * (k % 2);
-            vista_push(islands, &nIslands, cosf(a) * dist, iy, sinf(a) * dist, sc, sc * 0.92f, a + 2.4f,
-                       115.0f, (float) k * 1.7f,
-                       0.24f, 0.72f, 0.22f, 3, 0.56f, 0.42f, 0.30f, 0.0f);
-        }
-
-        // Slowly drifting striped Mushroom Kingdom Hot-Air Balloons!
-        static const float balP[3][3] = { { 0.95f, 0.20f, 0.20f }, { 0.18f, 0.58f, 0.96f }, { 0.98f, 0.74f, 0.12f } };
-        static const float balA[3][3] = { { 0.98f, 0.88f, 0.22f }, { 0.98f, 0.96f, 0.92f }, { 0.92f, 0.22f, 0.54f } };
-        for (int k = 0; k < 3; k++) {
-            float a = t * (0.011f + 0.003f * k) * ((k & 1) ? -1.0f : 1.0f) + (float) k * 2.15f + 0.5f;
-            float dist = 14800.0f + 2900.0f * k;
-            float by = 5200.0f + 1150.0f * k;
-            float sc = 760.0f + 140.0f * k;
+        // 5. Distant, Graceful Mushroom Kingdom Hot-Air Balloons drifting slowly above the hills
+        static const float balP[3][3] = { { 0.82f, 0.26f, 0.24f }, { 0.24f, 0.50f, 0.80f }, { 0.86f, 0.68f, 0.22f } };
+        static const float balA[3][3] = { { 0.95f, 0.88f, 0.68f }, { 0.94f, 0.94f, 0.90f }, { 0.76f, 0.30f, 0.42f } };
+        const int nBal = (biome == 1) ? 3 : 2;
+        for (int k = 0; k < nBal; k++) {
+            float a = t * (0.006f + 0.002f * k) * ((k & 1) ? -1.0f : 1.0f) + (float) k * 2.15f + 0.45f;
+            float dist = 25000.0f + 4200.0f * (float) k;
+            float by = 7400.0f + 1150.0f * (float) k;
+            float sc = 520.0f + 75.0f * (float) k;
             vista_push(balloons, &nBalloons, cosf(a) * dist, by, sinf(a) * dist, sc, sc, a,
-                       140.0f, (float) k * 2.3f,
+                       110.0f, (float) k * 2.3f,
                        balP[k][0], balP[k][1], balP[k][2], 5, balA[k][0], balA[k][1], balA[k][2], 0.0f);
-        }
-
-        // One iconic wooden Mario Sky Airship sailing gracefully far across the horizon!
-        {
-            float a = t * 0.014f + 1.15f;
-            float dist = 19800.0f;
-            vista_push(ships, &nShips, cosf(a) * dist, 6400.0f, sinf(a) * dist, 1550.0f, 1550.0f, -a,
-                       130.0f, 0.7f, 0.46f, 0.28f, 0.15f, 6, 0.90f, 0.20f, 0.18f, 0.0f);
         }
     } else if (biome == 3) {
         // === BIOME 3 (WF, RR, TOTWC, WMOTR): FLOATING SKY KINGDOM ABOVE THE CLOUDS ===
-        for (int k = 0; k < 14; k++) {
-            float a = (float) k * (6.2831853f / 14.0f) + 0.15f * sinf((float) k * 3.0f);
-            float dist = 13200.0f + 5400.0f * (k % 3);
-            float iy = 900.0f + 2100.0f * (k % 4) - 600.0f;
-            float sc = 1650.0f + 650.0f * (k % 3);
-            vista_push(islands, &nIslands, cosf(a) * dist, iy, sinf(a) * dist, sc, sc * 0.95f, a + 2.0f,
-                       125.0f, (float) k * 1.4f,
-                       0.25f, 0.72f, 0.24f, 3, 0.54f, 0.44f, 0.36f, 0.0f);
-            if (k % 3 == 0) {
-                // Castle watchtower perched on top of every 3rd sky island!
+        // Craggy floating islands with mist-fading waterfalls, grounded sky-island cottages/towers,
+        // curved wooden Sky Airships & drifting Hot-Air Balloons!
+        for (int k = 0; k < 12; k++) {
+            float a = (float) k * (6.2831853f / 12.0f) + 0.16f * sinf((float) k * 3.0f);
+            float dist = 18500.0f + 6800.0f * (float) (k % 3);
+            float iy = 800.0f + 1950.0f * (float) (k % 4) - 550.0f;
+            float sc = 1550.0f + 580.0f * (float) (k % 3);
+            float bobP = (float) k * 1.4f;
+            vista_push(islands, &nIslands, cosf(a) * dist, iy, sinf(a) * dist, sc, sc * 0.90f, a + 2.0f,
+                       95.0f, bobP,
+                       0.24f, 0.56f, 0.20f, 3, 0.48f, 0.41f, 0.34f, 0.0f);
+            if (k % 4 == 0) {
+                // Grounded watchtower perched cleanly on top of this floating island
                 vista_push(towers, &nTowers, cosf(a) * dist, iy + sc * 0.22f, sinf(a) * dist,
-                           sc * 0.42f, sc * 0.56f, a, 125.0f, (float) k * 1.4f,
-                           0.88f, 0.24f, 0.22f, 2, 1.0f, 0.85f, 0.26f, 0.0f);
-            } else if (k % 3 == 1) {
-                // Cozy Toad cottage perched on sky island!
-                vista_push(houses, &nHouses, cosf(a) * dist, iy + sc * 0.22f, sinf(a) * dist,
-                           sc * 0.40f, sc * 0.40f, a + 3.14f, 125.0f, (float) k * 1.4f,
-                           (k & 1) ? 0.94f : 0.18f, (k & 1) ? 0.18f : 0.56f, (k & 1) ? 0.16f : 0.96f, 1,
-                           1.0f, 1.0f, 1.0f, 0.0f);
+                           sc * 0.34f, sc * 0.44f, a + 3.14f, 95.0f, bobP,
+                           0.76f, 0.26f, 0.24f, 2, 0.94f, 0.80f, 0.32f, 0.0f);
+            } else if (k % 4 == 2) {
+                // Grounded cozy Toad cottage perched on top of this floating island
+                vista_push(houses, &nHouses, cosf(a) * dist, iy + sc * 0.23f, sinf(a) * dist,
+                           sc * 0.32f, sc * 0.32f, a + 3.14f, 95.0f, bobP,
+                           (k & 1) ? 0.78f : 0.22f, (k & 1) ? 0.22f : 0.48f, (k & 1) ? 0.20f : 0.78f, 1,
+                           0.96f, 0.94f, 0.90f, (float) k);
             }
         }
-        // Two wooden Sky Airships cruising between the floating islands
+        // Two curved wooden Mario Sky Airships sailing gracefully across the sky kingdom
         for (int k = 0; k < 2; k++) {
-            float a = t * (0.016f + 0.004f * k) * (k == 0 ? 1.0f : -1.0f) + (float) k * 3.14f + 0.8f;
-            float dist = 14500.0f + 4200.0f * k;
-            vista_push(ships, &nShips, cosf(a) * dist, 2800.0f + 1600.0f * k, sinf(a) * dist,
-                       1500.0f, 1500.0f, k == 0 ? -a : -a + 3.14159f, 130.0f, (float) k * 2.0f,
-                       0.48f, 0.28f, 0.16f, 6, 0.92f, 0.20f, 0.18f, 0.0f);
+            float a = t * (0.011f + 0.003f * k) * (k == 0 ? 1.0f : -1.0f) + (float) k * 3.14f + 0.8f;
+            float dist = 21500.0f + 5600.0f * (float) k;
+            vista_push(ships, &nShips, cosf(a) * dist, 3000.0f + 1500.0f * (float) k, sinf(a) * dist,
+                       1250.0f, 1250.0f, k == 0 ? -a : -a + 3.14159f, 105.0f, (float) k * 2.0f,
+                       0.44f, 0.28f, 0.16f, 6, 0.80f, 0.24f, 0.22f, 0.0f);
         }
-        // 4 Colorful Mario Hot-Air Balloons
-        static const float bp[4][3] = { { 0.95f, 0.22f, 0.20f }, { 0.20f, 0.62f, 0.98f }, { 0.98f, 0.78f, 0.12f }, { 0.30f, 0.82f, 0.36f } };
-        for (int k = 0; k < 4; k++) {
-            float a = t * 0.012f * ((k & 1) ? 1.0f : -1.0f) + (float) k * 1.57f;
-            float dist = 12600.0f + 2600.0f * (k % 2);
-            vista_push(balloons, &nBalloons, cosf(a) * dist, 3200.0f + 900.0f * k, sinf(a) * dist,
-                       780.0f, 780.0f, a, 150.0f, (float) k * 1.8f,
-                       bp[k][0], bp[k][1], bp[k][2], 5, 0.98f, 0.96f, 0.90f, 0.0f);
+        // Three distant striped Hot-Air Balloons
+        static const float bp[3][3] = { { 0.84f, 0.26f, 0.24f }, { 0.24f, 0.52f, 0.82f }, { 0.88f, 0.70f, 0.22f } };
+        for (int k = 0; k < 3; k++) {
+            float a = t * 0.008f * ((k & 1) ? -1.0f : 1.0f) + (float) k * 2.1f;
+            float dist = 19500.0f + 4200.0f * (float) k;
+            vista_push(balloons, &nBalloons, cosf(a) * dist, 3400.0f + 950.0f * (float) k, sinf(a) * dist,
+                       540.0f, 540.0f, a, 120.0f, (float) k * 1.8f,
+                       bp[k][0], bp[k][1], bp[k][2], 5, 0.95f, 0.94f, 0.90f, 0.0f);
         }
     } else if (biome == 4) {
-        // === BIOME 4 (CCM, SL): SNOWY MARIO ALPINE PEAKS, ICE TOWERS & COZY SNOW COTTAGES ===
-        for (int k = 0; k < 18; k++) {
-            float a = (float) k * (6.2831853f / 18.0f) + 0.14f * sinf((float) k * 2.5f);
-            float dist = 19000.0f + 5600.0f * (k % 3);
-            float sXZ = 5400.0f + 1900.0f * (k % 2);
-            float sY  = 6400.0f + 3400.0f * (0.5f + 0.5f * sinf((float) k * 2.9f));
-            vista_push(hills, &nHills, cosf(a) * dist, -2600.0f, sinf(a) * dist, sXZ, sY, a, 0.0f, 0.0f,
-                       0.38f, 0.52f, 0.72f, 0, 0.30f, 0.40f, 0.56f, 2.0f); // extra=2.0 -> deep snow coverage
+        // === BIOME 4 (CCM, SL): SNOWY ALPINE PEAKS & GROUNDED SNOWY COTTAGES ===
+        for (int k = 0; k < 16; k++) {
+            float a = (float) k * (6.2831853f / 16.0f) + 0.14f * sinf((float) k * 2.5f);
+            float dist = 29000.0f + 8500.0f * (float) (k % 3);
+            float sXZ  = 10500.0f + 3800.0f * (float) (k % 2);
+            float sY   = 6800.0f + 3600.0f * (0.5f + 0.5f * sinf((float) k * 2.9f));
+            vista_push(mountains, &nMtn, cosf(a) * dist, -2400.0f, sinf(a) * dist, sXZ, sY, a + 0.5f * k, 0.0f, 0.0f,
+                       0.34f, 0.44f, 0.58f, 0, 0.30f, 0.36f, 0.48f, 2.0f); // extra=2.0 -> deep alpine snow
         }
-        // Cozy snowy Mushroom Cottages with warm golden glowing windows on the snow hills
-        for (int k = 0; k < 6; k++) {
-            float a = (float) k * (6.2831853f / 6.0f) + 0.4f;
-            float dist = 14800.0f + 2400.0f * (k & 1);
-            vista_push(houses, &nHouses, cosf(a) * dist, 1900.0f + 650.0f * (k % 2), sinf(a) * dist,
-                       920.0f, 920.0f, a + 3.14f, 0.0f, 0.0f,
-                       0.22f, 0.54f, 0.92f, 1, 1.0f, 1.0f, 1.0f, 0.0f);
-        }
-        // Floating snowy sky islets
-        for (int k = 0; k < 5; k++) {
-            float a = (float) k * (6.2831853f / 5.0f) + 0.85f;
-            float dist = 16000.0f + 3500.0f * (k & 1);
-            vista_push(islands, &nIslands, cosf(a) * dist, 4200.0f + 1100.0f * (k % 2), sinf(a) * dist,
-                       1500.0f, 1400.0f, a, 100.0f, (float) k * 1.9f,
-                       0.88f, 0.95f, 1.00f, 3, 0.40f, 0.52f, 0.68f, 1.0f);
+        // Gentle snow-blanketed foothills with grounded warm-lit winter cottages
+        for (int k = 0; k < 8; k++) {
+            float a = (float) k * (6.2831853f / 8.0f) + 0.35f;
+            float dist = 19500.0f + 3000.0f * (float) (k & 1);
+            vista_push(foothills, &nFoot, cosf(a) * dist, -1800.0f, sinf(a) * dist, 7200.0f, 2800.0f, a, 0.0f, 0.0f,
+                       0.72f, 0.80f, 0.88f, 7, 0.38f, 0.44f, 0.56f, 2.0f);
+            if (k % 2 == 0) {
+                float wx, wy, wz;
+                foothill_point_world(&foothills[nFoot - 1], 0.0f, 0.0f, &wx, &wy, &wz);
+                float sc = 500.0f;
+                vista_push(houses, &nHouses, wx, wy - sc * 0.04f, wz, sc, sc, atan2f(-wx, -wz), 0.0f, 0.0f,
+                           0.24f, 0.46f, 0.76f, 1, 0.96f, 0.96f, 0.98f, (float) k);
+            }
         }
     } else if (biome == 5) {
-        // === BIOME 5 (SSL): MONUMENTAL 3D DESERT PYRAMIDS, OBELISKS & SANDSTONE MESAS ===
-        for (int k = 0; k < 10; k++) {
-            float a = (float) k * (6.2831853f / 10.0f) + 0.25f;
-            float dist = 15200.0f + 5200.0f * (k % 3);
-            float sXZ = 3600.0f + 2100.0f * (k % 2);
-            float sY  = 3400.0f + 2400.0f * (0.5f + 0.5f * cosf((float) k * 2.1f));
-            vista_push(pyramids, &nPyramids, cosf(a) * dist, -600.0f, sinf(a) * dist, sXZ, sY, a + 0.785f, 0.0f, 0.0f,
-                       0.86f, 0.66f, 0.36f, 4, 1.00f, 0.84f, 0.28f, 0.0f);
-        }
-        // Soft sunlit desert dunes & mesas behind the pyramids
+        // === BIOME 5 (SSL): MONUMENTAL DESERT PYRAMIDS, SCULPTED SANDSTONE RIDGES & OBELISKS ===
         for (int k = 0; k < 14; k++) {
             float a = (float) k * (6.2831853f / 14.0f) + 0.1f;
-            float dist = 24000.0f + 3500.0f * (k & 1);
-            vista_push(hills, &nHills, cosf(a) * dist, -900.0f, sinf(a) * dist,
-                       6400.0f, 3200.0f + 1600.0f * (k % 2), a, 0.0f, 0.0f,
-                       0.88f, 0.68f, 0.38f, 0, 0.74f, 0.48f, 0.24f, 0.0f);
+            float dist = 34000.0f + 6500.0f * (float) (k & 1);
+            vista_push(mountains, &nMtn, cosf(a) * dist, -1100.0f, sinf(a) * dist,
+                       11000.0f, 3800.0f + 1800.0f * (float) (k % 2), a, 0.0f, 0.0f,
+                       0.76f, 0.58f, 0.34f, 0, 0.62f, 0.44f, 0.25f, 0.0f);
         }
-        // Tall golden desert obelisks
-        for (int k = 0; k < 6; k++) {
-            float a = (float) k * (6.2831853f / 6.0f) + 0.65f;
-            float dist = 14200.0f + 2000.0f * (k & 1);
-            vista_push(pyramids, &nPyramids, cosf(a) * dist, -400.0f, sinf(a) * dist,
-                       780.0f, 4400.0f + 900.0f * (k % 2), a, 0.0f, 0.0f,
-                       0.82f, 0.60f, 0.34f, 4, 1.00f, 0.86f, 0.32f, 0.0f);
+        for (int k = 0; k < 9; k++) {
+            float a = (float) k * (6.2831853f / 9.0f) + 0.25f;
+            float dist = 19500.0f + 6400.0f * (float) (k % 3);
+            float sXZ  = 3400.0f + 1900.0f * (float) (k % 2);
+            float sY   = 3200.0f + 2200.0f * (0.5f + 0.5f * cosf((float) k * 2.1f));
+            vista_push(pyramids, &nPyramids, cosf(a) * dist, -700.0f, sinf(a) * dist, sXZ, sY, a + 0.785f, 0.0f, 0.0f,
+                       0.80f, 0.62f, 0.36f, 4, 0.96f, 0.80f, 0.30f, 0.0f);
+        }
+        for (int k = 0; k < 5; k++) {
+            float a = (float) k * (6.2831853f / 5.0f) + 0.65f;
+            float dist = 17800.0f + 2600.0f * (float) (k & 1);
+            vista_push(pyramids, &nPyramids, cosf(a) * dist, -550.0f, sinf(a) * dist,
+                       640.0f, 3800.0f + 800.0f * (float) (k % 2), a, 0.0f, 0.0f,
+                       0.74f, 0.56f, 0.33f, 4, 0.96f, 0.82f, 0.32f, 0.0f);
         }
     }
 
-    submit_vista_mesh(VISTA_MESH_HILL,       hills,    nHills,    u);
-    submit_vista_mesh(VISTA_MESH_TOAD_HOUSE, houses,   nHouses,   u);
-    submit_vista_mesh(VISTA_MESH_TOWER,      towers,   nTowers,   u);
-    submit_vista_mesh(VISTA_MESH_ISLAND,     islands,  nIslands,  u);
-    submit_vista_mesh(VISTA_MESH_PYRAMID,    pyramids, nPyramids, u);
-    submit_vista_mesh(VISTA_MESH_BALLOON,    balloons, nBalloons, u);
-    submit_vista_mesh(VISTA_MESH_AIRSHIP,    ships,    nShips,    u);
+    submit_vista_mesh(VISTA_MESH_MOUNTAIN,   mountains, nMtn,      u);
+    submit_vista_mesh(VISTA_MESH_FOOTHILL,   foothills, nFoot,     u);
+    submit_vista_mesh(VISTA_MESH_TOAD_HOUSE, houses,    nHouses,   u);
+    submit_vista_mesh(VISTA_MESH_TOWER,      towers,    nTowers,   u);
+    submit_vista_mesh(VISTA_MESH_ISLAND,     islands,   nIslands,  u);
+    submit_vista_mesh(VISTA_MESH_PYRAMID,    pyramids,  nPyramids, u);
+    submit_vista_mesh(VISTA_MESH_BALLOON,    balloons,  nBalloons, u);
+    submit_vista_mesh(VISTA_MESH_AIRSHIP,    ships,     nShips,    u);
 
     // Clear ONLY depth so the playable SM64 level renders cleanly in front of the 3D World Beyond!
     next_view(sScene.scene.buffer, 0, 0, sSceneWidth, sSceneHeight, BGFX_CLEAR_DEPTH, 0);
