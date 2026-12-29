@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "sm64.h"
+#include "audio/external.h"
 #include "behavior_data.h"
 #include "game/area.h"
 #include "game/game_init.h"
@@ -422,6 +423,10 @@ void daytime_update(void) {
     // The story begins and ends by day
     bool story = gCurrCreditsEntry != NULL || (gMarioState != NULL && gMarioState->action == ACT_INTRO_CUTSCENE);
 
+    if (gSceneEffects.bird_scare_sound) {
+        gSceneEffects.bird_scare_sound = false;
+        play_sound(SOUND_GENERAL_BIRDS_FLY_AWAY, gGlobalSoundSource);
+    }
     if (gMenuMode == MENU_MODE_NONE && !story && gCurrentArea != NULL) {
         sTime += 1.0f / DAY_LENGTH;
         if (sTime >= 1.0f) {

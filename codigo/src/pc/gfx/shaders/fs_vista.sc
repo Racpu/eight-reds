@@ -31,7 +31,8 @@ void main()
 	vec3 lp = v_direction.xyz;
 	float dist = v_direction.w;
 	vec3 n = normalize(v_facing.xyz);
-	int kind = int(v_facing.w + 0.5);
+	int kind = (v_facing.w > 11.5) ? int(floor(v_facing.w + 0.02)) : int(v_facing.w + 0.5);
+	int variant = (v_facing.w > 11.5 && v_facing.w < 12.9) ? int(floor((v_facing.w - 12.0) * 10.0 + 0.5)) : 0;
 	vec3 primary = v_leaf.rgb;
 	float extra = v_leaf.a;
 	vec3 accent = v_light.rgb;
@@ -72,55 +73,108 @@ void main()
 
 		if (kind == 12)
 		{
-			// 3D Stylized Mushroom-Kingdom Bird: clean vibrant plumage, soft cream belly, glossy 3D eyes & bright beak!
+			// === SUPER MARIO ODYSSEY STYLE PLUMP MACAW / SONGBIRD SHADING ===
+			// Matches the vibrant plump scarlet/blue/yellow Odyssey birds: white/yellow face mask,
+			// cute cheek-feather marks, glossy big 3D eyes with catchlight, curved ivory beak & rainbow wings!
 			vec3 col_b = primary;
 			float eye_gloss = 0.0;
 			if (part == 0)
 			{
-				// Vibrant upper back/head plumage transitioning to a clean soft-cream breast/belly!
-				vec3 belly = vec3(0.96, 0.94, 0.88);
-				float belly_mask = smoothstep(0.06, -0.36, n.y) * smoothstep(0.56, 0.24, lp.z);
-				col_b = mix(primary, belly, belly_mask * 0.82);
+				// Soft sunlit plush belly gradient (slightly warmer/softer underneath)
+				col_b = mix(primary, mix(primary, vec3(0.98, 0.92, 0.80), 0.28), smoothstep(0.15, -0.55, n.y));
+				// Iconic Odyssey white eye-mask + sunny-yellow lower cheek + cute subtle macaw cheek feather dashes!
+				vec2 eye_d = vec2((lp.z - 0.46) / 0.20, (lp.y - 0.61) / 0.17);
+				float side_face = smoothstep(0.11, 0.21, abs(lp.x));
+				float mask_r = length(eye_d);
+				float yellow_ring = (1.0 - smoothstep(0.86, 1.14, mask_r)) * side_face * smoothstep(0.67, 0.50, lp.y);
+				float white_mask = (1.0 - smoothstep(0.66, 0.86, mask_r)) * side_face;
+				vec3 cheek_col = (variant == 2) ? vec3(0.98, 0.56, 0.20) : (variant == 3 || variant == 4) ? vec3(0.96, 0.88, 0.78) : vec3(0.99, 0.86, 0.18);
+				col_b = mix(col_b, cheek_col, yellow_ring * 0.94);
+				col_b = mix(col_b, vec3(0.99, 0.98, 0.95), white_mask);
+				// Subtle cute macaw cheek-feather strokes right beneath the white eye mask!
+				float in_cheek = side_face * smoothstep(0.56, 0.50, lp.y) * smoothstep(0.42, 0.47, lp.y) * (1.0 - smoothstep(0.75, 1.06, mask_r));
+				float dashes = smoothstep(0.55, 0.82, sin(lp.y * 125.0) * sin(lp.z * 85.0));
+				col_b = mix(col_b, vec3(0.24, 0.20, 0.18), in_cheek * dashes * 0.55);
 			}
 			else if (part == 1)
 			{
-				// Bright cheerful golden-orange Mario-style beak!
-				col_b = vec3(0.98, 0.66, 0.10);
+				// Iconic curved Odyssey macaw beak: clean warm parchment-ivory (or golden ivory on doves/gulls)
+				vec3 beak_base = (variant == 3 || variant == 4) ? vec3(0.98, 0.74, 0.20) : vec3(0.86, 0.81, 0.78);
+				vec3 beak_tip  = (variant == 3 || variant == 4) ? vec3(0.88, 0.52, 0.10) : vec3(0.60, 0.55, 0.54);
+				float tip_t = smoothstep(0.64, 0.85, lp.z);
+				col_b = mix(beak_base, beak_tip, tip_t);
 			}
 			else if (part == 2)
 			{
-				// Stylized fan tail with crisp accent tips
-				float tip = smoothstep(-0.66, -1.00, lp.z);
-				col_b = mix(primary * 0.92, accent, tip * 0.85);
+				// Long graceful tapered tail with bright sky-blue Odyssey feather tip!
+				float tip = smoothstep(-0.98, -1.32, lp.z);
+				vec3 tail_tip = (variant == 0) ? vec3(0.14, 0.62, 0.98) : accent;
+				col_b = mix(primary, tail_tip, tip * 0.95);
 			}
 			else if (part == 4)
 			{
-				// Sturdy golden-orange bird legs & feet
-				col_b = vec3(0.92, 0.56, 0.12);
+				// Cute stubby golden-orange feet
+				col_b = vec3(0.94, 0.56, 0.14);
 			}
 			else if (part == 5)
 			{
-				// Expressive glossy black 3D button eyes with bright white anime/Mario catchlight!
-				col_b = vec3(0.04, 0.04, 0.06);
+				// Big expressive glossy Odyssey black eyes with crisp white Nintendo catchlight!
+				col_b = vec3(0.05, 0.05, 0.07);
 				vec3 h_eye = normalize(view_w + key_w);
-				eye_gloss = pow(saturate(dot(n, h_eye)), 22.0) * 1.15;
+				float spec_dot = smoothstep(0.86, 0.94, dot(n, h_eye));
+				eye_gloss = spec_dot * 1.15 + pow(saturate(dot(n, h_eye)), 18.0) * 0.35;
 			}
 			else
 			{
-				// Full stylized 3D airfoil wings with crisp feather contrast & accent wingtips
-				float span_t = smoothstep(0.76, 1.46, abs(lp.x));
-				float under_wing = smoothstep(0.10, -0.35, n.y);
-				vec3 top_wing = mix(primary, accent, span_t * 0.88);
-				vec3 bot_wing = mix(mix(primary, vec3(0.95, 0.94, 0.90), 0.35), accent * 0.80, span_t * 0.82);
-				col_b = mix(top_wing, bot_wing, under_wing);
+				// === LAYERED RAINBOW ODYSSEY WING FEATHERS! ===
+				// Compute exact normalized span along the wing (works cleanly whether open OR folded!)
+				float w_dist = length(lp - vec3(sign(lp.x) * 0.34, 0.42, 0.04));
+				float span_t = saturate(w_dist / 1.28);
+				if (variant == 0)
+				{
+					// Exact Photo Match: Scarlet Red -> Sunny Yellow -> Fresh Green -> Sky Blue primary tips!
+					vec3 c0 = vec3(0.96, 0.24, 0.16);
+					vec3 c1 = vec3(0.99, 0.86, 0.14);
+					vec3 c2 = vec3(0.24, 0.84, 0.34);
+					vec3 c3 = vec3(0.14, 0.60, 0.98);
+					col_b = mix(c0, c1, smoothstep(0.18, 0.38, span_t));
+					col_b = mix(col_b, c2, smoothstep(0.42, 0.64, span_t));
+					col_b = mix(col_b, c3, smoothstep(0.68, 0.88, span_t));
+				}
+				else if (variant == 1)
+				{
+					// Odyssey Blue & Gold Macaw: Cerulean -> Turquoise -> Sunny Gold -> Royal Blue tips!
+					vec3 c0 = vec3(0.14, 0.58, 0.96);
+					vec3 c1 = vec3(0.16, 0.82, 0.72);
+					vec3 c2 = vec3(0.98, 0.84, 0.18);
+					vec3 c3 = vec3(0.10, 0.28, 0.72);
+					col_b = mix(c0, c1, smoothstep(0.20, 0.42, span_t));
+					col_b = mix(col_b, c2, smoothstep(0.48, 0.70, span_t));
+					col_b = mix(col_b, c3, smoothstep(0.74, 0.92, span_t));
+				}
+				else if (variant == 2)
+				{
+					// Odyssey Sunny Canary / Tropical: Gold -> Lime Green -> Coral Red tips!
+					vec3 c0 = vec3(0.99, 0.82, 0.14);
+					vec3 c1 = vec3(0.40, 0.86, 0.26);
+					vec3 c2 = vec3(0.96, 0.28, 0.18);
+					col_b = mix(c0, c1, smoothstep(0.24, 0.54, span_t));
+					col_b = mix(col_b, c2, smoothstep(0.60, 0.86, span_t));
+				}
+				else
+				{
+					// Royal Castle White Dove / Coastal Seagull
+					col_b = mix(primary, accent, smoothstep(0.56, 0.90, span_t) * 0.92);
+				}
 			}
 
-			// Clean vibrant pre-DAY_LIGHT Nintendo-style soft 3D shading
-			vec3 amb_b = mix(vec3(0.38, 0.42, 0.50), vec3(0.64, 0.70, 0.78), hemi_w) * mix(0.60, 0.80, storm);
-			float dir_b = 0.76 * wrap_w * (0.42 + 0.58 * SHADE) * (1.0 - 0.65 * storm);
+			// Clean, lush, 100% solid Nintendo Mario Odyssey velvet-plush lighting (alpha=0.0 caster mark = ZERO SSAO speckles!)
+			vec3 amb_b = mix(vec3(0.44, 0.44, 0.50), vec3(0.68, 0.72, 0.80), hemi_w) * mix(0.66, 0.82, storm);
+			float dir_b = 0.70 * wrap_w * (0.48 + 0.52 * SHADE) * (1.0 - 0.62 * storm);
 			vec3 lit_b = col_b * (amb_b + vec3_splat(dir_b)) + vec3_splat(eye_gloss);
-			lit_b += vec3(1.0, 0.80, 0.54) * rim_w * 0.14 * warm * (1.0 - 0.75 * storm);
-			gl_FragColor = vec4(saturate(lit_b), 1.0);
+			// Soft plush sunlit velvet sheen on vibrant feathers (especially warm at sunset!)
+			lit_b += col_b * rim_w * mix(0.14, 0.24, warm) * (1.0 - 0.75 * storm);
+			gl_FragColor = vec4(saturate(lit_b), 0.0);
 			return;
 		}
 		else
@@ -142,7 +196,7 @@ void main()
 			vec3 lit_bat = col_bat * (amb_bat + vec3_splat(dir_bat));
 			float moon_back = 0.45 + 0.55 * saturate(dot(ray_w, key_w) * 0.5 + 0.5);
 			lit_bat += vec3(0.32, 0.42, 0.68) * rim_w * moon_back * (part == 2 ? 0.38 : 0.22);
-			gl_FragColor = vec4(saturate(lit_bat), 1.0);
+			gl_FragColor = vec4(saturate(lit_bat), 0.0);
 			return;
 		}
 	}

@@ -395,6 +395,15 @@ index a42849a..ce03d94 100644
 +#include "pc/particles.h"
 +#define FAR_SPAWN configFarView
 +#endif
+diff --git a/src/game/behaviors/bird.inc.c b/src/game/behaviors/bird.inc.c
+index e6d081a..71d3fbd 100644
+--- a/src/game/behaviors/bird.inc.c
++++ b/src/game/behaviors/bird.inc.c
+@@ -15,0 +16,4 @@ static void bird_act_inactive(void) {
++    // In Enhanced mode, our stylized 3D Odyssey birds replace the 1996 flat-triangle spawners in Castle Grounds
++    if (o->oBehParams2ndByte != BIRD_BP_SPAWNED && (configTrees || configHaze || configClouds)) {
++        return;
++    }
 diff --git a/src/game/behaviors/bub.inc.c b/src/game/behaviors/bub.inc.c
 index e8e6309..2c8d9cb 100644
 --- a/src/game/behaviors/bub.inc.c
