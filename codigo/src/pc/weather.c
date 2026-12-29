@@ -338,13 +338,44 @@ static void update_flowers(const struct LevelWeather *w) {
     }
 }
 
+// Picks a random starting clock in the weather cycle that is guaranteed dry & sunny
+// for the previous 4 minutes (no leftover puddles/mud) and the next 3 minutes of play!
+static u32 pick_sunny_start_time(void) {
+    u32 base = 1 + ((u32) time(NULL) * 7919u) % (30 * 3600 * 6);
+    const u32 stride = 30 * 60; // 1-minute stride
+    for (u32 tries = 0; tries < 240; tries++) {
+        u32 cand = base + tries * stride;
+        bool sunny = true;
+        for (s32 m = -4; m <= 3; m++) {
+            u32 tm = (m < 0 && cand <= (u32) (-m) * stride) ? 1u : (u32) ((s32) cand + m * (s32) stride);
+            if (slow_noise(tm / (30.0f * 55.0f), LEVEL_CASTLE_GROUNDS) > 0.36f) {
+                sunny = false;
+                break;
+            }
+        }
+        if (sunny && slow_noise(cand / (30.0f * 95.0f), (u32) LEVEL_CASTLE_GROUNDS + 73u) < 0.44f) {
+            return cand;
+        }
+    }
+    return base;
+}
+
 void weather_update_scene_effects(void) {
+    static bool sWasInGame = false;
     if (sTime == 0) {
-        // Not the same weather each time the game is started
-        sTime = 1 + ((u32) time(NULL) * 7919u) % (30 * 3600 * 6);
+        sTime = pick_sunny_start_time();
     }
     if (gMarioObject == NULL) {
         gSceneEffects.valid = FALSE; // Title screen or file select
+        if (sWasInGame) {
+            // Fresh session from File Select always starts with bright fair weather too
+            sTime = pick_sunny_start_time();
+            sIntensity = 0.0f;
+            sPuddles = sMud = 0.0f;
+            sWasInGame = false;
+        }
+    } else {
+        sWasInGame = true;
     }
     if (gMarioObject != NULL) {
         vec3f_copy(gSceneEffects.player, gMarioObject->header.gfx.pos);

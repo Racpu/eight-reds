@@ -423,6 +423,10 @@ void daytime_update(void) {
     // The story begins and ends by day
     bool story = gCurrCreditsEntry != NULL || (gMarioState != NULL && gMarioState->action == ACT_INTRO_CUTSCENE);
 
+    // Reset time of day back to bright morning whenever returning to Title Screen / File Select
+    if (gMarioObject == NULL || gCurrentArea == NULL) {
+        sTime = TIME_START;
+    }
     if (gSceneEffects.bird_scare_sound) {
         gSceneEffects.bird_scare_sound = false;
         play_sound(SOUND_GENERAL_BIRDS_FLY_AWAY, gGlobalSoundSource);

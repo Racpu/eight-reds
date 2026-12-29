@@ -4133,7 +4133,7 @@ index b283bb8..bfc912e 100644
 +        }
 +#endif
 diff --git a/src/pc/configfile.c b/src/pc/configfile.c
-index 10ff1e6..693d7a0 100644
+index 10ff1e6..0367f0a 100644
 --- a/src/pc/configfile.c
 +++ b/src/pc/configfile.c
 @@ -9,0 +10 @@
@@ -4339,7 +4339,16 @@ index 10ff1e6..693d7a0 100644
 +                        case CONFIG_TYPE_STRING:
 +                            snprintf(option->stringValue, TEXTURE_PACK_NAME_SIZE, "%s", tokens[1]);
 +                            break;
-@@ -229,0 +367,3 @@ void configfile_save(const char *filename) {
+@@ -202,0 +340,8 @@ void configfile_load(const char *filename) {
++
++    // Always launch the game in daytime with fair automatic weather (never stuck on forced Sunset/Night/Rain from a prior session)
++    if (configDaytime >= 2) {
++        configDaytime = 1;
++    }
++    if (configWeather >= 2) {
++        configWeather = 0;
++    }
+@@ -229,0 +375,3 @@ void configfile_save(const char *filename) {
 +            case CONFIG_TYPE_STRING:
 +                fprintf(file, "%s %s\n", option->name, option->stringValue);
 +                break;
