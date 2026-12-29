@@ -1666,8 +1666,26 @@ static float wildlife_rand01(uint32_t *seed) {
     return (float) (*seed & 0xFFFFFFu) / 16777216.0f;
 }
 
-// Queries exact dry flat ground height from the live particle height grid around the camera
-static bool wildlife_ground_y(const struct SceneEffects *scene, float x, float z, float *outY) {
+// Ground surface filter: grass-only on meadow/castle levels (NEVER dirt/stone paths, bridges or courtyards!)
+static bool wildlife_ground_kind_ok(int lvl, uint8_t kind) {
+    if (lvl == 1 || lvl == 2 || lvl == 3 || lvl == 5) {
+        return kind == GROUND_GRASS;
+    }
+    if (lvl == 4) {
+        // Tall, Tall Mountain uses alpine turf (GROUND_EARTH) and grass, while dirt trails are GROUND_SAND and ledges GROUND_HARD
+        return kind == GROUND_GRASS || kind == GROUND_EARTH;
+    }
+    if (lvl == 6 || lvl == 7) {
+        return kind == GROUND_SNOW;
+    }
+    if (lvl == 9 || lvl == 12) {
+        return kind == GROUND_SAND || kind == GROUND_GRASS;
+    }
+    return kind == GROUND_GRASS;
+}
+
+// Queries exact dry flat natural ground height (grass/meadow only on grass levels — never paths or stone!)
+static bool wildlife_ground_y(const struct SceneEffects *scene, int lvl, float x, float z, float *outY) {
     const struct SceneParticles *air = &scene->particles;
     int cx = (int) floorf(x / PARTICLE_CELL_SIZE);
     int cz = (int) floorf(z / PARTICLE_CELL_SIZE);
@@ -1675,12 +1693,43 @@ static bool wildlife_ground_y(const struct SceneEffects *scene, float x, float z
         || cx >= air->first_cell[0] + PARTICLE_CELLS || cz >= air->first_cell[1] + PARTICLE_CELLS) {
         return false;
     }
-    const struct ParticleCell *cell = &air->cells[cz & (PARTICLE_CELLS - 1)][cx & (PARTICLE_CELLS - 1)];
+    int row = cz & (PARTICLE_CELLS - 1);
+    int col = cx & (PARTICLE_CELLS - 1);
+    const struct ParticleCell *cell = &air->cells[row][col];
     if (cell->water > 0.0f || cell->height < -19000.0f || fabsf(cell->slope[0]) + fabsf(cell->slope[1]) > 0.55f) {
+        return false;
+    }
+    if (!wildlife_ground_kind_ok(lvl, air->ground_kind[row][col])) {
         return false;
     }
     *outY = cell->height;
     return true;
+}
+
+// Ensures a spawn point has a small grass buffer around it so birds stay cleanly off path borders
+static bool wildlife_ground_y_buffered(const struct SceneEffects *scene, int lvl, float x, float z, float *outY) {
+    float cy = 0.0f;
+    if (!wildlife_ground_y(scene, lvl, x, z, &cy)) {
+        return false;
+    }
+    static const float offs[4][2] = { { 55.0f, 0.0f }, { -55.0f, 0.0f }, { 0.0f, 55.0f }, { 0.0f, -55.0f } };
+    for (int k = 0; k < 4; k++) {
+        float ny = cy;
+        if (!wildlife_ground_y(scene, lvl, x + offs[k][0], z + offs[k][1], &ny) || fabsf(ny - cy) > 55.0f) {
+            return false;
+        }
+    }
+    *outY = cy;
+    return true;
+}
+
+// Checks whether a world XZ coordinate is currently inside the live particle ground grid
+static bool wildlife_in_ground_grid(const struct SceneEffects *scene, float x, float z) {
+    const struct SceneParticles *air = &scene->particles;
+    int cx = (int) floorf(x / PARTICLE_CELL_SIZE);
+    int cz = (int) floorf(z / PARTICLE_CELL_SIZE);
+    return cx >= air->first_cell[0] && cz >= air->first_cell[1]
+           && cx < air->first_cell[0] + PARTICLE_CELLS && cz < air->first_cell[1] + PARTICLE_CELLS;
 }
 
 // Queries ANY solid surface height beneath (x, z) — including slopes, ramps, platforms & bridges — for accurate shadows & dust!
@@ -1861,9 +1910,17 @@ static void wildlife_add_curated_spots(const struct SceneEffects *scene, int lvl
         uint32_t sd = seedBase + (uint32_t) k * 67u;
         float pr[3], ac[3];
         int v = wildlife_biome_palette(lvl, k, pr, ac);
-        float gy = spots[k][1];
-        bool snapped = wildlife_ground_y(scene, spots[k][0], spots[k][2], &gy) && fabsf(gy - spots[k][1]) < 220.0f;
-        wildlife_add_perch(spots[k][0], snapped ? gy : spots[k][1], spots[k][2],
+        float gx = spots[k][0], gy = spots[k][1], gz = spots[k][2];
+        bool snapped = false;
+        if (wildlife_in_ground_grid(scene, gx, gz)) {
+            if (wildlife_ground_y(scene, lvl, gx, gz, &gy) && fabsf(gy - spots[k][1]) < 220.0f) {
+                snapped = true;
+            } else {
+                // Skip any curated spot that lands on a path, bridge or stone surface!
+                continue;
+            }
+        }
+        wildlife_add_perch(gx, snapped ? gy : spots[k][1], gz,
                            wildlife_rand01(&sd) * 6.283f, baseScale + 4.0f * (float) (k & 1),
                            2, false, true, false, v,
                            pr[0], pr[1], pr[2], ac[0], ac[1], ac[2], sd);
@@ -1884,51 +1941,45 @@ static void wildlife_init_level_perches(const struct SceneEffects *scene, int lv
     sWildlifeDustCursor = 0;
 
     if (lvl == 1) {
-        // === CASTLE GROUNDS: BRIDGE PILLARS, REAL CASTLE ROOFTOPS, COURTYARD & GARDENS ===
-        static const float castleFacade[6][4] = {
-            {  -500.0f,  964.0f,  -262.0f,  0.35f }, // Left bridge entrance stone pillar
-            {   502.0f,  964.0f,  -258.0f, -0.35f }, // Right bridge entrance stone pillar
+        // === CASTLE GROUNDS: REAL CASTLE ROOFTOPS, TREES & GREEN LAWNS ONLY (ZERO PATHS/BRIDGE/COURTYARD!) ===
+        static const float castleFacade[4][4] = {
             { -1540.0f, 3174.0f, -4410.0f,  0.45f }, // Castle upper roof (west flat terrace)
             {  1240.0f, 3174.0f, -3890.0f, -0.30f }, // Castle upper roof (front-east flat terrace)
             {  -920.0f, 3174.0f, -5280.0f,  0.25f }, // Castle upper roof (central-west near Yoshi)
             {  1540.0f, 3174.0f, -4750.0f, -0.55f }, // Castle upper roof (east flat terrace)
         };
-        for (int k = 0; k < 6; k++) {
+        for (int k = 0; k < 4; k++) {
             uint32_t sd = 1001u + (uint32_t) k * 37u;
             float pr[3], ac[3];
-            int v = wildlife_biome_palette(1, (k < 2) ? 0 : k, pr, ac);
+            int v = wildlife_biome_palette(1, k, pr, ac);
             wildlife_add_perch(castleFacade[k][0], castleFacade[k][1], castleFacade[k][2], castleFacade[k][3],
                                54.0f, 0, false, true, false, v,
                                pr[0], pr[1], pr[2], ac[0], ac[1], ac[2], sd);
             sPerches.list[sPerches.count - 1].groundSnapped = true;
         }
 
-        static const float castleGround[20][3] = {
-            {  -820.0f, 260.0f,  3920.0f }, // Starting dirt path ahead of Mario (pair)
-            {  -670.0f, 260.0f,  3835.0f },
-            { -1620.0f, 260.0f,  4080.0f }, // Starting left lawn
-            {  -420.0f, 482.0f,  3080.0f }, // Path climbing toward bridge
-            {  -145.0f, 803.0f,  1120.0f }, // Stone bridge deck (left)
-            {   135.0f, 795.0f,  1480.0f }, // Stone bridge deck (right)
-            {  -240.0f, 906.0f, -1120.0f }, // Open stone courtyard in front of Castle (pair)
-            {   195.0f, 906.0f, -1260.0f },
-            {    20.0f, 892.0f, -1580.0f }, // Near Castle front entrance steps
-            { -1120.0f, 260.0f,  2850.0f }, // Left front meadow
-            { -2050.0f, 260.0f,  2100.0f }, // Left flower garden
+        static const float castleGround[16][3] = {
+            { -1620.0f, 260.0f,  4080.0f }, // Starting left lawn (pair)
+            { -1780.0f, 260.0f,  3940.0f },
+            {  -920.0f, 260.0f,  5150.0f }, // South-west starting meadow
+            { -1180.0f, 260.0f,  2850.0f }, // Left front meadow
+            { -2050.0f, 260.0f,  2100.0f }, // Left flower garden (pair)
+            { -2210.0f, 260.0f,  2220.0f },
             { -1020.0f, 260.0f,  1260.0f }, // Left moatside lawn
-            {   320.0f, 260.0f,  2020.0f }, // Right flower garden
+            {   420.0f, 260.0f,  2080.0f }, // Right flower garden (pair)
+            {   580.0f, 260.0f,  2190.0f },
             {  1480.0f, 260.0f,  1660.0f }, // East lawn
-            { -4850.0f, 260.0f,  1380.0f }, // West garden near waterfall path
+            {  1250.0f, 260.0f,  3120.0f }, // South-east green meadow
+            { -4850.0f, 260.0f,  1380.0f }, // West garden meadow
             {  5900.0f, 260.0f, -2050.0f }, // East Castle garden
             { -3150.0f, 260.0f,   450.0f }, // Far west lakeside grass
             {  2850.0f, 260.0f,   650.0f }, // Far east cannon-side meadow
             {  4350.0f, 380.0f,  -450.0f }, // East hill meadow
-            { -3950.0f, 360.0f, -1250.0f }, // West moat hill
         };
-        wildlife_add_curated_spots(scene, 1, castleGround, 20, 48.0f, 2001u);
+        wildlife_add_curated_spots(scene, 1, castleGround, 16, 48.0f, 2001u);
     } else if (lvl == 2) {
-        // === LEVEL 1 (BOB-OMB BATTLEFIELD): ALL GREEN PASTURES, VALLEYS, HILLS, RAMPS, SUMMIT & SKY ISLAND! ===
-        static const float bobPastures[24][3] = {
+        // === LEVEL 1 (BOB-OMB BATTLEFIELD): GREEN PASTURES, MEADOWS & FLOWER VALLEYS ONLY ===
+        static const float bobPastures[22][3] = {
             { -3550.0f,    0.0f,  6250.0f }, // Starting green field (pair)
             { -3400.0f,    0.0f,  6150.0f },
             { -2150.0f,  152.0f,  5450.0f }, // Bridge approach grass
@@ -1950,28 +2001,22 @@ static void wildlife_init_level_perches(const struct SceneEffects *scene, int lv
             {  4950.0f, 1352.0f,   720.0f }, // East hillside terrace
             {  2700.0f, 1571.0f, -1500.0f }, // Lower mountain slope grass
             {  6550.0f, 2041.0f, -6350.0f }, // Far-back mountain green terrace
-            {  1680.0f, 2917.0f, -2260.0f }, // Upper cliff grass ledge near plank bridge
-            {  3850.0f, 4242.0f, -4150.0f }, // Mountain summit arena
             {  4580.0f, 3072.0f,  1650.0f }, // Floating sky island meadow
         };
-        wildlife_add_curated_spots(scene, 2, bobPastures, 24, 50.0f, 3001u);
+        wildlife_add_curated_spots(scene, 2, bobPastures, 22, 50.0f, 3001u);
     } else if (lvl == 3) {
-        // === LEVEL 2 (WHOMP'S FORTRESS): GRASS COURTYARDS, LOWER DECK, RAMPARTS & SUMMIT! ===
-        static const float wfSpots[12][3] = {
+        // === LEVEL 2 (WHOMP'S FORTRESS): GRASSY MEADOWS & FLOWER TERRACES ONLY (ZERO STONE COURTYARDS/RAMPS!) ===
+        static const float wfSpots[8][3] = {
             {  3950.0f,  256.0f,  4850.0f }, // Starting green meadow (pair)
             {  3810.0f,  256.0f,  4740.0f },
-            {  3500.0f,  960.0f,  2600.0f }, // Lower grass ramp terrace
-            { -1600.0f, 1026.0f,  3850.0f }, // Cannon courtyard
-            { -2680.0f,  386.0f,  -180.0f }, // Poolside lower grass
-            {  1350.0f, 2560.0f,  2450.0f }, // Mid-fortress green terrace
-            {  -450.0f, 2560.0f,  2850.0f }, // Front fortress wall terrace
-            { -2380.0f, 2560.0f,  -750.0f }, // West upper terrace
-            { -2620.0f, 2560.0f,   120.0f }, // West corner grass
-            {  3250.0f, 2304.0f,   -60.0f }, // East fortress terrace
-            {  1450.0f, 2560.0f,   250.0f }, // Central fortress ledge
-            {  1650.0f, 3584.0f, -2750.0f }, // Summit tower plateau
+            {  3500.0f,  960.0f,  2600.0f }, // Lower grass terrace
+            { -2680.0f,  386.0f,  -180.0f }, // Poolside lower grass (pair)
+            { -2540.0f,  386.0f,   -60.0f },
+            { -2620.0f, 2560.0f,   120.0f }, // West upper flower grass
+            { -2380.0f, 2560.0f,  -750.0f }, // West upper terrace grass
+            {  3250.0f, 2304.0f,   -60.0f }, // East grass ledge
         };
-        wildlife_add_curated_spots(scene, 3, wfSpots, 12, 50.0f, 4001u);
+        wildlife_add_curated_spots(scene, 3, wfSpots, 8, 50.0f, 4001u);
     } else if (lvl == 4) {
         // === TALL, TALL MOUNTAIN: STARTING MEADOW, CLIFF LEDGES, MOLE TERRACES & SUMMIT! ===
         static const float ttmSpots[12][3] = {
@@ -2141,7 +2186,7 @@ static void wildlife_discover_ground_birds(const struct SceneEffects *scene, int
         float gx = px + cosf(ang) * rad;
         float gz = pz + sinf(ang) * rad;
         float gy = 0.0f;
-        if (!wildlife_ground_y(scene, gx, gz, &gy) || fabsf(gy - py) > 850.0f) {
+        if (!wildlife_ground_y_buffered(scene, lvl, gx, gz, &gy) || fabsf(gy - py) > 850.0f) {
             continue;
         }
         bool tooClose = false;
@@ -2179,7 +2224,7 @@ static void wildlife_discover_ground_birds(const struct SceneEffects *scene, int
                 float bx = gx + cosf(bang) * 130.0f;
                 float bz = gz + sinf(bang) * 130.0f;
                 float by = gy;
-                if (wildlife_ground_y(scene, bx, bz, &by) && fabsf(by - gy) < 40.0f) {
+                if (wildlife_ground_y_buffered(scene, lvl, bx, bz, &by) && fabsf(by - gy) < 40.0f) {
                     int v2 = wildlife_biome_palette(lvl, sPerches.groundBirdCount, pr, ac);
                     wildlife_add_perch(bx, by, bz, wildlife_rand01(&sd) * 6.283f, sc * 0.96f, 2, false, true, true, v2,
                                        pr[0], pr[1], pr[2], ac[0], ac[1], ac[2], sd ^ 0x3C3Cu);
@@ -2194,7 +2239,7 @@ static void wildlife_register_trees(const struct SceneEffects *scene, int lvl) {
     const bool isHaunted = (lvl == 10 || lvl == 11);
     const bool isSnow    = (lvl == 6 || lvl == 7);
 
-    const int maxTreeBirds = isHaunted ? 0 : (lvl == 1 ? 10 : 8);
+    const int maxTreeBirds = isHaunted ? 0 : (lvl == 1 ? 12 : 10);
     const int maxTreeBats  = isSnow ? 0 : (isHaunted ? 8 : 5);
 
     const float px = scene->player[0];
@@ -2401,15 +2446,34 @@ static void draw_wildlife(void) {
         }
         const float vis = p->isBat ? batVis : birdVis;
 
-        // Refine curated perch Y to exact millimeter terrain height once Mario's height grid covers it
-        if (p->spotKind == 2 && !p->groundSnapped) {
+        // Refine curated perch Y & validate grass/natural surface once Mario's ground grid covers it
+        if (p->spotKind == 2 && !p->groundSnapped && wildlife_in_ground_grid(scene, p->home[0], p->home[2])) {
             float gy = 0.0f;
-            if (wildlife_surface_y(scene, p->home[0], p->home[2], &gy) && fabsf(gy - p->home[1]) < 220.0f) {
+            if (wildlife_ground_y(scene, lvl, p->home[0], p->home[2], &gy) && fabsf(gy - p->home[1]) < 220.0f) {
                 p->home[1] = gy;
                 if (p->state == PERCH_IDLE || p->state == PERCH_ALERT) {
                     p->pos[1] = gy;
                 }
                 p->groundSnapped = true;
+            } else {
+                // If a curated spot lands on a dirt/stone path, nudge it onto nearby grass or remove it
+                bool moved = false;
+                for (int k = 0; k < 8 && !moved; k++) {
+                    float a = (float) k * 0.785398f;
+                    float nx = p->home[0] + cosf(a) * 140.0f;
+                    float nz = p->home[2] + sinf(a) * 140.0f;
+                    if (wildlife_ground_y_buffered(scene, lvl, nx, nz, &gy) && fabsf(gy - p->home[1]) < 160.0f) {
+                        p->home[0] = p->pos[0] = p->hopStart[0] = p->hopEnd[0] = nx;
+                        p->home[1] = p->pos[1] = p->hopStart[1] = p->hopEnd[1] = gy;
+                        p->home[2] = p->pos[2] = p->hopStart[2] = p->hopEnd[2] = nz;
+                        p->groundSnapped = true;
+                        moved = true;
+                    }
+                }
+                if (!moved) {
+                    p->active = false;
+                    continue;
+                }
             }
         }
         if (vis <= 0.02f && (p->state == PERCH_IDLE || p->state == PERCH_ALERT)) {
@@ -2491,7 +2555,7 @@ static void draw_wildlife(void) {
                             p->pos[0] = p->hopStart[0] + (p->hopEnd[0] - p->hopStart[0]) * uHop;
                             p->pos[2] = p->hopStart[2] + (p->hopEnd[2] - p->hopStart[2]) * uHop;
                             float gy = p->home[1];
-                            if (wildlife_ground_y(scene, p->pos[0], p->pos[2], &gy) && fabsf(gy - p->home[1]) < 65.0f) {
+                            if (wildlife_ground_y(scene, lvl, p->pos[0], p->pos[2], &gy) && fabsf(gy - p->home[1]) < 65.0f) {
                                 p->pos[1] = gy + sinf(uHop * 3.14159f) * 26.0f;
                             } else {
                                 p->pos[1] = p->home[1] + sinf(uHop * 3.14159f) * 26.0f;
@@ -2504,7 +2568,7 @@ static void draw_wildlife(void) {
                             float nx = p->pos[0] + sinf(away) * 65.0f;
                             float nz = p->pos[2] + cosf(away) * 65.0f;
                             float gy = p->home[1];
-                            if (wildlife_ground_y(scene, nx, nz, &gy) && fabsf(gy - p->home[1]) < 55.0f) {
+                            if (wildlife_ground_y(scene, lvl, nx, nz, &gy) && fabsf(gy - p->home[1]) < 55.0f) {
                                 p->hopEnd[0] = nx; p->hopEnd[2] = nz;
                             } else {
                                 p->hopEnd[0] = p->pos[0]; p->hopEnd[2] = p->pos[2];
@@ -2557,7 +2621,7 @@ static void draw_wildlife(void) {
                             // True parabolic gravity hop arc: 4 * u * (1 - u)
                             float hopArc = 4.0f * uHop * (1.0f - uHop) * 26.0f;
                             float gy = p->home[1];
-                            if (wildlife_ground_y(scene, p->pos[0], p->pos[2], &gy) && fabsf(gy - p->home[1]) < 65.0f) {
+                            if (wildlife_ground_y(scene, lvl, p->pos[0], p->pos[2], &gy) && fabsf(gy - p->home[1]) < 65.0f) {
                                 p->pos[1] = gy + hopArc;
                             } else {
                                 p->pos[1] = p->home[1] + hopArc;
@@ -2571,8 +2635,8 @@ static void draw_wildlife(void) {
                             p->hopTimer = 0.36f + 0.55f * wildlife_rand01(&hsd);
                             p->hopStart[0] = p->pos[0]; p->hopStart[1] = p->pos[1]; p->hopStart[2] = p->pos[2];
                             float bestX = p->home[0], bestZ = p->home[2];
-                            for (int tries = 0; tries < 4; tries++) {
-                                float ang = p->yaw + (wildlife_rand01(&hsd) - 0.5f) * 2.1f;
+                            for (int tries = 0; tries < 6; tries++) {
+                                float ang = p->yaw + (wildlife_rand01(&hsd) - 0.5f) * 2.4f;
                                 float step = 55.0f + 50.0f * wildlife_rand01(&hsd);
                                 float nx = p->pos[0] + sinf(ang) * step;
                                 float nz = p->pos[2] + cosf(ang) * step;
@@ -2583,7 +2647,7 @@ static void draw_wildlife(void) {
                                     nz = p->pos[2] + cosf(backAng) * step;
                                 }
                                 float testY = p->home[1];
-                                if (wildlife_ground_y(scene, nx, nz, &testY) && fabsf(testY - p->home[1]) < 55.0f) {
+                                if (wildlife_ground_y(scene, lvl, nx, nz, &testY) && fabsf(testY - p->home[1]) < 55.0f) {
                                     bestX = nx; bestZ = nz;
                                     break;
                                 }
@@ -2597,7 +2661,7 @@ static void draw_wildlife(void) {
                             p->yaw = wildlife_angle_wrap(p->yaw + wildlife_angle_wrap(wantYaw - p->yaw) * fminf(1.0f, dt * 8.0f));
                         }
                         float gy = p->home[1];
-                        if (wildlife_ground_y(scene, p->pos[0], p->pos[2], &gy) && fabsf(gy - p->home[1]) < 65.0f) {
+                        if (wildlife_ground_y(scene, lvl, p->pos[0], p->pos[2], &gy) && fabsf(gy - p->home[1]) < 65.0f) {
                             p->pos[1] = gy;
                         } else {
                             p->pos[1] = p->home[1];
@@ -2605,12 +2669,12 @@ static void draw_wildlife(void) {
                         p->hopStart[0] = p->pos[0]; p->hopStart[1] = p->pos[1]; p->hopStart[2] = p->pos[2];
                     }
                 } else {
-                    // Calm upright resting look-around on ground / bridge pillar / balcony / tree!
+                    // Calm upright resting look-around on ground / roof / tree!
                     targetPitch = 0.05f;
                     targetFold = 1.0f;
                     if (p->spotKind == 2) {
                         float gy = p->home[1];
-                        if (wildlife_ground_y(scene, p->pos[0], p->pos[2], &gy) && fabsf(gy - p->home[1]) < 65.0f) {
+                        if (wildlife_ground_y(scene, lvl, p->pos[0], p->pos[2], &gy) && fabsf(gy - p->home[1]) < 65.0f) {
                             p->pos[1] = gy;
                         }
                     }

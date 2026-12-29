@@ -167,6 +167,7 @@ struct SceneParticles {
     float water_level;
     int first_cell[2];
     struct ParticleCell cells[PARTICLE_CELLS][PARTICLE_CELLS];
+    uint8_t ground_kind[PARTICLE_CELLS][PARTICLE_CELLS]; // enum GroundKind for accurate grass/snow/sand wildlife placement
     bool soft[PARTICLE_CELLS][PARTICLE_CELLS]; // Grass or earth. Only known at night.
     struct ParticleBurst bursts[MAX_PARTICLE_BURSTS];
 };
