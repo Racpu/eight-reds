@@ -1142,7 +1142,7 @@ index 5c3b2ca..c302d1e 100644
 @@ -83,0 +89 @@ void select_gfx_pool(void);
 +Gfx *reserve_display_list(u32 count);
 diff --git a/src/game/hud.c b/src/game/hud.c
-index 8c7de52..831b1f5 100644
+index 8c7de52..5b90c3f 100644
 --- a/src/game/hud.c
 +++ b/src/game/hud.c
 @@ -15,0 +16,16 @@
@@ -1525,11 +1525,11 @@ index 8c7de52..831b1f5 100644
 +    weather_get_forecast(forecast);
 +    bool showClock = gSceneEffects.day.active;
 +
-+    // Compact minimalist forecast capsule (Now + Next + Following) + centered luminous cyan clock in bottom-right corner
-+    const f32 pillW = 42.0f;
-+    const f32 pillH = 11.0f;
-+    const f32 x0 = (f32) GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE((s32) pillW + 64);
-+    const f32 y0 = configSpeedrunTimer ? 36.0f : 13.0f;
++    // Ultra-compact minimalist forecast capsule (Now + Next + Following) + centered cyan clock in bottom-left corner
++    const f32 pillW = 34.0f;
++    const f32 pillH = 9.0f;
++    const f32 x0 = (f32) GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(14);
++    const f32 y0 = 11.0f;
 +
 +    // Reset viewport scissor & ortho projection cleanly so previous/subsequent HUD draws never interfere
 +    gDPSetScissor(gDisplayListHead++, G_SC_NON_INTERLACE, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
@@ -1539,20 +1539,20 @@ index 8c7de52..831b1f5 100644
 +    gDPSetTexturePersp(gDisplayListHead++, G_TP_NONE);
 +    gSPClearGeometryMode(gDisplayListHead++, G_LIGHTING | G_CULL_BOTH | G_ZBUFFER | G_FOG | G_TEXTURE_GEN | G_TEXTURE_GEN_LINEAR);
 +
-+    // Smooth dark smoky translucent stadium capsule (no border)
-+    draw_hud_stadium_pill(x0, y0, pillW, pillH, 12, 22, 20, 158);
++    // Smooth dark smoky translucent stadium capsule (no border, ultra-discreet)
++    draw_hud_stadium_pill(x0, y0, pillW, pillH, 12, 22, 20, 142);
 +
-+    // Glowing cyan downward triangle pointer centered exactly above the active (left) icon
-+    const f32 caretX = x0 + 9.50f;
-+    draw_hud_down_caret(caretX, y0 + pillH - 2.0f, 2.4f, 2.4f, 108, 228, 255, 86);
-+    draw_hud_down_caret(caretX, y0 + pillH - 1.4f, 1.65f, 1.65f, 218, 254, 255, 255);
++    // Tiny glowing cyan downward triangle pointer centered exactly above the active (left) icon
++    const f32 caretX = x0 + 7.5f;
++    draw_hud_down_caret(caretX, y0 + pillH - 1.6f, 1.9f, 1.9f, 108, 228, 255, 80);
++    draw_hud_down_caret(caretX, y0 + pillH - 1.1f, 1.3f, 1.3f, 218, 254, 255, 250);
 +
 +    // 3 minimalist cyan forecast icons side-by-side: [0] Active Now (glowing cyan), [1] Next (muted), [2] Following (muted)
-+    static const f32 slotX[3] = { 5.75f, 17.25f, 28.75f };
++    static const f32 slotX[3] = { 4.5f, 14.0f, 23.5f };
 +    static const u8 slotCol[3][4] = {
-+        { 208, 252, 255, 255 }, // Current weather: bright luminous ice-cyan
-+        { 106, 156, 172, 132 }, // Next weather: muted slate-cyan
-+        {  96, 144, 160, 114 }, // Following weather: soft slate-cyan
++        { 206, 250, 255, 248 }, // Current weather: bright luminous ice-cyan
++        { 104, 152, 168, 122 }, // Next weather: muted slate-cyan
++        {  94, 140, 156, 102 }, // Following weather: soft slate-cyan
 +    };
 +    gDPPipeSync(gDisplayListHead++);
 +    gDPSetCycleType(gDisplayListHead++, G_CYC_1CYCLE);
@@ -1566,12 +1566,12 @@ index 8c7de52..831b1f5 100644
 +            ic = WICON_SUN;
 +        }
 +        f32 ix = x0 + slotX[slot];
-+        f32 iy = y0 + 1.75f;
++        f32 iy = y0 + 1.5f;
 +        if (slot == 0) {
 +            // Subtle outer luminous cyan glow around active weather icon
-+            draw_hud_icon_quad(ix - 0.75f, iy - 0.75f, 9.0f, ic, 110, 232, 255, 72);
++            draw_hud_icon_quad(ix - 0.5f, iy - 0.5f, 7.0f, ic, 110, 232, 255, 65);
 +        }
-+        draw_hud_icon_quad(ix, iy, 7.5f, ic,
++        draw_hud_icon_quad(ix, iy, 6.0f, ic,
 +                           slotCol[slot][0], slotCol[slot][1], slotCol[slot][2], slotCol[slot][3]);
 +    }
 +    gSPTexture(gDisplayListHead++, 0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_OFF);
@@ -1584,17 +1584,17 @@ index 8c7de52..831b1f5 100644
 +        snprintf(ascii, sizeof(ascii), "%02d:%02d", hour, minute);
 +        i18n_encode_utf8(ascii, encoded, sizeof(encoded), false);
 +
-+        // Floating luminous pale-cyan clock text centered directly above the dark capsule
-+        const f32 scale = 0.46f;
++        // Floating discreet luminous pale-cyan clock text centered directly above the dark capsule
++        const f32 scale = 0.38f;
 +        s16 centerScaled = (s16) lroundf((x0 + pillW * 0.5f) / scale);
 +        s16 tx = get_str_x_pos_from_center(centerScaled, encoded, 1.0f);
-+        s16 ty = (s16) lroundf((y0 + pillH + 1.8f) / scale);
++        s16 ty = (s16) lroundf((y0 + pillH + 1.4f) / scale);
 +
 +        create_dl_scale_matrix(MENU_MTX_PUSH, scale, scale, 1.0f);
 +        gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
-+        gDPSetEnvColor(gDisplayListHead++, 8, 22, 26, 175);
++        gDPSetEnvColor(gDisplayListHead++, 8, 22, 26, 165);
 +        print_generic_string(tx + 1, ty - 1, encoded);
-+        gDPSetEnvColor(gDisplayListHead++, 200, 248, 255, 252);
++        gDPSetEnvColor(gDisplayListHead++, 198, 246, 255, 242);
 +        print_generic_string(tx, ty, encoded);
 +        gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
 +        gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);

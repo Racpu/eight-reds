@@ -1475,8 +1475,9 @@ static void draw_world_beyond(const float sky_u[13][4]) {
         }
     }
 
-    // Distant Horizon Bird Flocks: straight, steady, swept-wing migratory V-formations gliding across all 4 horizon skies!
-    if (balloonVis > 0.02f && biome >= 1 && biome <= 6) {
+    // Distant Horizon Bird Flocks: straight, steady, swept-wing migratory V-formations (none in snow levels!)
+    if (balloonVis > 0.02f && biome >= 1 && biome <= 6 && biome != 4 && lvl != 6 && lvl != 7
+        && scene->particles.weather != SCENE_WEATHER_SNOW) {
         const float ht = sTime;
         const float liftH = (1.0f - balloonVis) * 3200.0f;
         const float scH = 0.45f + 0.55f * balloonVis;
@@ -2152,36 +2153,6 @@ static void wildlife_init_level_perches(const struct SceneEffects *scene, int lv
             };
             wildlife_add_curated_spots(scene, 5, thiTinySpots, 6, 36.0f, 6501u);
         }
-    } else if (lvl == 6) {
-        // === COOL, COOL MOUNTAIN: SUMMIT, CABIN YARD, SNOWY LEDGES & LOWER PENGUIN VALLEY ===
-        static const float ccmSpots[10][3] = {
-            { -2250.0f,  2912.0f,  -780.0f }, // Summit cabin yard (pair)
-            { -2090.0f,  2912.0f,  -680.0f },
-            {  2350.0f,  2622.0f, -1650.0f }, // East summit snowfield
-            { -5850.0f, -1740.0f,  1850.0f }, // West mid-mountain ledge
-            { -4850.0f, -1740.0f,  4450.0f }, // Cannon snow ledge
-            {  4180.0f, -3068.0f,   350.0f }, // East mid-mountain snowfield
-            { -1120.0f, -3583.0f,  5750.0f }, // Lower buddy snow terrace
-            { -3480.0f, -4607.0f,  4650.0f }, // Lower village snowfield
-            { -4920.0f, -4659.0f, -1120.0f }, // Mother penguin snowy plain
-            { -4900.0f, -4740.0f, -2550.0f }, // Far north snowy plain
-        };
-        wildlife_add_curated_spots(scene, 6, ccmSpots, 10, 48.0f, 7001u);
-    } else if (lvl == 7) {
-        // === SNOWMAN'S LAND: FROZEN PLAINS, SIGNPOST HILL, NORTH & WEST SNOWFIELDS ===
-        static const float slSpots[10][3] = {
-            {   520.0f,  1060.0f,  5650.0f }, // Starting snow plain (pair)
-            {   680.0f,  1060.0f,  5520.0f },
-            {  1280.0f,  1080.0f,  3950.0f }, // Central snowfield
-            {  3950.0f,  1024.0f,   480.0f }, // East signpost hill
-            {  4520.0f,  1061.0f, -5080.0f }, // North-east snowfield
-            {   520.0f,  1050.0f, -4420.0f }, // North snow plain
-            { -4050.0f,  1092.0f, -4580.0f }, // North-west plain
-            { -3620.0f,  1120.0f,  1150.0f }, // West snowfield
-            { -6120.0f,  1390.0f,  4620.0f }, // South-west terrace
-            { -6450.0f,  2040.0f, -4920.0f }, // Upper ice ridge
-        };
-        wildlife_add_curated_spots(scene, 7, slSpots, 10, 48.0f, 8001u);
     } else if (lvl == 9) {
         // === SHIFTING SAND LAND: OASIS SHORES, PYRAMID PLAZA, DUNES & SANDSTONE TERRACES ===
         static const float sslSpots[10][3] = {
@@ -2215,7 +2186,8 @@ static void wildlife_init_level_perches(const struct SceneEffects *scene, int lv
 
 // Streams & recycles extra lively walking/pecking ground birds seamlessly around Mario across the ENTIRE level!
 static void wildlife_discover_ground_birds(const struct SceneEffects *scene, int lvl) {
-    if (lvl == 10 || lvl == 11 || lvl == 8) {
+    if (lvl == 10 || lvl == 11 || lvl == 8 || lvl == 6 || lvl == 7
+        || scene->vista_biome == 4 || scene->particles.weather == SCENE_WEATHER_SNOW) {
         return;
     }
     const int targetDyn = (lvl == 1 || lvl == 2) ? 10 : 12;
@@ -2324,10 +2296,13 @@ static void wildlife_discover_ground_birds(const struct SceneEffects *scene, int
 
 static void wildlife_register_trees(const struct SceneEffects *scene, int lvl) {
     const bool isHaunted = (lvl == 10 || lvl == 11);
-    const bool isSnow    = (lvl == 6 || lvl == 7);
+    const bool isSnow    = (lvl == 6 || lvl == 7 || scene->vista_biome == 4 || scene->particles.weather == SCENE_WEATHER_SNOW);
+    if (isSnow) {
+        return;
+    }
 
     const int maxTreeBirds = isHaunted ? 0 : (lvl == 1 ? 12 : 10);
-    const int maxTreeBats  = isSnow ? 0 : (isHaunted ? 8 : 5);
+    const int maxTreeBats  = isHaunted ? 8 : 5;
 
     const float px = scene->player[0];
     const float pz = scene->player[2];
@@ -2499,7 +2474,7 @@ static void draw_wildlife(void) {
     }
 
     const bool isHaunted = (lvl == 10 || lvl == 11);
-    const bool isSnowLvl = (lvl == 6 || lvl == 7);
+    const bool isSnowLvl = (lvl == 6 || lvl == 7 || scene->vista_biome == 4 || scene->particles.weather == SCENE_WEATHER_SNOW);
     const float night = isHaunted ? 1.0f : (day->active ? day->night : 0.0f);
     const float storm = configClouds ? fminf(fmaxf(scene->clouds, 0.0f), 1.0f) : 0.0f;
     const float wetness = fminf(fmaxf(scene->wetness, 0.0f), 1.0f);
@@ -2513,7 +2488,7 @@ static void draw_wildlife(void) {
     }
     float weatherHide = fminf(fmaxf((badWeather - 0.16f) / 0.36f, 0.0f), 1.0f);
     float nightHide = fminf(fmaxf((night - 0.06f) / 0.34f, 0.0f), 1.0f);
-    float birdVis = isHaunted ? 0.0f : (1.0f - weatherHide) * (1.0f - nightHide);
+    float birdVis = (isHaunted || isSnowLvl) ? 0.0f : (1.0f - weatherHide) * (1.0f - nightHide);
     birdVis = birdVis * birdVis * (3.0f - 2.0f * birdVis);
 
     float batWeatherHide = fminf(fmaxf((wetness - (isHaunted ? 0.50f : 0.32f)) / 0.32f, 0.0f), 1.0f);
@@ -3145,18 +3120,6 @@ static void draw_wildlife(void) {
                                           14500.0f, 495.0f, 0.86f,
                                           72.0f * scVis, 4.3f, 0.75f, 250.0f,
                                           0.98f, 0.82f, 0.22f, 0.84f, 0.30f, 0.18f);
-        } else if (lvl == 6 || lvl == 7) {
-            float snowSkyH = (lvl == 6) ? 2450.0f : 2050.0f;
-            wildlife_push_crossing_vflock(flockBirds, &nFlockBirds, 48, 6, 12.5f, t,
-                                          0.0f, snowSkyH + liftY, 0.0f, 0.86f,
-                                          13500.0f, 465.0f, 0.36f,
-                                          72.0f * scVis, 4.6f, 0.68f, 235.0f,
-                                          0.96f, 0.98f, 1.00f, 0.30f, 0.44f, 0.72f);
-            wildlife_push_crossing_vflock(flockBirds, &nFlockBirds, 48, 5, 12.5f, t,
-                                          200.0f, snowSkyH + 650.0f + liftY, -200.0f, -2.10f,
-                                          14500.0f, 490.0f, 0.84f,
-                                          70.0f * scVis, 4.4f, 0.72f, 245.0f,
-                                          0.32f, 0.42f, 0.58f, 0.14f, 0.20f, 0.32f);
         } else if (lvl == 9) {
             wildlife_push_crossing_vflock(flockBirds, &nFlockBirds, 48, 5, 12.5f, t,
                                           0.0f, 2050.0f + liftY, 0.0f, 1.25f,
