@@ -1108,14 +1108,15 @@ index 5c3b2ca..c302d1e 100644
 @@ -83,0 +89 @@ void select_gfx_pool(void);
 +Gfx *reserve_display_list(u32 count);
 diff --git a/src/game/hud.c b/src/game/hud.c
-index 8c7de52..78f892f 100644
+index 8c7de52..d4bd543 100644
 --- a/src/game/hud.c
 +++ b/src/game/hud.c
-@@ -15,0 +16,14 @@
+@@ -15,0 +16,15 @@
 +#ifndef TARGET_N64
 +#include <math.h>
 +#include <stdio.h>
 +#include "geo_misc.h"
++#include "level_table.h"
 +#include "pc/daytime.h"
 +#include "pc/graphics_options.h"
 +#include "pc/i18n.h"
@@ -1126,7 +1127,7 @@ index 8c7de52..78f892f 100644
 +extern void print_animated_red_coin(s16 x, s16 y);
 +extern void create_dl_scale_matrix(s8 pushOp, f32 x, f32 y, f32 z);
 +#endif
-@@ -59,0 +74,17 @@ static struct CameraHUD sCameraHUD = { CAM_STATUS_NONE };
+@@ -59,0 +75,17 @@ static struct CameraHUD sCameraHUD = { CAM_STATUS_NONE };
 +static u32 sPowerMeterLastRenderTimestamp;
 +static s16 sPowerMeterLastY;
 +static Gfx *sPowerMeterDisplayListPos;
@@ -1144,9 +1145,9 @@ index 8c7de52..78f892f 100644
 +    }
 +}
 +
-@@ -111,0 +143 @@ void render_dl_power_meter(s16 numHealthWedges) {
+@@ -111,0 +144 @@ void render_dl_power_meter(s16 numHealthWedges) {
 +    f32 interpolatedY;
-@@ -119 +151,9 @@ void render_dl_power_meter(s16 numHealthWedges) {
+@@ -119 +152,9 @@ void render_dl_power_meter(s16 numHealthWedges) {
 -    guTranslate(mtx, (f32) sPowerMeterHUD.x, (f32) sPowerMeterHUD.y, 0);
 +    if (gGlobalTimer == sPowerMeterLastRenderTimestamp + 1) {
 +        interpolatedY = (sPowerMeterLastY + sPowerMeterHUD.y) / 2.0f;
@@ -1157,19 +1158,19 @@ index 8c7de52..78f892f 100644
 +    sPowerMeterLastY = sPowerMeterHUD.y;
 +    sPowerMeterLastRenderTimestamp = gGlobalTimer;
 +    sPowerMeterDisplayListPos = gDisplayListHead;
-@@ -268,0 +309,3 @@ void render_hud_mario_lives(void) {
+@@ -268,0 +310,3 @@ void render_hud_mario_lives(void) {
 +#ifndef TARGET_N64
 +    if (!hud_model_player(GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(22), HUD_TOP_Y, gHudDisplay.lives, gHudDisplay.wedges))
 +#endif
-@@ -277,0 +321,3 @@ void render_hud_coins(void) {
+@@ -277,0 +322,3 @@ void render_hud_coins(void) {
 +#ifndef TARGET_N64
 +    if (!hud_model_coin(168, HUD_TOP_Y, gHudDisplay.coins))
 +#endif
-@@ -303,0 +350,3 @@ void render_hud_stars(void) {
+@@ -303,0 +351,3 @@ void render_hud_stars(void) {
 +#ifndef TARGET_N64
 +    if (!hud_model_star(GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(HUD_STARS_X), HUD_TOP_Y, gHudDisplay.stars))
 +#endif
-@@ -416,0 +466,387 @@ void render_hud_camera_status(void) {
+@@ -416,0 +467,398 @@ void render_hud_camera_status(void) {
 +#ifndef TARGET_N64
 +enum WeatherHudIcon {
 +    WICON_SUN = 0,
@@ -1481,7 +1482,9 @@ index 8c7de52..78f892f 100644
 +
 +static void render_hud_weather_clock(void) {
 +    if (!configWeatherHud || gMenuMode != MENU_MODE_NONE || !gSceneEffects.valid
-+        || !gSceneEffects.open_sky || gSceneEffects.underwater) {
++        || !gSceneEffects.open_sky || gSceneEffects.underwater
++        || gSceneEffects.particles.weather == SCENE_WEATHER_EMBERS
++        || gCurrLevelNum == LEVEL_LLL || gCurrLevelNum == LEVEL_BITFS || gCurrLevelNum == LEVEL_BOWSER_2) {
 +        return;
 +    }
 +    init_weather_icons();
@@ -1495,9 +1498,17 @@ index 8c7de52..78f892f 100644
 +    s16 pillW = showClock ? 56 : 22;
 +    s16 pillH = 20;
 +
++    // Reset viewport scissor & ortho projection cleanly so previous/subsequent HUD draws never interfere
++    gDPSetScissor(gDisplayListHead++, G_SC_NON_INTERLACE, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
++    create_dl_ortho_matrix();
++    gDPPipeSync(gDisplayListHead++);
++    gDPSetAlphaCompare(gDisplayListHead++, G_AC_NONE);
++    gDPSetTexturePersp(gDisplayListHead++, G_TP_NONE);
++    gSPClearGeometryMode(gDisplayListHead++, G_LIGHTING | G_CULL_BOTH | G_ZBUFFER | G_FOG | G_TEXTURE_GEN | G_TEXTURE_GEN_LINEAR);
++
 +    // Subtle dark glass pill with faint top/outer rim highlight
-+    draw_hud_rounded_pill(x0 - 1, y0 - 1, pillW + 2, pillH + 2, 220, 235, 255, 42);
-+    draw_hud_rounded_pill(x0, y0, pillW, pillH, 12, 18, 30, 128);
++    draw_hud_rounded_pill(x0 - 1, y0 - 1, pillW + 2, pillH + 2, 220, 235, 255, 58);
++    draw_hud_rounded_pill(x0, y0, pillW, pillH, 12, 18, 30, 142);
 +
 +    // 32x32 RGBA32 supersampled weather icon rendered cleanly as a 16x16 ortho quad
 +    Vtx *iv = alloc_display_list(4 * sizeof(*iv));
@@ -1515,16 +1526,10 @@ index 8c7de52..78f892f 100644
 +        gDPSetCombineMode(gDisplayListHead++, G_CC_DECALRGBA, G_CC_DECALRGBA);
 +        gDPSetRenderMode(gDisplayListHead++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
 +        gSPTexture(gDisplayListHead++, 0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_ON);
-+        gDPSetTextureImage(gDisplayListHead++, G_IM_FMT_RGBA, G_IM_SIZ_32b, 1, sWeatherIcons[icon]);
-+        gDPSetTile(gDisplayListHead++, G_IM_FMT_RGBA, G_IM_SIZ_32b, 0, 0, G_TX_LOADTILE, 0,
-+                   G_TX_CLAMP, 5, G_TX_NOLOD, G_TX_CLAMP, 5, G_TX_NOLOD);
-+        gDPLoadSync(gDisplayListHead++);
-+        gDPLoadBlock(gDisplayListHead++, G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_32b_BYTES));
-+        gDPPipeSync(gDisplayListHead++);
-+        gDPSetTile(gDisplayListHead++, G_IM_FMT_RGBA, G_IM_SIZ_32b, 8, 0, G_TX_RENDERTILE, 0,
-+                   G_TX_CLAMP, 5, G_TX_NOLOD, G_TX_CLAMP, 5, G_TX_NOLOD);
-+        gDPSetTileSize(gDisplayListHead++, G_TX_RENDERTILE, 0, 0,
-+                       (32 - 1) << G_TEXTURE_IMAGE_FRAC, (32 - 1) << G_TEXTURE_IMAGE_FRAC);
++        gDPLoadTextureBlock(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(sWeatherIcons[icon]),
++                            G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 32, 0,
++                            G_TX_CLAMP | G_TX_NOMIRROR, G_TX_CLAMP | G_TX_NOMIRROR,
++                            5, 5, G_TX_NOLOD, G_TX_NOLOD);
 +        gSPVertex(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(iv), 4, 0);
 +        gSP2Triangles(gDisplayListHead++, 0, 1, 2, 0, 0, 2, 3, 0);
 +        gSPTexture(gDisplayListHead++, 0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_OFF);
@@ -1553,11 +1558,18 @@ index 8c7de52..78f892f 100644
 +        print_generic_string((s16) tx, (s16) ty, encoded);
 +        gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
 +        gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);
++    } else {
++        gDPPipeSync(gDisplayListHead++);
++        gDPSetCombineMode(gDisplayListHead++, G_CC_SHADE, G_CC_SHADE);
++        gDPSetRenderMode(gDisplayListHead++, G_RM_AA_ZB_OPA_SURF, G_RM_AA_ZB_OPA_SURF2);
++        gSPSetGeometryMode(gDisplayListHead++, G_LIGHTING | G_SHADING_SMOOTH);
++        gDPSetTextureFilter(gDisplayListHead++, G_TF_BILERP);
 +    }
++    gDPSetTexturePersp(gDisplayListHead++, G_TP_PERSP);
 +}
 +#endif
 +
-@@ -428,0 +865,29 @@ void render_hud(void) {
+@@ -428,0 +877,29 @@ void render_hud(void) {
 +#ifndef TARGET_N64
 +    if (options_menu_is_open() || photo_mode_active()) {
 +        return; // The coins would be on its title, or cluttering photo mode
@@ -1587,7 +1599,7 @@ index 8c7de52..78f892f 100644
 +    }
 +#endif
 +
-@@ -453,0 +919,24 @@ void render_hud(void) {
+@@ -453,0 +931,25 @@ void render_hud(void) {
 +#ifndef TARGET_N64
 +        if (configSpeedrunTimer) {
 +            static u32 sRunFrames;
@@ -1607,12 +1619,13 @@ index 8c7de52..78f892f 100644
 +            print_text(tx + 58, 16, "\"");
 +            print_text_fmt_int(tx + 68, 16, "%02d", (s32) cs);
 +        }
++        render_hud_weather_clock();
 +        if (hideCounters) {
 +            return;
 +        }
 +#endif
 +
-@@ -459,0 +949,10 @@ void render_hud(void) {
+@@ -459,0 +962,10 @@ void render_hud(void) {
 +#ifndef TARGET_N64
 +            if (configRedCoinsHud && gRedCoinsCollected > 0 && gMenuMode == MENU_MODE_NONE) {
 +                s32 ry = HUD_TOP_Y - 26;
@@ -1623,11 +1636,6 @@ index 8c7de52..78f892f 100644
 +                print_text_fmt_int(GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(54), ry, "%d", gRedCoinsCollected);
 +            }
 +#endif
-@@ -474,0 +974,4 @@ void render_hud(void) {
-+#ifndef TARGET_N64
-+        render_hud_weather_clock();
-+#endif
-+
 diff --git a/src/game/ingame_menu.c b/src/game/ingame_menu.c
 index 6bf1673..e7aeaec 100644
 --- a/src/game/ingame_menu.c
