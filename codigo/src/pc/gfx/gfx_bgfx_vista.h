@@ -857,8 +857,9 @@ static void draw_world_beyond(const float sky_u[13][4]) {
     u[5][2] = t;
     u[5][3] = (float) biome;
     u[6][0] = sky_center;
+    // Biome 6 (TTM/THI ocean archipelago): allow translucent rippled water-reflection / shoreline blend down to l.p = -0.026!
     if (biome == 6) {
-        u[6][1] = -0.002f;
+        u[6][1] = -0.026f;
         u[6][2] = 1.0f;
     } else if (biome == 5) {
         u[6][1] = -0.012f;
@@ -1059,9 +1060,10 @@ static void draw_world_beyond(const float sky_u[13][4]) {
                 vista_push(waterfalls, &nFalls, ix, horY + h * 0.58f, iz, w * 0.24f, h * 0.26f, faceYaw, 0.0f, 0.0f,
                            0.72f, 0.88f, 0.98f, 8, 0.96f, 0.98f, 1.00f, 0.78f);
             }
-            vista_push(mountains, &nMtn, ix, horY - 250.0f, iz, w, h, a + 0.8f * k, 0.0f, 0.0f,
-                       0.20f + 0.06f * tone, 0.46f + 0.06f * tone, 0.22f + 0.05f * tone, 0,
-                       0.38f + 0.04f * tone, 0.37f + 0.04f * tone, 0.38f + 0.05f * tone, snowAmt);
+            // Embedded deeply into the sea (-900u) so the shoreline & rippled reflection seamlessly meet the ocean!
+            vista_push(mountains, &nMtn, ix, horY - 900.0f, iz, w, h, a + 0.8f * k, 0.0f, 0.0f,
+                       0.18f + 0.05f * tone, 0.48f + 0.06f * tone, 0.24f + 0.05f * tone, 0,
+                       0.34f + 0.04f * tone, 0.40f + 0.04f * tone, 0.42f + 0.05f * tone, snowAmt);
         }
         // Subtle distant high floating island with waterfall far over the open sea
         {
@@ -1200,7 +1202,14 @@ static void draw_world_beyond(const float sky_u[13][4]) {
     }
 
     // Pass 1: Opaque sculpted 3D distant terrain, villages, floating islands & interconnected landmarks
-    submit_vista_opaque(VISTA_MESH_MOUNTAIN,    mountains,   nMtn,      u);
+    // In Ocean Archipelago (biome == 6), enable alpha-blending on mountains so the coastal shoreline &
+    // subtle rippled ocean reflection melt seamlessly into the painted sea with ZERO sharp cut line!
+    if (biome == 6) {
+        submit_vista_mesh_state(VISTA_MESH_MOUNTAIN, mountains, nMtn, u,
+            BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_CULL_CW | BGFX_STATE_BLEND_ALPHA | BGFX_STATE_MSAA);
+    } else {
+        submit_vista_opaque(VISTA_MESH_MOUNTAIN, mountains, nMtn, u);
+    }
     submit_vista_opaque(VISTA_MESH_FOOTHILL,    foothills,   nFoot,     u);
     submit_vista_opaque(VISTA_MESH_SPIRAL_PEAK, spiralPeaks, nSpiral,   u);
     submit_vista_opaque(VISTA_MESH_TOAD_HOUSE,  houses,      nHouses,   u);

@@ -88,18 +88,34 @@ void main()
 
 	if (kind == 0)
 	{
-		// === FAR SCULPTED ALPINE MOUNTAINS (craggy rock ribs, pine valleys & wind-sculpted snow) ===
+		// === FAR SCULPTED ALPINE & OCEAN-ISLAND MOUNTAINS (zero horizontal stripes!) ===
 		float elev = saturate(lp.y);
-		float slope_flat = smoothstep(0.34, 0.78, n.y);
-		// Stratified alpine granite with dramatic dark rock gullies & crevices
-		float rock_strata = 0.78 + 0.22 * sin(world.y * 0.0075 + fbm_macro * 5.5);
-		vec3 cliff_col = accent * rock_strata * mix(0.72, 1.14, fbm_fine * 0.65 + fbm_detail * 0.35);
-		vec3 forest_col = primary * mix(0.68, 1.16, fbm_detail * 0.55 + fbm_fine * 0.45);
-		// Wooded pine tree-line along lower third, craggy bare rock cliffs above
-		float tree_line = (1.0 - smoothstep(0.22, 0.56, elev + (fbm_macro - 0.5) * 0.20)) * smoothstep(0.28, 0.64, n.y);
-		albedo = mix(cliff_col, forest_col, tree_line);
+		float slope_flat = smoothstep(0.32, 0.78, n.y);
+		// Organic 3D-warped alpine granite & mossy cliffs (replaces periodic sin() zebra bands!)
+		float rock_grain = vista_fbm(world.xz * 0.0011 + vec2(world.y * 0.0014, -world.y * 0.0009));
+		float rock_var = mix(0.76, 1.16, rock_grain * 0.65 + fbm_detail * 0.35);
+		vec3 cliff_col = accent * rock_var;
+		vec3 forest_col = primary * mix(0.74, 1.18, fbm_detail * 0.55 + fbm_fine * 0.45);
+		// Organic forested valleys climbing high up gentler slopes; rock exposed naturally on steeper crags
+		float is_ocean_island = (biome_id > 5.5) ? 1.0 : 0.0;
+		float tree_top = mix(0.62, 0.86, is_ocean_island);
+		float organic_warp = (fbm_macro - 0.5) * 0.34 + (fbm_fine - 0.5) * 0.16;
+		float tree_line = (1.0 - smoothstep(0.24, tree_top, elev + organic_warp)) * smoothstep(0.22, 0.60, n.y + (fbm_fine - 0.5) * 0.18);
+		albedo = mix(cliff_col, forest_col, saturate(tree_line));
 
-		// Organic wind-blown snow on upper crests & ledges (steep granite cliffs show dark ribs through the snow!)
+		// On Ocean Archipelago islands (TTM/THI), blend a natural warm sandy/rocky coast & delicate surf right at sea level!
+		if (is_ocean_island > 0.5)
+		{
+			float coast_sand = (1.0 - smoothstep(0.002, 0.022, sky_lp)) * smoothstep(-0.004, 0.006, sky_lp);
+			vec3 sand_col = mix(vec3(0.76, 0.70, 0.54), vec3(0.62, 0.60, 0.56), fbm_detail);
+			albedo = mix(albedo, sand_col, coast_sand * 0.48);
+			// Gentle shimmering white sea-foam right along the waterline
+			float surf_wave = 0.5 + 0.5 * sin(world.x * 0.0022 + world.z * 0.0019 + sky_time * 1.4 + fbm_fine * 4.0);
+			float surf = (1.0 - smoothstep(0.0, 0.009, abs(sky_lp - 0.002))) * (0.35 + 0.65 * surf_wave);
+			albedo = mix(albedo, vec3(0.92, 0.96, 1.0), surf * 0.52);
+		}
+
+		// Organic wind-blown snow on upper crests & ledges
 		float snow_strength = max(extra, snows * 1.45);
 		if (snow_strength > 0.05)
 		{
@@ -108,7 +124,6 @@ void main()
 			float height_snow = smoothstep(snow_line + drift - 0.08, snow_line + drift + 0.12, elev);
 			float ledge_snow = smoothstep(0.42, 0.76, n.y + (fbm_detail - 0.5) * 0.22);
 			float snow_mask = saturate(height_snow * mix(ledge_snow, 1.0, smoothstep(0.88, 0.99, elev)));
-			// Subtle cool blue-white snow shadow contrast so peaks read as sculpted 3D alpine rock, not flat paper!
 			vec3 snow_col = mix(vec3(0.76, 0.84, 0.94), vec3(0.96, 0.98, 1.0), slope_flat * 0.6 + fbm_detail * 0.4);
 			albedo = mix(albedo, snow_col, snow_mask);
 			spec = snow_mask * 0.14;
@@ -514,12 +529,26 @@ void main()
 	}
 
 	// Warm glowing Toad Town & watchtower windows shine cleanly through dusk, rain & night mist!
-	float hor_shore = (shore_mist > 0.01) ? (1.0 - smoothstep(clip_lp, clip_lp + 0.038, sky_lp)) * shore_mist * 0.52 : 0.0;
-	float final_fog = saturate(max(max(fog_amt + base_mist, mist_override), hor_shore));
+	float hor_shore = (shore_mist > 0.01) ? (1.0 - smoothstep(0.0, 0.055, sky_lp)) * shore_mist * 0.56 : 0.0;
+	// On distant Ocean Archipelago islands (TTM/THI), match the dreamy aerial blue haze of the sea horizon!
+	float ocean_haze = (biome_id > 5.5 && kind == 0) ? 0.24 * (1.0 - 0.45 * night) : 0.0;
+	float final_fog = saturate(max(max(fog_amt + base_mist + ocean_haze, mist_override), hor_shore));
 	final_fog *= (1.0 - 0.72 * saturate(emissive));
 
 	vec3 final_col = mix(lit_col, atmo_col, final_fog);
 	// Translucent waterfalls fade softly in heavy storm fog as well so they stay deeply atmospheric
 	float final_alpha = (kind == 8) ? (out_alpha * (1.0 - 0.38 * storm)) : 1.0;
+
+	// Ocean Archipelago shoreline integration: right below sky_lp == 0, smoothly fade into a rippled
+	// sea-surface water reflection instead of a razor-sharp horizontal cut!
+	if (biome_id > 5.5 && kind == 0 && sky_lp < 0.004)
+	{
+		float sub = saturate((0.004 - sky_lp) / 0.028); // 0 at waterline -> 1 at bottom of reflection
+		float ripple = 0.5 + 0.5 * sin(sky_lp * 280.0 - sky_time * 3.2 + fbm_fine * 8.0);
+		vec3 sea_tint = mix(vec3(0.04, 0.26, 0.68), atmo_col * 0.55, saturate(storm * 0.75 + night * 0.85));
+		final_col = mix(final_col * 0.82, sea_tint, saturate(0.45 + 0.45 * sub));
+		final_alpha = (1.0 - smoothstep(0.0, 1.0, sub)) * mix(0.68, 0.96, ripple) * (1.0 - 0.35 * sub);
+	}
+
 	gl_FragColor = vec4(saturate(final_col), final_alpha);
 }
