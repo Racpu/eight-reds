@@ -305,6 +305,38 @@ static void collect_local_lamps(struct SceneDay *day, s32 startSlot, f32 nightBo
 }
 
 static void update_atmosphere_extras(const struct SceneDay *day) {
+    // 3D "World Beyond" Mushroom Kingdom distant scenery biome
+    if (!gSceneEffects.underwater && gCurrentArea != NULL) {
+        switch (gCurrLevelNum) {
+            case LEVEL_CASTLE_GROUNDS:
+                gSceneEffects.vista_biome = 1; // Mushroom Kingdom hills, Toad Town houses, towers, islands & balloons
+                break;
+            case LEVEL_BOB:
+            case LEVEL_THI:
+            case LEVEL_JRB:
+            case LEVEL_TTM:
+                gSceneEffects.vista_biome = gCurrAreaIndex <= 2 ? 2 : 0; // Mario hills, floating islands & distant towers
+                break;
+            case LEVEL_WF:
+            case LEVEL_RR:
+            case LEVEL_TOTWC:
+            case LEVEL_WMOTR:
+                gSceneEffects.vista_biome = 3; // Floating Sky Kingdom islands, towers, airship & balloons
+                break;
+            case LEVEL_CCM:
+            case LEVEL_SL:
+                gSceneEffects.vista_biome = gCurrAreaIndex == 1 ? 4 : 0; // Snowy Mario peaks, ice spires & cozy chalets
+                break;
+            case LEVEL_SSL:
+                gSceneEffects.vista_biome = gCurrAreaIndex == 1 ? 5 : 0; // Monumental desert pyramids, obelisks & arches
+                break;
+            default:
+                gSceneEffects.vista_biome = 0;
+                break;
+        }
+    } else {
+        gSceneEffects.vista_biome = 0;
+    }
     // Castle interior: Grand Hall skylight sunbeam + Stained Glass projection + polished marble reflections
     if (configBloom && gCurrLevelNum == LEVEL_CASTLE && !gSceneEffects.underwater) {
         gSceneEffects.castle_sun[0] = -1023.0f;

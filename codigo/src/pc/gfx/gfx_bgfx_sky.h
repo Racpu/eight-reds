@@ -90,12 +90,8 @@ static void gfx_bgfx_draw_sky(int background) {
         u[8][3] = day->own_haze * (1.0f - day->night);
         memcpy(u[9], day->moon, sizeof(day->moon));
     }
-    // Distant 3D mountain horizons & moving high-altitude cloud sea ("The World Beyond")
-    u[10][3] = background == 0 ? 1.0f
-             : background == 4 ? 2.0f
-             : background == 5 ? 3.0f
-             : (background == 3 || background == 8) ? 4.0f
-             : 0.0f;
+    // Moving cloud sea below high-altitude floating stages (WF, TTM, RR, Wing Cap)
+    u[10][3] = (background == 3 || background == 8) ? 1.0f : 0.0f;
     // Natural rainbow after rain showers (while puddles glisten and sun returns) or during light sunshowers
     if (scene->open_sky && scene->snow <= 0.0f && configRain && configWeather != 1 && day->night < 0.38f) {
         const float day_vis = fmaxf(0.0f, 1.0f - day->night / 0.38f);
@@ -119,6 +115,7 @@ static void gfx_bgfx_draw_sky(int background) {
     draw_screen(sSky.programs[kind], BGFX_STATE_WRITE_RGB | BGFX_STATE_MSAA | (kind == SKY_BLACK_TREES
         ? BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_DST_COLOR, BGFX_STATE_BLEND_SRC_ALPHA)
         : BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ONE, BGFX_STATE_BLEND_INV_SRC_ALPHA)));
+    draw_world_beyond();
 }
 
 /* What shines at night: the windows of the castle, with their light on the walls, and fireflies */

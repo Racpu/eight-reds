@@ -539,6 +539,7 @@ static const float *read_vertex(const float *in, struct Vertex *out) {
 }
 
 #include "gfx_bgfx_plants.h"
+#include "gfx_bgfx_vista.h"
 #include "gfx_bgfx_sky.h"
 #include "gfx_bgfx_effects.h"
 #include "gfx_bgfx_particles.h"
@@ -597,6 +598,7 @@ static void create_resources(enum Renderer renderer) {
     init_grass(renderer);
     init_railings(renderer);
     init_trees(renderer);
+    init_vista(renderer);
     init_sky(renderer);
     init_effects(renderer);
     init_particles(renderer);
