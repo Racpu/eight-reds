@@ -97,7 +97,10 @@ void main()
 		cover = saturate((leaf.a - 0.5) / edge + 0.5);
 		if (cover * SAMPLES < 0.5) discard;
 
-		face = dot(face, view) < 0.0 ? -face : face;
+		// Keep world-stable outward face orientation for sun lighting & snow so leaves NEVER snap lit/shadowed when Mario moves!
+		vec3 shade_face = dot(face, n) < 0.0 ? -face : face;
+		float view_align = abs(dot(face, view));
+		vec3 view_face = dot(face, view) < 0.0 ? -face : face;
 		vec3 light_color = vec3(0.46, 0.76, 0.16);
 		vec3 dark_color = vec3(0.10, 0.31, 0.04);
 		if (part == 1 || part == 5)
@@ -120,21 +123,21 @@ void main()
 		color = mix(color, vec3(0.60, 0.42, 0.17) * (0.4 + 0.8 * leaf.r), v_leaf.w);
 
 		float open_here = open_part * (part == 2 ? 0.38 + 0.62 * smoothstep(0.05, 0.75, uv.y) : 1.0);
-		float toward = dot(normalize(n * 0.75 + face * 0.35), SUN);
+		float toward = dot(normalize(n * 0.75 + shade_face * 0.35), SUN);
 		float direct = smoothstep(-0.35, 0.95, toward) * smoothstep(0.15, 0.95, open_here) * dull;
 		vec3 light = mix(vec3(0.50, 0.57, 0.50), vec3(0.64, 0.68, 0.66), n.y * 0.5 + 0.5) * (0.42 + 0.68 * open_here) + vec3(1.0, 0.93, 0.78) * 0.80 * direct;
 		// The sun shines through the leaves
 		float through = pow(saturate(dot(-view, SUN)), 3.0) * leaf.b * open_here * dull;
 		light += vec3(0.75, 0.95, 0.25) * 0.8 * through;
 		color *= light;
-		// Wet leaves are darker but shine
+		// Wet leaves are darker but shine (smoothly attenuated at grazing edge so specular never snaps!)
 		color *= 1.0 - 0.20 * RAIN;
-		float shine = pow(saturate(dot(normalize(face + 0.4 * n), normalize(view + SUN))), mix(18.0, 40.0, RAIN));
+		float shine = pow(saturate(dot(normalize(view_face + 0.4 * n), normalize(view + SUN))), mix(18.0, 40.0, RAIN)) * smoothstep(0.05, 0.35, view_align);
 		color += vec3(0.85, 0.95, 1.0) * shine * open_here * (part == 2 ? 0.05 : 0.10) * (1.0 + 2.6 * RAIN);
 		color = mix(color, vec3(0.80, 0.62, 0.38) * (0.35 + 0.6 * dot(light, vec3_splat(0.4))), 0.28 * DUST);
 
 		// Snow stays on what lies flat, more on the tops, and hides the green only where the twigs are dense
-		float above = smoothstep(0.05, 0.6, face.y) * 0.75 + 0.25 * smoothstep(-0.2, 0.7, n.y);
+		float above = smoothstep(0.05, 0.6, shade_face.y) * 0.75 + 0.25 * smoothstep(-0.2, 0.7, n.y);
 		float drift = 0.5 + 0.9 * noise3(world / 26.0);
 		float held = part == 2 ? smoothstep(0.25, 0.75, leaf.g + 0.35 * (SNOW - 0.6)) : smoothstep(0.1, 0.8, leaf.g);
 		float snow = saturate(SNOW * above * drift * held * 1.25 * smoothstep(0.1, 0.6, open_here));

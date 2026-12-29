@@ -14,6 +14,7 @@ struct SmoothTriangle {
     float neighbors[4][3]; // Normals of the faces behind them, or 0
     float distances[3][4]; // From each corner to each edge
     float seams[4];        // How much brighter each color is behind each edge, see pack_seam in smooth_edges.c. 0 without a seam.
+    float boundary_mask;   // Bitmask (0..15) of edges[0..3] that are non-coplanar boundaries (walls, cliffs, slopes, ledges)
 };
 
 // What a triangle looks like, or its texture is NULL when it's not known or has nothing to do with the ones next to it

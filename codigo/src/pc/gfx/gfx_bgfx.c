@@ -25,6 +25,13 @@
 #include "../configfile.h"
 #include "../graphics_options.h"
 #include "gfx_bgfx.h"
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#endif
+
+extern bool photo_mode_take_screenshot(char *path, size_t size);
+#include "gfx_pc.h"
 #ifdef __APPLE__
 #include "gfx_bgfx_shaders_mtl.h"
 #else
@@ -55,7 +62,7 @@ struct Vertex {
 
 // What gfx_pc.c adds to each vertex: its position, its smooth normal, and for the whole triangle the normal, the camera, the
 // sun and the normals of 4 neighbors. Then the distances to 4 edges and the seams there.
-#define SURFACE_FLOATS 35
+#define SURFACE_FLOATS 36
 #define SURFACE_OF_TRIANGLE 21 // From the normal to the last neighbor
 
 // For surfaces with relief. In the order of the attributes in create_resources.
@@ -143,7 +150,7 @@ static float sTime;         // In seconds
 static bgfx_vertex_layout_t sLayout, sMaterialLayout, sObjectLayout;
 static bgfx_program_handle_t sGameProgram, sDecalProgram, sMaterialProgram;
 static bgfx_uniform_handle_t sTexUniforms[2], sColorUniform, sAlphaUniform, sOptionsUniform, sFrameUniform;
-static bgfx_uniform_handle_t sMaterialTextures[6], sPartsUniform, sMaterialUniform;
+static bgfx_uniform_handle_t sMaterialTextures[6], sPartsUniform, sMaterialUniform, sRipplesUniform;
 
 static int sDrawScissor[4]; // Inside the window, from the upper left corner
 static float sGrassPlace[4]; // Of the object: x and z, then the cosine and sine of its turn
@@ -181,9 +188,120 @@ static bool on_cache_read(bgfx_callback_interface_t *self, uint64_t id, void *da
 static void on_cache_write(bgfx_callback_interface_t *self, uint64_t id, const void *data, uint32_t size) {
     (void) self, (void) id, (void) data, (void) size;
 }
+static void png_put_be32(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t) (v >> 24);
+    p[1] = (uint8_t) (v >> 16);
+    p[2] = (uint8_t) (v >> 8);
+    p[3] = (uint8_t) v;
+}
+
+static uint32_t png_crc32(uint32_t crc, const uint8_t *buf, size_t len) {
+    crc ^= 0xFFFFFFFFu;
+    for (size_t i = 0; i < len; i++) {
+        crc ^= buf[i];
+        for (int b = 0; b < 8; b++) {
+            crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+        }
+    }
+    return crc ^ 0xFFFFFFFFu;
+}
+
+static void png_write_chunk(FILE *f, const char type[4], const uint8_t *data, uint32_t len) {
+    uint8_t head[8], tail[4];
+    png_put_be32(head, len);
+    memcpy(head + 4, type, 4);
+    fwrite(head, 1, 8, f);
+    if (len > 0) {
+        fwrite(data, 1, len, f);
+    }
+    uint32_t crc = png_crc32(0, head + 4, 4);
+    if (len > 0) {
+        crc = png_crc32(crc, data, len);
+    }
+    png_put_be32(tail, crc);
+    fwrite(tail, 1, 4, f);
+}
+
 static void on_screen_shot(bgfx_callback_interface_t *self, const char *path, uint32_t width, uint32_t height, uint32_t pitch,
                            bgfx_texture_format_t format, const void *data, uint32_t size, bool yflip) {
-    (void) self, (void) path, (void) width, (void) height, (void) pitch, (void) format, (void) data, (void) size, (void) yflip;
+    (void) self, (void) size;
+    if (path == NULL || data == NULL || width == 0 || height == 0) {
+        return;
+    }
+#ifdef _WIN32
+    _mkdir("screenshots");
+#else
+    mkdir("screenshots", 0755);
+#endif
+    FILE *f = fopen(path, "wb");
+    if (f == NULL) {
+        return;
+    }
+    static const uint8_t sig[8] = { 137, 80, 78, 71, 13, 10, 26, 10 };
+    fwrite(sig, 1, 8, f);
+    uint8_t ihdr[13];
+    png_put_be32(ihdr, width);
+    png_put_be32(ihdr + 4, height);
+    ihdr[8] = 8; // 8-bit RGB
+    ihdr[9] = 2; // Truecolor RGB
+    ihdr[10] = ihdr[11] = ihdr[12] = 0;
+    png_write_chunk(f, "IHDR", ihdr, 13);
+
+    const bool bgra = format == BGFX_TEXTURE_FORMAT_BGRA8;
+    const size_t row_bytes = (size_t) width * 3 + 1;
+    const size_t raw_size = row_bytes * (size_t) height;
+    const size_t num_blocks = (raw_size + 65534) / 65535;
+    const size_t zlib_size = 2 + raw_size + num_blocks * 5 + 4;
+    uint8_t *zbuf = malloc(zlib_size);
+    uint8_t *row = malloc(row_bytes);
+    if (zbuf != NULL && row != NULL) {
+        size_t pos = 0, block_rem = 0, raw_rem = raw_size;
+        uint32_t s1 = 1, s2 = 0;
+        zbuf[pos++] = 0x78;
+        zbuf[pos++] = 0x01;
+        for (uint32_t y = 0; y < height; y++) {
+            uint32_t sy = yflip ? (height - 1 - y) : y;
+            const uint8_t *src = (const uint8_t *) data + (size_t) sy * pitch;
+            row[0] = 0; // Filter None
+            for (uint32_t x = 0; x < width; x++) {
+                row[1 + x * 3 + 0] = src[x * 4 + (bgra ? 2 : 0)];
+                row[1 + x * 3 + 1] = src[x * 4 + 1];
+                row[1 + x * 3 + 2] = src[x * 4 + (bgra ? 0 : 2)];
+            }
+            size_t off = 0;
+            while (off < row_bytes) {
+                if (block_rem == 0) {
+                    size_t blk = raw_rem > 65535 ? 65535 : raw_rem;
+                    zbuf[pos++] = (raw_rem <= 65535) ? 0x01 : 0x00;
+                    zbuf[pos++] = (uint8_t) (blk & 0xFF);
+                    zbuf[pos++] = (uint8_t) ((blk >> 8) & 0xFF);
+                    zbuf[pos++] = (uint8_t) ((~blk) & 0xFF);
+                    zbuf[pos++] = (uint8_t) (((~blk) >> 8) & 0xFF);
+                    block_rem = blk;
+                }
+                size_t chunk = row_bytes - off;
+                if (chunk > block_rem) {
+                    chunk = block_rem;
+                }
+                memcpy(zbuf + pos, row + off, chunk);
+                for (size_t k = 0; k < chunk; k++) {
+                    s1 = (s1 + row[off + k]) % 65521u;
+                    s2 = (s2 + s1) % 65521u;
+                }
+                pos += chunk;
+                off += chunk;
+                block_rem -= chunk;
+                raw_rem -= chunk;
+            }
+        }
+        png_put_be32(zbuf + pos, (s2 << 16) | s1);
+        pos += 4;
+        png_write_chunk(f, "IDAT", zbuf, (uint32_t) pos);
+    }
+    free(row);
+    free(zbuf);
+    png_write_chunk(f, "IEND", NULL, 0);
+    fclose(f);
 }
 static void on_capture_begin(bgfx_callback_interface_t *self, uint32_t width, uint32_t height, uint32_t pitch, bgfx_texture_format_t format, bool yflip) {
     (void) self, (void) width, (void) height, (void) pitch, (void) format, (void) yflip;
@@ -421,10 +539,12 @@ static const float *read_vertex(const float *in, struct Vertex *out) {
 }
 
 #include "gfx_bgfx_plants.h"
+#include "gfx_bgfx_vista.h"
 #include "gfx_bgfx_sky.h"
 #include "gfx_bgfx_effects.h"
 #include "gfx_bgfx_particles.h"
 #include "gfx_bgfx_objects.h"
+#include "gfx_bgfx_portal.h"
 
 static void set_textures(void);
 static void set_material(const struct HdMaterial *material);
@@ -464,6 +584,7 @@ static void create_resources(enum Renderer renderer) {
     }
     sPartsUniform = bgfx_create_uniform("u_parts", BGFX_UNIFORM_TYPE_VEC4, 4);
     sMaterialUniform = bgfx_create_uniform("u_material", BGFX_UNIFORM_TYPE_VEC4, 7);
+    sRipplesUniform = bgfx_create_uniform("u_ripples", BGFX_UNIFORM_TYPE_VEC4, MAX_PUDDLE_RIPPLES);
     sTexUniforms[0] = bgfx_create_uniform("s_tex0", BGFX_UNIFORM_TYPE_SAMPLER, 1);
     sTexUniforms[1] = bgfx_create_uniform("s_tex1", BGFX_UNIFORM_TYPE_SAMPLER, 1);
     sColorUniform = bgfx_create_uniform("u_color", BGFX_UNIFORM_TYPE_VEC4, 1);
@@ -477,10 +598,12 @@ static void create_resources(enum Renderer renderer) {
     init_grass(renderer);
     init_railings(renderer);
     init_trees(renderer);
+    init_vista(renderer);
     init_sky(renderer);
     init_effects(renderer);
     init_particles(renderer);
     init_objects(renderer);
+    init_portal(renderer);
     init_bars(renderer);
 }
 
@@ -760,21 +883,55 @@ static void set_material(const struct HdMaterial *material) {
         values[2][1] = texture->wrap[0];
         values[2][2] = texture->wrap[1];
     }
-    // Objects stay dry, because they move. Only what is soft can turn to mud, like the hills where grass grows on them.
+    float world_up[3];
+    gfx_pc_world_up(world_up);
+    const bool is_object = gfx_pc_is_object();
+    const bool wood_planks = material->colors[0] != NULL && strstr(material->colors[0]->path, "planks") != NULL;
+    values[2][3] = world_up[0];
+    values[3][2] = world_up[1];
+    values[3][3] = world_up[2];
+    // Moving objects (like tilting wooden bridges) and slatted wooden planks do not hold standing puddles,
+    // though they still receive wet sheen and downhill water runoff when tilted or rained on.
+    if (gSceneEffects.open_sky) {
+        mirrored_sky(values[5]);
+    }
+    const bool is_snow_surface = (texture->ground == GROUND_SNOW || texture->lawn == 5);
+    if (is_snow_surface) {
+        values[5][3] = gSceneEffects.snow > 0.0f ? gSceneEffects.snow : 0.85f;
+    } else if (gSceneEffects.open_sky && gSceneEffects.snow > 0.0f && material->mode != 4) {
+        // Negative flag tells material.sh this non-snow cliff/roof sits in a snow level (natural snow dusting on ledges!)
+        values[5][3] = -gSceneEffects.snow;
+    }
     if (gSceneEffects.open_sky && material->mode != 4 && sScene.caster == 0) {
         const bool soil = texture->ground == GROUND_GRASS || texture->ground == GROUND_EARTH
                           || (texture->ground == GROUND_UNKNOWN && material == texture->overgrown);
-        values[4][0] = gSceneEffects.puddles;
-        values[4][1] = soil ? gSceneEffects.mud : 0.0f;
+        float flat_obj = fminf(fmaxf((world_up[1] - 0.986f) / 0.010f, 0.0f), 1.0f);
+        bool allow_pools = !is_object && !wood_planks;
+        values[4][0] = allow_pools ? gSceneEffects.puddles * flat_obj : 0.0f;
+        values[4][1] = allow_pools && soil ? gSceneEffects.mud * flat_obj : 0.0f;
         values[4][2] = gSceneEffects.chosen_pools;
-        if (values[4][0] > 0.0f || values[4][1] > 0.0f) {
-            mirrored_sky(values[5]);
+        values[4][3] = gSceneEffects.puddles;
+        if (values[4][0] > 0.0f || values[4][1] > 0.0f || values[4][3] > 0.0f || gSceneEffects.wetness > 0.0f) {
             for (int i = 0; i < 2; i++) {
                 values[6][i] = gSceneEffects.camera[2 * i];
                 values[6][2 + i] = gSceneEffects.day.light_from[2 * i];
             }
             set_pools();
         }
+    }
+    {
+        float ripples[MAX_PUDDLE_RIPPLES][4] = { { 0 } };
+        const float back = gSceneEffects.particles.halfway ? (0.5f / 30.0f) : 0.0f;
+        for (int i = 0; i < MAX_PUDDLE_RIPPLES; i++) {
+            const struct PuddleRipple *r = &gSceneEffects.puddle_ripples[i];
+            if (r->strength > 0.0f && r->age > 0.0f) {
+                ripples[i][0] = r->x;
+                ripples[i][1] = r->z;
+                ripples[i][2] = fmaxf(r->age - back, 0.001f);
+                ripples[i][3] = r->strength;
+            }
+        }
+        bgfx_set_uniform(sRipplesUniform, ripples, MAX_PUDDLE_RIPPLES);
     }
     bgfx_set_uniform(sPartsUniform, parts, 4);
     bgfx_set_uniform(sMaterialUniform, values, 7);
@@ -879,6 +1036,7 @@ static void gfx_bgfx_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t 
             memcpy(m->of_triangle, in + 6, sizeof(m->of_triangle));
             memcpy(m->edges, in + 27, sizeof(m->edges));
             memcpy(m->seams, in + 31, sizeof(m->seams));
+            m->unused[0] = in[35];
             if (sDecal && i % 3 == 2) {
                 lift_triangle((float *) (buffer.data + (i - 2) * stride), (float *) (buffer.data + (i - 1) * stride), out->position);
             }
@@ -896,6 +1054,9 @@ static void gfx_bgfx_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t 
 
     if (flat == 0) {
         keep_for_shadow(&buffer, count, own);
+        if (!water && !sDecal && !special && (!sUseAlpha || cc->opt_alpha)) {
+            keep_for_sun_shadow(&buffer, count, own);
+        }
         return;
     }
     set_textures();
@@ -933,11 +1094,25 @@ static void gfx_bgfx_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t 
     bgfx_submit(sView, object != OBJECT_PLAIN ? sObjects.program : water ? sScene.water_program : material != NULL ? sMaterialProgram : sDecal ? sDecalProgram : sGameProgram, 0, BGFX_DISCARD_ALL);
 
     keep_for_shadow(&buffer, count, own);
+    if (!water && !sDecal && !special && (!sUseAlpha || cc->opt_alpha)) {
+        keep_for_sun_shadow(&buffer, count, own);
+    }
     if (configGrass != 0 && in_world && sDepthTest && own->lawn != 0) {
-        const bool meadow = gSceneEffects.chosen_pools && own->lawn == 1;
-        draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, false, false);
-        if (own->lawn == 2 || meadow) {
-            draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, true, meadow);
+        if (own->lawn <= 3) {
+            const int detail = own->lawn == 1 ? (gSceneEffects.chosen_pools ? 1 : 2) : 0;
+            draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, false, 0);
+            if (own->lawn == 2 || detail > 0) {
+                draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, true, detail);
+            }
+            if (detail > 0) {
+                // Sculpted 3D visible above-grass rock/pebble clusters across the whole level
+                draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, true, detail + 20);
+            }
+        } else if (own->lawn == 4 || own->lawn == 6) {
+            // Desert sand (lawn 4 -> 3) & Mountain ground (lawn 6 -> 5): sculpted 3D biome rocks
+            // Snow surfaces (lawn 5) stay completely clean powdery snow (no rocks or ice spikes!)
+            const int biome = own->lawn == 4 ? 3 : 5;
+            draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, true, biome + 20);
         }
     }
 }
@@ -987,7 +1162,11 @@ static void gfx_bgfx_finish_render(void) {
 
 void gfx_bgfx_present(void) {
     static int shown;
+    char shot_path[128];
 
+    if (photo_mode_take_screenshot(shot_path, sizeof(shot_path))) {
+        bgfx_request_screen_shot(sWindow, shot_path);
+    }
     bgfx_frame(BGFX_FRAME_NONE);
     if (shown < FRAMES_TO_TRUST && ++shown == FRAMES_TO_TRUST) {
         remove(STARTING_FILE);
@@ -1027,6 +1206,7 @@ struct GfxRenderingAPI gfx_bgfx_api = {
     .draw_tree = gfx_bgfx_draw_tree,
     .draw_sky = gfx_bgfx_draw_sky,
     .seam_color = gfx_bgfx_seam_color,
+    .add_world_shadow = gfx_bgfx_add_world_shadow,
     .wants_surface = true,
 };
 

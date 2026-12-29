@@ -28,16 +28,24 @@ static void look_up_cell(s32 x, s32 z, f32 top) {
     s32 column = x & (PARTICLE_CELLS - 1), row = z & (PARTICLE_CELLS - 1);
     struct ParticleCell *cell = &SCENE->cells[row][column];
     f32 px = (x + 0.5f) * PARTICLE_CELL_SIZE, pz = (z + 0.5f) * PARTICLE_CELL_SIZE;
-    struct Surface *floor;
+    struct Surface *floor, *ceil = NULL;
     f32 height = find_floor(px, top, pz, &floor), water = find_water_level(px, pz);
 
     cell->slope[0] = cell->slope[1] = 0.0f;
     cell->water = 0.0f;
     if (floor == NULL) {
         height = -20000.0f;
-    } else if (floor->normal.y > 0.3f) {
-        cell->slope[0] = -floor->normal.x / floor->normal.y;
-        cell->slope[1] = -floor->normal.z / floor->normal.y;
+    } else {
+        if (floor->normal.y > 0.3f) {
+            cell->slope[0] = -floor->normal.x / floor->normal.y;
+            cell->slope[1] = -floor->normal.z / floor->normal.y;
+        }
+        // Covered porches, archways (such as Peach's Castle front door), tunnels and bridges stop rain/snow overhead
+        f32 ceil_y = find_ceil(px, height + 60.0f, pz, &ceil);
+        if (ceil != NULL && ceil_y > height + 20.0f && ceil_y < 19000.0f) {
+            height = ceil_y;
+            cell->slope[0] = cell->slope[1] = 0.0f;
+        }
     }
     if (water > height) {
         height = water;
@@ -45,8 +53,13 @@ static void look_up_cell(s32 x, s32 z, f32 top) {
         cell->water = 1.0f;
     }
     cell->height = height;
-    if (sCells[row][column].x != x || sCells[row][column].z != z) {
+    if (cell->water > 0.0f || height < -19000.0f) {
+        SCENE->ground_kind[row][column] = GROUND_UNKNOWN;
         SCENE->soft[row][column] = false;
+    } else {
+        enum GroundKind kind = ground_at(px, height, pz);
+        SCENE->ground_kind[row][column] = (u8) kind;
+        SCENE->soft[row][column] = (kind == GROUND_GRASS || kind == GROUND_EARTH);
     }
     sCells[row][column].x = x;
     sCells[row][column].z = z;
@@ -68,11 +81,6 @@ static void update_cells(Vec3f center, f32 top) {
     for (s32 i = 0; i < CELLS_PER_UPDATE; i++) {
         s32 column = sNextCell % PARTICLE_CELLS, row = sNextCell / PARTICLE_CELLS;
         look_up_cell(sCells[row][column].x, sCells[row][column].z, top);
-        if (SCENE_NIGHT > 0.0f) {
-            enum GroundKind kind = ground_at((sCells[row][column].x + 0.5f) * PARTICLE_CELL_SIZE, SCENE->cells[row][column].height,
-                                             (sCells[row][column].z + 0.5f) * PARTICLE_CELL_SIZE);
-            SCENE->soft[row][column] = kind == GROUND_GRASS || kind == GROUND_EARTH;
-        }
         sNextCell = (sNextCell + 1) % (PARTICLE_CELLS * PARTICLE_CELLS);
     }
     SCENE->first_cell[0] = x0;
@@ -137,8 +145,9 @@ void particles_update(s32 weather, f32 amount, f32 wind, f32 leaves, Vec3f camPo
     for (s32 i = 0; i < 3; i++) {
         center[i] = camPos[i] + forward[i] * PARTICLE_CELLS * PARTICLE_CELL_SIZE * 0.3f;
     }
-    if (weather != SCENE_WEATHER_NONE || leaves > 0.0f || SCENE_NIGHT > 0.0f) { // Fireflies too
-        update_cells(center, camPos[1] + 1400.0f);
+    if (weather != SCENE_WEATHER_NONE || leaves > 0.0f || SCENE_NIGHT > 0.0f || gSceneEffects.open_sky) { // Fireflies & outdoor birds too
+        // Start above tall roofs such as Peach's Castle spire so rain/snow/leaves never fall inside doorways
+        update_cells(center, MAX(camPos[1] + 4500.0f, 12000.0f));
     }
 
     memset(SCENE->step, 0, sizeof(SCENE->step));

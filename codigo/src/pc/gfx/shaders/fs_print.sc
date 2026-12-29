@@ -94,6 +94,47 @@ vec4 stepped(vec3 c, vec3 d, vec4 a, vec4 b, vec4 n, vec3 right)
 	return vec4(made, strength);
 }
 
+vec4 crater(vec3 c, vec3 d, vec4 a, vec4 b, vec4 n, vec3 right)
+{
+	vec2 p = vec2(dot(d, right), dot(d, b.xyz)) / print_size(n.w, b.w);
+	int kind = int(n.w + 0.5) - 32;
+	float up = dot(d, n.xyz) / 1.6;
+	float r = length(p);
+	float strength = a.w * smoothstep(-16.0, -7.0, up) * falls(20.0, 30.0, up) * falls(0.86, 0.99, r);
+	if (r >= 1.0 || strength <= 0.0 || (kind == 1 && min(c.r, min(c.g, c.b)) < 0.28))
+	{
+		return vec4(c, 0.0);
+	}
+	vec3 prof = crater_profile(p, b.w);
+	float h = prof.x;
+	float depth = prof.y;
+	float bank = prof.z;
+	vec2 slope = vec2(
+		crater_profile(p + vec2(0.032, 0.0), b.w).x - h,
+		crater_profile(p + vec2(0.0, 0.032), b.w).x - h
+	) / 0.032;
+	float light = clamp(-dot(slope, vec2(dot(SUN, right), dot(SUN, b.xyz))) * 0.20, -1.0, 1.0);
+
+	// Scattered loose clumps around the outer snow/sand bank for organic blend
+	float scatter = smoothstep(0.56, 0.80, track_noise(p * 17.0 + vec2_splat(b.w * 2.3)))
+		* smoothstep(0.46, 0.62, r) * falls(0.76, 0.96, r);
+
+	vec3 pit_wall = (kind == 1) ? vec3(0.44, 0.60, 0.82) : vec3(0.52, 0.38, 0.24);
+	vec3 pit_core = (kind == 1) ? vec3(0.14, 0.24, 0.42) : vec3(0.24, 0.16, 0.09);
+	vec3 pit_col = mix(pit_wall, pit_core, smoothstep(0.32, 0.95, depth));
+
+	vec3 made = c * mix(vec3_splat(1.0), pit_col, smoothstep(0.04, 0.68, depth));
+	// Crisp directional relief across both the steep cavity walls and the pushed-up snow collar
+	float relief = (kind == 1) ? 0.48 : 0.52;
+	made *= 1.0 + relief * light * (0.45 + 0.55 * saturate(depth + bank));
+	// Sunlit raised snow/sand rim pushed outward around the hole + scattered clumps
+	made *= 1.0 + ((kind == 1) ? 0.24 : 0.18) * bank + 0.12 * scatter;
+	// Subtle deep ambient occlusion right inside the steep hole lip
+	float lip_ao = smoothstep(0.08, 0.45, depth) * (1.0 - smoothstep(0.45, 0.95, depth));
+	made *= 1.0 - 0.28 * lip_ao;
+	return vec4(made, strength);
+}
+
 // The picture that this is drawn on has by how much the ground changes, from 0 to 2
 void main()
 {
@@ -105,7 +146,11 @@ void main()
 	vec3 d = world - v_flat0.xyz;
 	vec3 c = max(scene.rgb, vec3_splat(0.004));
 	vec4 made;
-	if (v_flat2.w > 15.5)
+	if (v_flat2.w > 31.5)
+	{
+		made = crater(c, d, v_flat0, v_flat1, v_flat2, right);
+	}
+	else if (v_flat2.w > 15.5)
 	{
 		made = slid(c, vec2(dot(d, right), dot(d, v_flat1.xyz)), dot(d, v_flat2.xyz), v_flat0.w, v_flat1, v_flat2.w, v_flat3, right);
 	}

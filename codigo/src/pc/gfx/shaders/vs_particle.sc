@@ -115,11 +115,17 @@ bool splash_at(inout Particle o, uint n, vec4 q)
 	if (part == 0u)
 	{
 		vec2 slope = clamp(cell.yz, vec2_splat(-1.5), vec2_splat(1.5));
-		float radius = 2.0 + 13.0 * age;
+		// Expanding impact rings only form on flat wet ground, never sideways on steep rocks or tilted bridges
+		float level = smoothstep(0.22, 0.05, length(cell.yz));
+		if (level <= 0.01)
+		{
+			return false;
+		}
+		float radius = 2.0 + 11.0 * age;
 		o.a = vec3(1.0, slope.x, 0.0) * radius;
 		o.b = vec3(0.0, slope.y, 1.0) * radius;
 		o.shape = SHAPE_RING;
-		o.alpha = 0.34 * (1.0 - age);
+		o.alpha = 0.28 * level * (1.0 - age);
 		o.p = at;
 	}
 	else
@@ -269,6 +275,189 @@ bool burst_at(inout Particle o, uint n)
 		o.shape = SHAPE_LEAF;
 		return true;
 	}
+	if (kind == 7)
+	{
+		// Soft rising cold breath vapor cloud (gentle curling mist, no snow grains)
+		if (part >= 14u)
+		{
+			return false;
+		}
+		float life = 0.85 + 0.55 * r.y;
+		float t = age / life;
+		if (t >= 1.0)
+		{
+			return false;
+		}
+		float drag = (1.0 - exp(-2.2 * age)) / 2.2;
+		o.p = start + direction * (6.0 + 26.0 * r.z * drag) * sqrt(strength);
+		o.p.y += (24.0 + 38.0 * r.w) * drag + 8.0 * age;
+		o.p += WIND_SPEED * age * 0.45;
+		o.width = (8.0 + 16.0 * t) * (0.65 + 0.55 * q.x) * sqrt(max(strength, 0.25));
+		o.color = vec3(0.92, 0.96, 1.0) * LIGHT;
+		o.alpha = sin(t * 3.14159) * (1.0 - 0.55 * t) * 0.24;
+		o.shape = SHAPE_CLOUD;
+		return true;
+	}
+	if (kind == 8)
+	{
+		// Volcanic skid ash & glowing cinder wisps (LLL, BitFS, Bowser 2)
+		if (part >= 24u)
+		{
+			return false;
+		}
+		float life = 0.65 + 0.50 * r.y;
+		float t = age / life;
+		if (t >= 1.0)
+		{
+			return false;
+		}
+		float drag = (1.0 - exp(-2.8 * age)) / 2.8;
+		o.p = start + direction * (10.0 + 75.0 * r.z * drag) * sqrt(strength);
+		o.p.y += (32.0 + 68.0 * r.w) * drag + 4.0;
+		o.p += WIND_SPEED * age * 0.35;
+		bool ember = part % 5u == 0u;
+		o.width = ember ? (1.4 + 1.8 * q.x) : (10.0 + 18.0 * t) * (0.6 + 0.6 * q.x) * sqrt(strength);
+		o.color = ember ? vec3(1.0, 0.48, 0.12) : (vec3(0.32, 0.28, 0.26) * LIGHT);
+		o.alpha = (1.0 - t) * (ember ? 0.92 : 0.34);
+		o.shape = ember ? SHAPE_GLOW : SHAPE_CLOUD;
+		return true;
+	}
+	if (kind == 9)
+	{
+		// Shimmering iridescent mini soap-bubbles & fine water-mist spray from water-bomb launches, bounces & bursts!
+		if (part >= 54u)
+		{
+			return false;
+		}
+		bool is_mist = (part % 3u == 0u);
+		float life = is_mist ? (0.42 + 0.34 * r.y) : (0.78 + 0.76 * r.y);
+		float t = age / life;
+		if (t >= 1.0)
+		{
+			return false;
+		}
+		float s_root = sqrt(max(strength, 0.35));
+		if (is_mist)
+		{
+			float radial = (65.0 + 185.0 * r.z) * s_root;
+			float upward = (115.0 + 260.0 * r.w) * s_root;
+			vec3 v = direction * radial + vec3(0.0, upward, 0.0);
+			o.p = start + v * age - vec3(0.0, 620.0 * age * age, 0.0) + WIND_SPEED * age * 0.25;
+			o.width = (1.6 + 2.4 * q.x) * s_root * (1.0 - 0.35 * t);
+			o.color = vec3(0.86, 0.96, 1.0) * LIGHT;
+			o.alpha = (1.0 - t * t) * 0.78;
+			o.shape = SHAPE_DOT;
+			return true;
+		}
+		// Buoyant iridescent soap bubbles popping outward then gently floating upward in the breeze!
+		float drag = (1.0 - exp(-2.5 * age)) / 2.5;
+		float radial = (42.0 + 145.0 * r.z) * s_root;
+		float upward = (38.0 + 135.0 * r.w) * s_root;
+		o.p = start + direction * (14.0 + radial * drag) + vec3(0.0, upward * drag + 34.0 * age, 0.0);
+		o.p.x += sin(NOW * (2.6 + 2.0 * q.y) + r.w * 6.2832) * (10.0 + 14.0 * q.z) * t;
+		o.p.z += cos(NOW * (2.3 + 1.8 * q.w) + q.x * 6.2832) * (10.0 + 14.0 * q.z) * t;
+		o.p += WIND_SPEED * age * 0.55;
+		float pop_in = smoothstep(0.0, 0.12, t);
+		float pop_out = 1.0 - smoothstep(0.82, 1.0, t);
+		o.width = (4.8 + 10.5 * q.x * q.x) * s_root * (0.65 + 0.35 * pop_in) * (1.0 + 0.18 * smoothstep(0.82, 1.0, t));
+		o.color = mix(vec3(0.84, 0.96, 1.0), vec3(0.98, 0.94, 1.0), q.y) * max(LIGHT, vec3_splat(0.45));
+		o.alpha = 0.88 * pop_in * pop_out;
+		o.shape = SHAPE_BUBBLE;
+		o.extra = vec2(1.0, r.w * 6.2832 + NOW * 1.4);
+		return true;
+	}
+	if (kind == 10)
+	{
+		// Dramatic deep-snow plunge impact: billowing powder shockwave ring + high-arcing snow clumps & flakes!
+		bool cloud = (part % 3u == 0u);
+		float life = cloud ? (0.85 + 0.60 * r.y) : (0.72 + 0.65 * r.y);
+		float t = age / life;
+		if (t >= 1.0)
+		{
+			return false;
+		}
+		float s_root = sqrt(max(strength, 0.5));
+		if (cloud)
+		{
+			float drag = (1.0 - exp(-2.8 * age)) / 2.8;
+			float radial = (72.0 + 185.0 * r.z) * s_root;
+			float upward = (42.0 + 115.0 * r.w) * s_root;
+			o.p = start + direction * (20.0 + radial * drag) + vec3(0.0, upward * drag + 8.0, 0.0) + WIND_SPEED * age * 0.40;
+			o.width = (22.0 + 28.0 * t) * (0.65 + 0.60 * q.x) * s_root;
+			o.color = mix(vec3(0.86, 0.93, 1.0), vec3(1.0, 1.0, 1.0), q.y) * LIGHT;
+			o.alpha = sin(t * 3.14159) * (1.0 - 0.35 * t) * 0.52;
+			o.shape = SHAPE_CLOUD;
+			o.extra = vec2(r.w * 10.0, age * 0.35);
+			return true;
+		}
+		float radial = (55.0 + 215.0 * r.z) * s_root;
+		float upward = (195.0 + 420.0 * r.w) * s_root;
+		vec3 v = direction * radial + vec3(0.0, upward, 0.0);
+		o.p = start + direction * (14.0 + 18.0 * q.x) + v * age - vec3(0.0, 560.0 * age * age, 0.0) + WIND_SPEED * age * 0.32;
+		if (o.p.y < start.y - 4.0)
+		{
+			return false;
+		}
+		bool clump = (part % 5u == 1u);
+		o.width = (clump ? (3.2 + 3.4 * q.x) : (1.8 + 2.8 * q.x)) * s_root * (1.0 - 0.25 * t);
+		float ang = q.w * 6.2832 + age * (3.2 + 3.5 * q.y);
+		vec3 rx = o.right * cos(ang) + o.up * sin(ang);
+		vec3 ry = o.up * cos(ang) - o.right * sin(ang);
+		o.right = rx;
+		o.up = ry;
+		o.color = mix(vec3(0.88, 0.95, 1.0), vec3(1.0, 1.0, 1.0), q.z) * LIGHT;
+		o.alpha = (1.0 - t * t) * (clump ? 0.95 : 0.88);
+		o.shape = clump ? SHAPE_DOT : SHAPE_FLAKE;
+		o.extra.x = r.w;
+		return true;
+	}
+	if (kind == 11)
+	{
+		// Triumphant upward snow fountain erupting out of the crater as Mario pops free!
+		bool cloud = (part % 3u == 0u);
+		float life = cloud ? (0.80 + 0.55 * r.y) : (0.90 + 0.80 * r.y);
+		float t = age / life;
+		if (t >= 1.0)
+		{
+			return false;
+		}
+		float s_root = sqrt(max(strength, 0.5));
+		if (cloud)
+		{
+			float drag = (1.0 - exp(-2.4 * age)) / 2.4;
+			float radial = (22.0 + 78.0 * r.z) * s_root;
+			float upward = (110.0 + 225.0 * r.w) * s_root;
+			o.p = start + direction * (10.0 + radial * drag) + vec3(0.0, upward * drag + 12.0, 0.0) + WIND_SPEED * age * 0.45;
+			o.width = (18.0 + 26.0 * t) * (0.65 + 0.55 * q.x) * s_root;
+			o.color = mix(vec3(0.88, 0.95, 1.0), vec3(1.0, 1.0, 1.0), q.y) * LIGHT;
+			o.alpha = sin(t * 3.14159) * (1.0 - 0.35 * t) * 0.48;
+			o.shape = SHAPE_CLOUD;
+			o.extra = vec2(r.w * 10.0, age * 0.40);
+			return true;
+		}
+		// Tight vertical geyser of spinning crystalline snowflakes that flutter down gently
+		float drag = (1.0 - exp(-1.55 * age)) / 1.55;
+		float radial = (28.0 + 125.0 * r.z) * s_root;
+		float upward = (260.0 + 490.0 * r.w) * s_root;
+		o.p = start + direction * (8.0 + radial * drag) + vec3(0.0, upward * drag - 265.0 * age * age + 10.0, 0.0) + WIND_SPEED * age * 0.50;
+		o.p.x += sin(NOW * (2.5 + 2.0 * q.y) + r.w * 6.2832) * 12.0 * t;
+		o.p.z += cos(NOW * (2.2 + 1.8 * q.w) + q.x * 6.2832) * 12.0 * t;
+		if (o.p.y < start.y - 4.0)
+		{
+			return false;
+		}
+		o.width = (2.0 + 3.4 * q.x) * s_root * (1.0 - 0.20 * t);
+		float ang = q.w * 6.2832 + age * (4.0 + 3.8 * q.y);
+		vec3 rx = o.right * cos(ang) + o.up * sin(ang);
+		vec3 ry = o.up * cos(ang) - o.right * sin(ang);
+		o.right = rx;
+		o.up = ry;
+		o.color = mix(vec3(0.88, 0.96, 1.0), vec3(1.0, 1.0, 1.0), q.z) * LIGHT;
+		o.alpha = (1.0 - t * t) * 0.92;
+		o.shape = SHAPE_FLAKE;
+		o.extra.x = r.w;
+		return true;
+	}
 	bool mud = kind == 5;
 	bool liquid = kind == 0 || mud;
 	float life = (liquid ? 0.55 : 0.75) + 0.55 * r.y;
@@ -279,27 +468,40 @@ bool burst_at(inout Particle o, uint n)
 	}
 	if (liquid && part % 9u != 0u)
 	{
-		// Drops of water
-		vec3 v = direction * (50.0 + 190.0 * r.z) * sqrt(strength) + vec3(0.0, (190.0 + 420.0 * r.w) * sqrt(strength), 0.0);
-		o.p = start + direction * 22.0 * strength * q.x + v * age - vec3(0.0, 780.0 * age * age, 0.0);
+		// Glistening water jets & droplets arcing outward in a radial crown (extra dramatic on ground pounds)
+		float radial = (mud ? 50.0 + 185.0 * r.z : 62.0 + 230.0 * r.z) * sqrt(strength);
+		float upward = (mud ? 190.0 + 400.0 * r.w : 215.0 + 475.0 * r.w) * sqrt(strength);
+		vec3 v = direction * radial + vec3(0.0, upward, 0.0);
+		o.p = start + direction * (16.0 + 16.0 * q.x) * min(strength, 1.8) + v * age - vec3(0.0, 760.0 * age * age, 0.0);
 		if (o.p.y < start.y - 2.0)
 		{
 			return false;
 		}
-		o.streak = (v - vec3(0.0, 1560.0 * age, 0.0)) * 0.018;
-		o.width = (1.0 + 1.9 * q.y * q.y) * (1.0 + (mud ? 1.6 : 0.8) * max(strength - 0.75, 0.0)); // Large drops when he falls into it
-		o.color = (mud ? mix(vec3(0.24, 0.15, 0.08), vec3(0.36, 0.24, 0.14), q.z) : mix(vec3(0.80, 0.91, 1.0), vec3_splat(1.0), q.z)) * LIGHT;
-		o.alpha = 0.85 * (1.0 - t * t);
+		o.streak = (v - vec3(0.0, 1520.0 * age, 0.0)) * (mud ? 0.018 : 0.023);
+		o.width = (mud ? 1.0 + 1.9 * q.y * q.y : 1.25 + 2.25 * q.y * q.y) * (1.0 + (mud ? 1.5 : 0.95) * max(strength - 0.65, 0.0));
+		o.color = (mud ? mix(vec3(0.24, 0.15, 0.08), vec3(0.36, 0.24, 0.14), q.z) : mix(vec3(0.84, 0.93, 1.0), vec3_splat(1.0), q.z)) * LIGHT;
+		o.alpha = (mud ? 0.85 : 0.92) * (1.0 - t * t);
 		o.shape = SHAPE_STREAK;
 		return true;
 	}
-	// Spray, powder or dust
-	float spread = liquid ? 95.0 : 62.0;
+	// Spray, powder or dust (for strong water impacts, also draws an expanding splash ring right on the puddle)
+	if (!mud && liquid && part == 0u && strength > 0.65)
+	{
+		float radius = (18.0 + 145.0 * t) * sqrt(min(strength, 1.8));
+		o.p = start + vec3(0.0, 2.2, 0.0);
+		o.a = vec3(1.0, 0.0, 0.0) * radius;
+		o.b = vec3(0.0, 0.0, 1.0) * radius;
+		o.color = vec3(0.90, 0.96, 1.0) * LIGHT;
+		o.alpha = 0.55 * (1.0 - t) * (1.0 - t);
+		o.shape = SHAPE_RING;
+		return true;
+	}
+	float spread = liquid ? 110.0 : 62.0;
 	o.p = start + direction * (12.0 + spread * (0.4 + 0.6 * r.z) * (1.0 - exp(-3.0 * age))) * sqrt(strength);
-	o.p.y += (liquid ? 60.0 : 34.0) * r.w * strength * (1.0 - exp(-3.5 * age)) + 3.0;
+	o.p.y += (liquid ? 72.0 : 34.0) * r.w * strength * (1.0 - exp(-3.5 * age)) + 3.0;
 	o.p += WIND_SPEED * age * 0.25;
 	bool grain = !liquid && part % 3u != 0u;
-	o.width = grain ? 0.8 + 1.3 * q.x : (liquid ? 16.0 : 9.0) * (0.6 + 0.6 * q.x) * (0.5 + 1.4 * t) * sqrt(strength);
+	o.width = grain ? 0.8 + 1.3 * q.x : (liquid ? 19.0 : 9.0) * (0.6 + 0.6 * q.x) * (0.5 + 1.4 * t) * sqrt(strength);
 	if (grain)
 	{
 		o.p.y += 46.0 * r.w * age * strength * 2.0 - 190.0 * age * age;
@@ -308,8 +510,8 @@ bool burst_at(inout Particle o, uint n)
 			return false;
 		}
 	}
-	o.color = (kind == 2 ? vec3(0.86, 0.72, 0.50) : mud ? vec3(0.34, 0.24, 0.15) : kind == 3 ? vec3(0.52, 0.42, 0.31) : vec3(0.95, 0.98, 1.0)) * LIGHT;
-	o.alpha = (1.0 - t) * (grain ? 0.8 : liquid ? 0.20 : 0.26);
+	o.color = (kind == 2 ? vec3(0.86, 0.72, 0.50) : mud ? vec3(0.34, 0.24, 0.15) : kind == 3 ? vec3(0.52, 0.42, 0.31) : vec3(0.94, 0.98, 1.0)) * LIGHT;
+	o.alpha = (1.0 - t) * (grain ? 0.8 : liquid ? (mud ? 0.24 : 0.30) : 0.26);
 	o.shape = grain ? SHAPE_DOT : SHAPE_CLOUD;
 	return true;
 }
@@ -322,7 +524,7 @@ bool treasure_at(inout Particle o, uint n)
 	vec4 place = item(64 + 2 * treasure);
 	int kind = int(item(65 + 2 * treasure).x + 0.5);
 	bool star = kind == 0;
-	vec3 color = star ? vec3(1.0, 0.80, 0.16) : kind == 1 ? vec3(1.0, 0.76, 0.18) : kind == 2 ? vec3(0.28, 0.56, 1.0) : vec3(1.0, 0.24, 0.16);
+	vec3 color = star ? vec3(0.98, 0.74, 0.10) : kind == 1 ? vec3(0.96, 0.70, 0.10) : kind == 2 ? vec3(0.14, 0.42, 0.96) : vec3(0.92, 0.12, 0.08);
 	vec3 middle = place.xyz;
 	float radius = place.w;
 	vec3 to_camera = CAMERA - middle;
@@ -393,18 +595,25 @@ bool other_at(inout Particle o, uint n, vec4 r, vec4 q)
 	}
 	else if (layer == LAYER_SNOW)
 	{
-		float flutter = 0.6 + 1.1 * q.x;
-		float swing = 6.0 + 13.0 * q.y;
+		// Multi-scale realistic snow: fine airy powder motes + delicate tumbling 6-point ice crystals with helical wind drift
+		float flutter = 0.55 + 1.15 * q.x;
+		float swing = 8.0 + 18.0 * q.y;
 		o.p = in_box(r.xyz, travel);
-		o.p += vec3(sin(NOW * flutter + r.w * 6.28), 0.35 * sin(NOW * flutter * 1.7 + q.z * 6.28), cos(NOW * flutter * 0.83 + q.w * 6.28)) * swing;
-		o.width = BOX_SIZE > 3000.0 ? 4.0 + 4.0 * r.w : 1.7 + 3.4 * r.w * r.w * r.w + 1.1 * q.z;
-		float angle = q.w * 6.28 + NOW * (q.x - 0.5) * 2.0;
+		o.p += vec3(sin(NOW * flutter + r.w * 6.28) + 0.35 * cos(NOW * flutter * 0.55 + q.y * 6.28),
+		            0.32 * sin(NOW * flutter * 1.6 + q.z * 6.28),
+		            cos(NOW * flutter * 0.83 + q.w * 6.28)) * swing;
+		float flake_size = BOX_SIZE > 3000.0
+			? (2.6 + 3.4 * r.w * r.w)
+			: (1.05 + 2.95 * r.w * r.w * r.w + 0.75 * q.z);
+		o.width = flake_size;
+		float angle = q.w * 6.28 + NOW * (q.x - 0.5) * 2.6;
 		vec3 x = o.right * cos(angle) + o.up * sin(angle);
 		vec3 y = o.up * cos(angle) - o.right * sin(angle);
 		o.right = x;
 		o.up = y;
-		o.color = mix(vec3(0.90, 0.94, 1.0), vec3_splat(1.0), q.z) * LIGHT;
-		o.alpha = 0.92;
+		float glint = 0.88 + 0.20 * pow(0.5 + 0.5 * sin(NOW * (2.5 + 3.0 * q.x) + r.w * 19.0), 4.0);
+		o.color = mix(vec3(0.86, 0.93, 1.0), vec3(1.0, 1.0, 1.0), q.z) * LIGHT * glint;
+		o.alpha = (0.58 + 0.34 * smoothstep(0.1, 0.85, r.w)) * smoothstep(38.0, 145.0, in_front(o.p));
 		o.shape = SHAPE_FLAKE;
 		o.extra.x = r.w;
 		o.lands = true;
@@ -454,12 +663,34 @@ bool other_at(inout Particle o, uint n, vec4 r, vec4 q)
 	else if (layer == LAYER_WIND)
 	{
 		// Long thin threads of air
-		o.p = in_box(r.xyz, travel);
 		float life = fract(NOW * (0.5 + 0.4 * q.x) + q.y);
-		o.streak = velocity * (0.22 + 0.16 * q.z);
-		o.width = 1.0 + 0.9 * r.w;
-		o.alpha = 0.50 * sin(life * 3.1416);
-		o.shape = SHAPE_STREAK;
+		if (AMOUNT < 0.99)
+		{
+			// Subtle translucent breeze threads accompanying leaf wind gusts in outdoor levels
+			float speed = length(WIND_SPEED.xz);
+			if (speed < 1.0)
+			{
+				return false;
+			}
+			vec3 dir = vec3(WIND_SPEED.x, 0.0, WIND_SPEED.z) / speed;
+			vec3 b_vel = dir * (250.0 + 170.0 * q.z);
+			o.p = in_box(r.xyz, dir * (NOW * (230.0 + 130.0 * q.x)));
+			o.p.y += sin(NOW * (2.2 + 1.5 * q.w) + r.w * 6.28) * 18.0;
+			o.streak = b_vel * (0.28 + 0.18 * q.z);
+			o.width = 0.85 + 0.70 * r.w;
+			o.color = vec3(0.92, 0.96, 1.0) * LIGHT;
+			o.alpha = 0.20 * AMOUNT * sin(life * 3.1416);
+			o.shape = SHAPE_STREAK;
+			o.lands = true;
+		}
+		else
+		{
+			o.p = in_box(r.xyz, travel);
+			o.streak = velocity * (0.22 + 0.16 * q.z);
+			o.width = 1.0 + 0.9 * r.w;
+			o.alpha = 0.50 * sin(life * 3.1416);
+			o.shape = SHAPE_STREAK;
+		}
 	}
 	else if (layer == LAYER_POLLEN)
 	{
@@ -472,12 +703,14 @@ bool other_at(inout Particle o, uint n, vec4 r, vec4 q)
 	}
 	else if (layer == LAYER_SPECKS)
 	{
+		// Sunlit drifting underwater plankton & marine-snow motes
 		int slow = int(n % 6u);
 		o.p = in_box(r.xyz, TRAVEL(slow));
-		o.p += vec3(sin(NOW * 0.24 + r.w * 6.28), sin(NOW * 0.19 + q.x * 6.28), cos(NOW * 0.21 + q.y * 6.28)) * 26.0;
-		o.width = 1.0 + 2.4 * q.z * q.z * q.z;
-		o.color = mix(TINT, vec3(0.86, 0.96, 1.0), 0.62);
-		o.alpha = 0.80 * (0.5 + 0.5 * q.w);
+		o.p += vec3(sin(NOW * 0.26 + r.w * 6.28), sin(NOW * 0.21 + q.x * 6.28), cos(NOW * 0.23 + q.y * 6.28)) * 30.0;
+		float shimmer = 0.62 + 0.38 * sin(NOW * (1.1 + q.w * 1.4) + r.w * 18.0);
+		o.width = (1.1 + 2.5 * q.z * q.z * q.z) * (0.85 + 0.25 * shimmer);
+		o.color = mix(TINT, vec3(0.84, 0.98, 1.0), 0.68) * (0.85 + 0.30 * shimmer);
+		o.alpha = 0.84 * (0.48 + 0.52 * q.w) * shimmer;
 		seen_there = o.p.y <= WATER_LEVEL - 4.0;
 	}
 	else

@@ -10,6 +10,7 @@
 
 bool hud_model_star(s32 x, s32 y, s32 count);
 bool hud_model_coin(s32 x, s32 y, s32 count);
+bool hud_model_red_coin(s32 x, s32 y, s32 count);
 bool hud_model_player(s32 x, s32 y, s32 lives, s32 wedges);
 
 // For the frame of the update itself, after the one halfway to it

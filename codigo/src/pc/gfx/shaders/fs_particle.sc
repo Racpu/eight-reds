@@ -33,10 +33,16 @@ void main()
 	}
 	else if (shape == int(SHAPE_FLAKE))
 	{
-		// Soft, with six short arms
-		float angle = atan2(uv.y, uv.x);
-		float edge = 0.88 + 0.08 * cos(angle * 6.0 + extra.x * 20.0) + 0.04 * cos(angle * 2.0 - extra.x * 31.0);
-		alpha *= falls(edge * 0.30, edge, d);
+		// Delicate 6-pointed crystalline snowflake with soft powdery halo (never uniform flat blobs)
+		float angle = atan2(uv.y, uv.x) + extra.x * 6.2832;
+		float arm = pow(0.5 + 0.5 * cos(angle * 6.0), 2.2);
+		float branch = 0.5 + 0.5 * cos(angle * 12.0 + d * 8.0);
+		float edge = 0.62 + 0.28 * arm + 0.08 * branch * smoothstep(0.25, 0.75, d);
+		float crystal = falls(edge * 0.22, edge, d);
+		float halo = falls(0.15, 0.95, d) * 0.38;
+		float core = falls(0.05, 0.32, d);
+		color = mix(color, vec3(1.0, 1.0, 1.0), core * 0.55);
+		alpha *= saturate(crystal * 0.85 + halo);
 	}
 	else if (shape == int(SHAPE_CLOUD))
 	{
@@ -63,9 +69,26 @@ void main()
 	}
 	else if (shape == int(SHAPE_BUBBLE))
 	{
-		float rim = smoothstep(0.55, 0.92, d) * falls(0.93, 1.0, d);
-		float shine = falls(0.10, 0.34, length(uv - vec2(-0.35, 0.40)));
-		alpha *= 0.10 * falls(0.95, 1.0, d) + 0.65 * rim + 0.9 * shine;
+		float rim = smoothstep(0.54, 0.92, d) * falls(0.93, 1.0, d);
+		float shine = falls(0.08, 0.30, length(uv - vec2(-0.34, 0.38)));
+		float shine2 = falls(0.10, 0.36, length(uv - vec2(0.34, -0.34))) * 0.32;
+		if (extra.x > 0.5)
+		{
+			// Delicate rainbow thin-film soap iridescence around the rim + glossy white catchlight!
+			float ang = atan2(uv.y, uv.x) + extra.y;
+			vec3 irid = vec3(
+				0.58 + 0.42 * cos(ang * 1.5 + 0.0),
+				0.58 + 0.42 * cos(ang * 1.5 + 2.094),
+				0.58 + 0.42 * cos(ang * 1.5 + 4.189)
+			);
+			color = mix(color, irid, 0.62 * rim);
+			color = mix(color, vec3(1.0, 1.0, 1.0), saturate(shine * 0.95 + shine2 * 0.5));
+			alpha *= 0.08 * falls(0.95, 1.0, d) + 0.72 * rim + 0.95 * shine + shine2;
+		}
+		else
+		{
+			alpha *= 0.10 * falls(0.95, 1.0, d) + 0.65 * rim + 0.90 * shine + shine2 * 0.5;
+		}
 	}
 	else if (shape == int(SHAPE_HALO))
 	{

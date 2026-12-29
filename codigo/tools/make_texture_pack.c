@@ -8,7 +8,9 @@
 // photo NAME MAPPING SIZE DEPTH R G B [FILE [LAYOUT [ROUND GLOSS]]]   describes a photo (FILE when its name is another one).
 //   With the layout blocks, a wall is built from it like that of the castle: an image is two by two repetitions of the
 //   original. Any other word keeps it as it is.
-//   Instead of a file, =metal (not colors, but how light, rusty and rough it is), =marble, =fluted (marble with grooves), =wood and =door (as large as a door) are drawn.
+//   Instead of a file, =metal (not colors, but how light, rusty and rough it is), =marble, =fluted (marble with grooves),
+//   =wood, =door (as large as a door), =ice, =carpet, =tiles, =plaster, =darkwood, =brass, =basalt, =wetstone and =canvas are drawn.
+//   If NAME_rough.jpg is present next to a photo, its per-pixel roughness modulates relief cavity and gloss response.
 //   ROUND: how far from an edge the surface bends towards the next one. GLOSS: how much light it reflects, 0 to 1.
 //   MAPPING: natural (projected from all sides, for terrain), masonry (upright on walls) or uv (like the original)
 //   SIZE:    of the photo in the world. The player is 160 tall. Not used with uv.
@@ -25,10 +27,11 @@
 // TEXTURE railing PHOTO TINT PHOTO2     the solid shape of a railing: PHOTO on the handrail, PHOTO2 on the posts
 // TEXTURE#relva MODE ...                the same, for what is under the grass or flowers that grow on a texture
 // TEXTURE strokes WIDTH X,Y ... / X,Y ...  draws lines through these places of the original, for handwriting
-// TEXTURE own DEPTH [on PHOTO AMOUNT] [draw box] [metal SHINE RUST [cool]]
+// TEXTURE own DEPTH [on PHOTO AMOUNT] [draw box] [glow] [metal SHINE RUST [cool]]
 //                                       gives the image from IMAGE_DIR (or the original, enlarged) a relief of its own
 //   on:    with the grain of a photo, as if painted on it
 //   draw box: a side of the metal box instead: a riveted red frame around a steel plate
+//   glow:  boosts bright warm molten/emissive pixels so bloom wraps them naturally
 //   metal: reflects its surroundings, and has scratches and rust from the photo called metal. With cool only where the
 //          image is grey, green or blue, for metal parts on wood.
 //
@@ -59,6 +62,7 @@
 #define COLOR_SIZE 2048
 #define RELIEF_SIZE 1024
 #define OWN_SIZE 512
+#define OWN_MAX_SIZE 1024
 #define MAX_FIELDS 512
 #define MAX_PATH_SIZE 1024
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
@@ -241,8 +245,8 @@ static void normalize_range(float *v, size_t n) {
     for (size_t i = 0; i < n; i++) v[i] = 0.5 + 0.5 * tanh((v[i] - mean) / dev * 0.5);
 }
 
-// Normal, height and hollows as RGBA
-static void write_relief(const float *shape, const float *around, int w, float depth, uint8_t *bytes) {
+// Normal, height and hollows (optionally modulated by per-pixel roughness: 0 = smooth/glossy, 1 = matte/rough) as RGBA
+static void write_relief_rough(const float *shape, const float *around, const float *rough, int w, float depth, uint8_t *bytes) {
     int h = w;
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
@@ -252,11 +256,19 @@ static void write_relief(const float *shape, const float *around, int w, float d
             float nx = -dx * 0.5f * w * depth, ny = -dy * 0.5f * h * depth;
             float len = sqrtf(nx * nx + ny * ny + 1);
             float hollow = fminf(1, fmaxf(0, 1 + 2.2f * (shape[i] - around[i])));
+            if (rough != NULL) {
+                float smoothness = 1.0f - fminf(1.0f, fmaxf(0.0f, rough[i]));
+                hollow = fminf(1.0f, fmaxf(0.0f, hollow * (0.72f + 0.34f * smoothness)));
+            }
             // Alpha stays above 0, or the color channels would be lost
             float v[4] = { nx / len * 0.5f + 0.5f, ny / len * 0.5f + 0.5f, shape[i], 0.2f + 0.8f * hollow };
             for (int k = 0; k < 4; k++) bytes[4 * i + k] = fminf(1, fmaxf(0, v[k])) * 255 + 0.5f;
         }
     }
+}
+
+static void write_relief(const float *shape, const float *around, int w, float depth, uint8_t *bytes) {
+    write_relief_rough(shape, around, NULL, w, depth, bytes);
 }
 
 // Turns a photo of rock into a wall of large blocks. The height is only for the relief.
@@ -408,11 +420,174 @@ static float metal_at(float u, float v, float *rgb) {
     return 0.6f + 0.35f * (dents - 0.5f) + 0.03f * brushed - 0.10f * scratch - 0.07f * pits;
 }
 
-static void draw_material(const char *kind, float *px, float *height, int w) {
+static float ice_at(float u, float v, float *rgb, float *rough) {
+    float a = layered_noise(u, v, 5, 5, 4, 301) - 0.5f;
+    float b = layered_noise(u, v, 5, 5, 4, 313) - 0.5f;
+    float crack1 = expf(-fabsf(layered_noise(u + 0.14f * a, v + 0.14f * b, 6, 6, 4, 331) - 0.5f) * 42.0f);
+    float crack2 = expf(-fabsf(layered_noise(u - 0.10f * b, v + 0.10f * a, 12, 12, 3, 347) - 0.5f) * 34.0f);
+    float frost = smooth_between(0.46f, 0.78f, layered_noise(u, v, 8, 8, 5, 359));
+    float crystal = layered_noise(u + 0.05f * a, v - 0.05f * b, 16, 16, 3, 373);
+    float bright = 0.84f + 0.12f * crystal + 0.10f * crack1 + 0.06f * crack2 + 0.06f * frost;
+    rgb[0] = fminf(1.0f, bright * 0.86f + 0.08f * frost);
+    rgb[1] = fminf(1.0f, bright * 0.94f + 0.04f * frost);
+    rgb[2] = fminf(1.0f, bright * 1.00f);
+    if (rough != NULL) *rough = fminf(1.0f, 0.10f + 0.62f * frost + 0.25f * crack1);
+    return 0.66f + 0.18f * (crystal - 0.5f) - 0.26f * crack1 - 0.12f * crack2 + 0.08f * frost;
+}
+
+static float carpet_at(float u, float v, float *rgb, float *rough) {
+    float tu = fmodf(u * 48.0f, 1.0f), tv = fmodf(v * 48.0f, 1.0f);
+    float twill = 0.5f + 0.5f * sinf(6.2832f * (tu + (((int) floorf(v * 48.0f) & 1) ? tv : -tv)));
+    float fiber = layered_noise(u, v, 96, 96, 3, 401);
+    float nap = layered_noise(u, v, 6, 6, 4, 419);
+    float light = 0.80f + 0.12f * twill + 0.09f * (fiber - 0.5f) + 0.10f * (nap - 0.5f);
+    rgb[0] = fminf(1.0f, light * 0.96f);
+    rgb[1] = fminf(1.0f, light * 0.92f);
+    rgb[2] = fminf(1.0f, light * 0.90f);
+    if (rough != NULL) *rough = 0.82f + 0.14f * (1.0f - twill);
+    return 0.45f + 0.28f * twill + 0.22f * fiber;
+}
+
+static float tiles_at(float u, float v, float *rgb, float *rough) {
+    float gu = fmodf(u * 4.0f, 1.0f), gv = fmodf(v * 4.0f, 1.0f);
+    float edge = fminf(fminf(gu, 1.0f - gu), fminf(gv, 1.0f - gv));
+    float bevel = smooth_between(0.008f, 0.026f, edge);
+    int tx = (int) floorf(u * 4.0f), ty = (int) floorf(v * 4.0f);
+    float tone = 0.94f + 0.10f * lattice(tx, ty, 4, 4, 461);
+    float m[3];
+    marble_at(u + 0.13f * tx, v + 0.21f * ty, m);
+    for (int k = 0; k < 3; k++) {
+        rgb[k] = fminf(1.0f, (0.52f + 0.48f * bevel) * m[k] * tone);
+    }
+    if (rough != NULL) *rough = 0.90f - 0.76f * bevel;
+    return 0.16f + 0.74f * bevel + 0.08f * (m[0] - 0.7f);
+}
+
+static float plaster_at(float u, float v, float *rgb, float *rough) {
+    float trowel = layered_noise(u, v, 5, 5, 4, 503);
+    float grain = layered_noise(u, v, 48, 48, 3, 521);
+    float fine = value_noise(u, v, 192, 192, 541);
+    float light = 0.89f + 0.09f * (trowel - 0.5f) + 0.05f * (grain - 0.5f) + 0.05f * (fine - 0.5f);
+    rgb[0] = fminf(1.0f, light * 1.00f);
+    rgb[1] = fminf(1.0f, light * 0.985f);
+    rgb[2] = fminf(1.0f, light * 0.955f);
+    if (rough != NULL) *rough = 0.58f + 0.28f * (1.0f - trowel);
+    return 0.52f + 0.24f * (trowel - 0.5f) + 0.16f * (grain - 0.5f) + 0.12f * (fine - 0.5f);
+}
+
+static float darkwood_at(float u, float v, float *rgb, float *rough) {
+    int plank = (int) floorf(u * 5.0f);
+    float px = fmodf(u * 5.0f, 1.0f);
+    float seam = smooth_between(0.015f, 0.055f, fminf(px, 1.0f - px));
+    float shift = lattice(plank, 0, 5, 1, 563);
+    float base[3];
+    float h = wood_at(fmodf(px * 0.65f + 0.17f, 1.0f), fmodf(v + shift, 1.0f), 0.5f, 577 + plank * 13, base);
+    float tone = 0.76f + 0.18f * lattice(plank, 1, 5, 2, 587);
+    rgb[0] = fminf(1.0f, base[0] * tone * (0.42f + 0.58f * seam));
+    rgb[1] = fminf(1.0f, base[1] * tone * 0.90f * (0.42f + 0.58f * seam));
+    rgb[2] = fminf(1.0f, base[2] * tone * 0.84f * (0.42f + 0.58f * seam));
+    if (rough != NULL) *rough = fminf(1.0f, 0.88f - 0.52f * seam + 0.20f * (0.6f - h));
+    return (0.15f + 0.85f * seam) * (0.35f + 0.85f * h);
+}
+
+static float brass_at(float u, float v, float *rgb, float *rough) {
+    float brushed = 0.65f * value_noise(u, v, 8, 384, 607) + 0.35f * value_noise(u, v, 24, 768, 619);
+    float patina = layered_noise(u, v, 6, 6, 4, 631);
+    float scratch = scratches_at(u, v);
+    float light = 0.80f + 0.16f * brushed + 0.10f * (patina - 0.5f) + 0.10f * scratch;
+    rgb[0] = fminf(1.0f, light * 1.00f);
+    rgb[1] = fminf(1.0f, light * 0.87f);
+    rgb[2] = fminf(1.0f, light * 0.58f);
+    if (rough != NULL) *rough = fminf(1.0f, 0.22f + 0.26f * patina);
+    return 0.52f + 0.14f * (brushed - 0.5f) - 0.12f * scratch;
+}
+
+static float basalt_at(float u, float v, float *rgb, float *rough) {
+    float n1 = layered_noise(u, v, 6, 6, 5, 701);
+    float n2 = layered_noise(u + 0.12f * n1, v - 0.10f * n1, 12, 12, 4, 719);
+    float crack = expf(-fabsf(n2 - 0.5f) * 32.0f);
+    float facet = smooth_between(0.25f, 0.75f, n1);
+    float mineral = value_noise(u, v, 96, 96, 733);
+    float light = 0.52f + 0.30f * facet - 0.26f * crack + 0.08f * mineral;
+    rgb[0] = fminf(1.0f, fmaxf(0.05f, light * 0.98f));
+    rgb[1] = fminf(1.0f, fmaxf(0.05f, light * 0.94f));
+    rgb[2] = fminf(1.0f, fmaxf(0.05f, light * 0.96f));
+    if (rough != NULL) *rough = fminf(1.0f, 0.45f + 0.45f * crack + 0.20f * (1.0f - facet));
+    return 0.20f + 0.66f * facet - 0.28f * crack + 0.10f * (mineral - 0.5f);
+}
+
+static float wetstone_at(float u, float v, float *rgb, float *rough) {
+    float row = floorf(v * 5.0f);
+    float su = fmodf(u * 4.0f + ((int) row % 2 ? 0.5f : 0.0f), 1.0f);
+    float sv = fmodf(v * 5.0f, 1.0f);
+    float wobble = (layered_noise(u, v, 10, 10, 3, 809) - 0.5f) * 0.06f;
+    float edge = fminf(fminf(su, 1.0f - su), fminf(sv, 1.0f - sv)) + wobble;
+    float stone = smooth_between(0.03f, 0.11f, edge);
+    float bump = layered_noise(u, v, 14, 14, 4, 821);
+    float tone = 0.84f + 0.20f * lattice((int) floorf(u * 4.0f + ((int) row % 2 ? 0.5f : 0.0f)), (int) row, 4, 5, 829);
+    float light = (0.48f + 0.52f * stone) * (0.76f + 0.24f * bump) * tone;
+    rgb[0] = fminf(1.0f, light * 0.93f);
+    rgb[1] = fminf(1.0f, light * 0.97f);
+    rgb[2] = fminf(1.0f, light * 1.00f);
+    if (rough != NULL) *rough = fminf(1.0f, 0.90f - 0.66f * stone + 0.15f * (1.0f - bump));
+    return 0.14f + 0.72f * stone + 0.16f * (bump - 0.5f);
+}
+
+static float canvas_at(float u, float v, float *rgb, float *rough) {
+    float warp = 0.5f + 0.5f * sinf(6.2832f * u * 110.0f);
+    float weft = 0.5f + 0.5f * sinf(6.2832f * v * 110.0f);
+    float weave = 0.5f * (warp + weft);
+    float stroke = layered_noise(u, v, 12, 32, 3, 881);
+    float light = 0.90f + 0.08f * weave + 0.06f * (stroke - 0.5f);
+    rgb[0] = fminf(1.0f, light);
+    rgb[1] = fminf(1.0f, light * 0.99f);
+    rgb[2] = fminf(1.0f, light * 0.97f);
+    if (rough != NULL) *rough = 0.55f + 0.30f * (1.0f - weave);
+    return 0.45f + 0.35f * weave + 0.20f * (stroke - 0.5f);
+}
+
+static float stump_at(float u, float v, float *rgb, float *rough) {
+    float dx = u - 0.5f, dy = v - 0.5f;
+    float r = sqrtf(dx * dx + dy * dy);
+    float ang = atan2f(dy, dx);
+    float warp = 0.022f * (layered_noise(u, v, 4, 4, 3, 911) - 0.5f)
+                 + 0.010f * sinf(ang * 3.0f + 0.7f) * smooth_between(0.04f, 0.35f, r)
+                 + 0.006f * cosf(ang * 5.0f - 1.2f) * smooth_between(0.10f, 0.42f, r);
+    float rw = fmaxf(0.0f, r + warp);
+    float ringPos = rw * 24.0f + 0.28f * layered_noise(u, v, 10, 10, 3, 937);
+    float ringF = ringPos - floorf(ringPos);
+    float darkRing = smooth_between(0.68f, 0.88f, ringF) * (1.0f - smooth_between(0.92f, 1.0f, ringF));
+    float grain = layered_noise(u, v, 24, 24, 3, 953);
+    float fine = layered_noise(u, v, 48, 48, 2, 971);
+    // Subtle radial drying cracks radiating from near the heartwood
+    float crackAngle = fmodf((ang + 3.14159265f) / 6.2831853f * 7.0f + 0.35f * (layered_noise(u, v, 6, 6, 2, 983) - 0.5f), 1.0f);
+    if (crackAngle < 0.0f) crackAngle += 1.0f;
+    float crackDist = fabsf(crackAngle - 0.5f) * (0.35f + rw * 5.0f);
+    float crack = (1.0f - smooth_between(0.006f, 0.032f, crackDist)) * smooth_between(0.03f, 0.14f, rw) * (1.0f - smooth_between(0.32f, 0.45f, rw)) * 0.72f;
+    float heart = 1.0f - smooth_between(0.05f, 0.34f, rw);
+    float barkRim = smooth_between(0.42f, 0.47f, rw);
+    const float sap[3] = { 0.84f, 0.65f, 0.38f };
+    const float heartCol[3] = { 0.68f, 0.46f, 0.24f };
+    const float late[3] = { 0.52f, 0.31f, 0.14f };
+    const float bark[3] = { 0.30f, 0.18f, 0.10f };
+    for (int c = 0; c < 3; c++) {
+        float base = sap[c] + (heartCol[c] - sap[c]) * heart;
+        base = base + (late[c] - base) * (0.68f * darkRing);
+        base *= 0.90f + 0.16f * (grain - 0.5f) + 0.08f * (fine - 0.5f);
+        base = base + (bark[c] - base) * barkRim;
+        base *= 1.0f - 0.58f * crack;
+        rgb[c] = fminf(1.0f, fmaxf(0.0f, base));
+    }
+    float h = 0.56f + 0.16f * (1.0f - darkRing) + 0.10f * (grain - 0.5f) + 0.12f * barkRim - 0.38f * crack;
+    if (rough != NULL) *rough = 0.52f + 0.26f * darkRing + 0.18f * barkRim + 0.15f * crack;
+    return fminf(1.0f, fmaxf(0.0f, h));
+}
+
+static void draw_material(const char *kind, float *px, float *height, float *rough, int w) {
     for (int y = 0; y < w; y++) {
         for (int x = 0; x < w; x++) {
             size_t i = (size_t) y * w + x;
-            float u = (x + 0.5f) / w, v = (y + 0.5f) / w, h = 0.5f;
+            float u = (x + 0.5f) / w, v = (y + 0.5f) / w, h = 0.5f, r = 0.5f;
             if (strcmp(kind, "=wood") == 0) {
                 // Without a center, so that it can repeat
                 h = wood_at(u, v, 0, 7, &px[4 * i]);
@@ -420,12 +595,36 @@ static void draw_material(const char *kind, float *px, float *height, int w) {
                 float h2 = wood_at(fmodf(u + 0.5f, 1), fmodf(v + 0.5f, 1), 0, 7, other);
                 for (int c = 0; c < 3; c++) px[4 * i + c] = other[c] + (px[4 * i + c] - other[c]) * k;
                 h = h2 + (h - h2) * k;
+                r = 0.45f + 0.35f * (0.6f - h);
             } else if (strcmp(kind, "=metal") == 0) {
                 h = metal_at(u, v, &px[4 * i]);
+                r = 0.30f + 0.55f * px[4 * i + 1];
             } else if (strcmp(kind, "=door") == 0) {
                 h = door_at(u, v, &px[4 * i]);
+                r = 0.42f + 0.35f * (0.6f - h);
+            } else if (strcmp(kind, "=ice") == 0) {
+                h = ice_at(u, v, &px[4 * i], &r);
+            } else if (strcmp(kind, "=carpet") == 0) {
+                h = carpet_at(u, v, &px[4 * i], &r);
+            } else if (strcmp(kind, "=tiles") == 0) {
+                h = tiles_at(u, v, &px[4 * i], &r);
+            } else if (strcmp(kind, "=plaster") == 0) {
+                h = plaster_at(u, v, &px[4 * i], &r);
+            } else if (strcmp(kind, "=darkwood") == 0) {
+                h = darkwood_at(u, v, &px[4 * i], &r);
+            } else if (strcmp(kind, "=brass") == 0) {
+                h = brass_at(u, v, &px[4 * i], &r);
+            } else if (strcmp(kind, "=basalt") == 0) {
+                h = basalt_at(u, v, &px[4 * i], &r);
+            } else if (strcmp(kind, "=wetstone") == 0) {
+                h = wetstone_at(u, v, &px[4 * i], &r);
+            } else if (strcmp(kind, "=canvas") == 0) {
+                h = canvas_at(u, v, &px[4 * i], &r);
+            } else if (strcmp(kind, "=stump") == 0) {
+                h = stump_at(u, v, &px[4 * i], &r);
             } else {
                 marble_at(u, v, &px[4 * i]);
+                r = 0.16f + 0.25f * (1.0f - px[4 * i]);
                 if (strcmp(kind, "=fluted") == 0) {
                     // Eight round grooves with narrow strips between them
                     float t = (fmodf(8 * u, 1) - 0.5f) / 0.41f;
@@ -435,6 +634,7 @@ static void draw_material(const char *kind, float *px, float *height, int w) {
             }
             px[4 * i + 3] = 1;
             if (height != NULL) height[i] = h;
+            if (rough != NULL) rough[i] = r;
         }
     }
 }
@@ -473,10 +673,11 @@ static void make_photo(const struct Line *f, const char *dir, const char *out, f
     const float depth = atof(field(f, 4));
     const bool blocks = strcmp(field(f, 9), "blocks") == 0, drawn = file[0] == '=';
     const struct Path jpg = path_of("%s/%s.jpg", dir, file, ""), disp = path_of("%s/%s_disp.jpg", dir, file, "");
+    const struct Path rough_jpg = path_of("%s/%s_rough.jpg", dir, file, "");
     int w = COLOR_SIZE, h = COLOR_SIZE;
     size_t n = (size_t) w * h;
     float *px = drawn ? malloc(n * 4 * sizeof(float)) : load(jpg.s, &w, &h, true);
-    if (drawn) draw_material(file, px, NULL, w);
+    if (drawn) draw_material(file, px, NULL, NULL, w);
     if (blocks) build_blocks(px, NULL, w);
     float *channel = malloc(n * sizeof(float));
     uint8_t *bytes = malloc(n * 4);
@@ -506,13 +707,18 @@ static void make_photo(const struct Line *f, const char *dir, const char *out, f
     n = (size_t) w * h;
     px = drawn ? malloc(n * 4 * sizeof(float)) : load(jpg.s, &w, &h, true);
     float *map = drawn ? NULL : load(disp.s, &w, &h, false);
+    float *rough_map = drawn ? NULL : load(rough_jpg.s, &w, &h, false);
     float *fine = malloc(n * sizeof(float)), *height = malloc(n * sizeof(float));
+    float *rough = malloc(n * sizeof(float));
     const float weights[3] = { atof(field(f, 5)), atof(field(f, 6)), atof(field(f, 7)) };
-    if (drawn) draw_material(file, px, height, w);
+    if (drawn) draw_material(file, px, height, rough, w);
     for (size_t i = 0; i < n; i++) {
         const float *p = &px[4 * i];
         fine[i] = 0.3f * p[0] + 0.59f * p[1] + 0.11f * p[2];
-        if (!drawn) height[i] = map != NULL ? map[4 * i] : weights[0] * p[0] + weights[1] * p[1] + weights[2] * p[2];
+        if (!drawn) {
+            height[i] = map != NULL ? map[4 * i] : weights[0] * p[0] + weights[1] * p[1] + weights[2] * p[2];
+            rough[i] = rough_map != NULL ? rough_map[4 * i] : fminf(1.0f, fmaxf(0.0f, 0.72f - 0.45f * height[i]));
+        }
     }
     if (blocks) build_blocks(px, height, w);
     // Small details come from the light and dark spots, the shape from the smoothed height
@@ -530,9 +736,9 @@ static void make_photo(const struct Line *f, const char *dir, const char *out, f
     for (size_t i = 0; i < n && !drawn; i++) shape[i] += (map != NULL ? 0.08f : natural ? 0.12f : 0.25f) * fine[i];
     float *around = blurred(shape, w, w / 60);
 
-    write_relief(shape, around, w, depth, bytes);
+    write_relief_rough(shape, around, rough, w, depth, bytes);
     save(path_of("%s/%s_relevo.png", out, name, "").s, bytes, w, true);
-    free(px), free(map), free(fine), free(fine_low), free(height), free(shape), free(around), free(bytes);
+    free(px), free(map), free(rough_map), free(fine), free(fine_low), free(height), free(rough), free(shape), free(around), free(bytes);
 }
 
 static void copy_file(const char *from, const char *to) {
@@ -594,9 +800,35 @@ static void cut_sky(const char *from, const char *name, const char *out) {
     free(px);
 }
 
+// Boosts warm molten/emissive pixels in lava textures so bloom wraps them naturally
+static void boost_emissive(const char *path) {
+    int w = 0, h = 0;
+    float *px = load(path, &w, &h, true);
+    uint8_t *bytes = malloc((size_t) w * h * 4);
+    for (size_t i = 0; i < (size_t) w * h; i++) {
+        float r = px[4 * i], g = px[4 * i + 1], b = px[4 * i + 2], a = px[4 * i + 3];
+        float warmth = fmaxf(0.0f, r - b * 1.15f);
+        float hot = smooth_between(0.32f, 0.72f, warmth) * smooth_between(0.45f, 0.85f, r);
+        r = fminf(1.0f, r + hot * 0.32f);
+        g = fminf(1.0f, g + hot * 0.22f);
+        b = fminf(1.0f, b + hot * 0.06f);
+        bytes[4 * i + 0] = r * 255 + 0.5f;
+        bytes[4 * i + 1] = g * 255 + 0.5f;
+        bytes[4 * i + 2] = b * 255 + 0.5f;
+        bytes[4 * i + 3] = a * 255 + 0.5f;
+    }
+    save_sizes(path, bytes, w, h, true);
+    free(px), free(bytes);
+}
+
 // Makes the relief of an image from its light and dark places. Returns whether parts of it are cut out.
 static bool make_own(const char *path, const char *to, float depth) {
-    int w = OWN_SIZE, h = OWN_SIZE;
+    int src_w = 0, src_h = 0, channels = 0;
+    int target = OWN_SIZE;
+    if (stbi_info(path, &src_w, &src_h, &channels) && MAX(src_w, src_h) >= 768) {
+        target = OWN_MAX_SIZE;
+    }
+    int w = target, h = target;
     size_t n = (size_t) w * h, clear = 0;
     float *px = load(path, &w, &h, true);
     float *height = malloc(n * sizeof(float));
@@ -614,7 +846,7 @@ static bool make_own(const char *path, const char *to, float depth) {
     // Smooth images stay smooth
     depth *= fmin(1, sqrt(var / n) / 0.09);
     normalize_range(height, n);
-    shape = blurred(height, w, 2);
+    shape = blurred(height, w, 1);
     uint8_t *bytes = malloc(n * 4);
     float *around = blurred(shape, w, w / 40);
     write_relief(shape, around, w, depth, bytes);
@@ -696,18 +928,21 @@ static void draw_box(const char *to, const char *relief, float depth) {
 
 // Multiplies an image of the pack with the light and dark places of a photo that is already in it
 static void lay_on(const char *path, const char *photo, float amount) {
-    int w = 1024;
-    float *px = load(path, &w, &w, true), *grain = load(photo, &w, &w, true);
-    uint8_t *bytes = malloc((size_t) w * w * 4);
+    int w = 0, h = 0;
+    float *px = load(path, &w, &h, true);
+    int gw = w, gh = h;
+    float *grain = load(photo, &gw, &gh, true);
+    size_t n = (size_t) w * h;
+    uint8_t *bytes = malloc(n * 4);
     double mean = 0;
-    for (int i = 0; i < w * w; i++) mean += grain[4 * i] = 0.3f * grain[4 * i] + 0.59f * grain[4 * i + 1] + 0.11f * grain[4 * i + 2];
-    mean /= w * w;
-    for (int i = 0; i < w * w; i++) {
+    for (size_t i = 0; i < n; i++) mean += grain[4 * i] = 0.3f * grain[4 * i] + 0.59f * grain[4 * i + 1] + 0.11f * grain[4 * i + 2];
+    mean /= n;
+    for (size_t i = 0; i < n; i++) {
         float k = powf(fminf(1.7f, fmaxf(0.25f, grain[4 * i] / mean)), amount);
         for (int c = 0; c < 3; c++) bytes[4 * i + c] = fminf(1, px[4 * i + c] * k) * 255 + 0.5f;
         bytes[4 * i + 3] = px[4 * i + 3] * 255 + 0.5f;
     }
-    save(path, bytes, w, true);
+    save_sizes(path, bytes, w, h, true);
     free(px), free(grain), free(bytes);
 }
 
@@ -1076,7 +1311,9 @@ static void do_image(int i, void *data) {
     const char *name = p->names[i];
     const bool sky = strncmp(name, "textures/skyboxes/", 18) == 0;
     bool wanted = sky || strncmp(name, "modelos/", 8) == 0 || exists(path_of("%s.png", name, "", "").s);
-    for (int k = 0; k < p->jobs.count; k++) wanted = wanted && strcmp(p->jobs.line[k].f[0], name) != 0;
+    for (int k = 0; k < p->jobs.count; k++) {
+        if (strcmp(p->jobs.line[k].f[1], "detail") != 0 && strcmp(p->jobs.line[k].f[0], name) == 0) wanted = false;
+    }
     if (!wanted) return;
     const struct Path from = path_of("%s/%s.png", p->images, name, "");
     p->copied++;
@@ -1107,6 +1344,10 @@ static void do_owned(int i, void *data) {
     }
     if (on >= 0) {
         lay_on(copy.s, path_of("%s/%s.jpg", p->out.s, field(f, on + 1), "").s, atof(field(f, on + 2)));
+        from = copy;
+    }
+    if (field_index(f, "glow") >= 0 && exists(copy.s)) {
+        boost_emissive(copy.s);
         from = copy;
     }
     p->cutout[i] = make_own(from.s, relief.s, depth);

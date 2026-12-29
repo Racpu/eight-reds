@@ -1,4 +1,5 @@
 #include <dirent.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -206,6 +207,7 @@ extern const GeoLayout marios_metal_cap_geo[];
 extern const GeoLayout marios_wing_cap_geo[];
 extern const GeoLayout marios_winged_metal_cap_geo[];
 extern const GeoLayout metal_door_geo[];
+extern const GeoLayout metallic_ball_geo[];
 extern const GeoLayout mips_geo[];
 extern const GeoLayout moneybag_geo[];
 extern const GeoLayout monty_mole_geo[];
@@ -317,6 +319,7 @@ static const struct {
     MODEL(marios_wing_cap_geo),
     MODEL(marios_winged_metal_cap_geo),
     MODEL(metal_door_geo),
+    MODEL(metallic_ball_geo),
     MODEL(mips_geo),
     MODEL(moneybag_geo),
     MODEL(monty_mole_geo),
@@ -614,6 +617,87 @@ static struct GraphNode *parse_model(const u8 *file, size_t size, const char *na
     return process_geo_layout(pool, (void *) main);
 }
 
+static const Lights1 sMetallicSphereLight = gdSPDefLights1(
+    0x06, 0x06, 0x08,
+    0x12, 0x13, 0x17, 0x28, 0x28, 0x28
+);
+
+// Smooth procedural 3D sphere for metallic balls that have no .bin replacement (such as Chain Chomp's chain).
+static struct GraphNode *build_metallic_sphere(int radius, f32 scale, u8 shadowAlpha, s16 shadowSize) {
+    enum { SLICES = 24, STACKS = 14, RING = SLICES + 1 };
+    const float pi = 3.14159265358979323846f;
+    Vtx *verts = calloc((STACKS + 1) * RING, sizeof(Vtx));
+    Gfx *list = calloc(16 + STACKS * (SLICES + 2), sizeof(Gfx));
+    struct AllocOnlyPool *pool = calloc(1, 64);
+    if (verts == NULL || list == NULL || pool == NULL) {
+        free(verts);
+        free(list);
+        free(pool);
+        return NULL;
+    }
+
+    for (int i = 0; i <= STACKS; i++) {
+        float phi = pi * (float) i / (float) STACKS;
+        float cy = cosf(phi), sy = sinf(phi);
+        for (int j = 0; j <= SLICES; j++) {
+            float theta = 2.0f * pi * (float) j / (float) SLICES;
+            float nx = sy * cosf(theta);
+            float ny = cy;
+            float nz = sy * sinf(theta);
+            Vtx *v = &verts[i * RING + j];
+            v->n.ob[0] = (s16) lroundf(nx * (float) radius);
+            v->n.ob[1] = (s16) lroundf(ny * (float) radius);
+            v->n.ob[2] = (s16) lroundf(nz * (float) radius);
+            int nxi = (int) lroundf(nx * 127.0f);
+            int nyi = (int) lroundf(ny * 127.0f);
+            int nzi = (int) lroundf(nz * 127.0f);
+            v->n.n[0] = (s8) (nxi < -127 ? -127 : nxi > 127 ? 127 : nxi);
+            v->n.n[1] = (s8) (nyi < -127 ? -127 : nyi > 127 ? 127 : nyi);
+            v->n.n[2] = (s8) (nzi < -127 ? -127 : nzi > 127 ? 127 : nzi);
+            v->n.a = 0xFF;
+        }
+    }
+
+    Gfx *dl = list;
+    gDPPipeSync(dl++);
+    gSPClearGeometryMode(dl++, G_TEXTURE_GEN | G_TEXTURE_GEN_LINEAR);
+    gSPSetGeometryMode(dl++, G_CULL_BACK | G_LIGHTING | G_SHADING_SMOOTH);
+    gDPSetCombineMode(dl++, G_CC_SHADE, G_CC_SHADE);
+    gSPTexture(dl++, 0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_OFF);
+    gSPLight(dl++, &sMetallicSphereLight.l, 1);
+    gSPLight(dl++, &sMetallicSphereLight.a, 2);
+    for (int i = 0; i < STACKS; i++) {
+        gSPVertex(dl++, &verts[i * RING], 2 * RING, 0);
+        for (int j = 0; j < SLICES; j++) {
+            int a = j, b = j + 1, c = RING + j, d = RING + j + 1;
+            if (i == 0) {
+                gSP1Triangle(dl++, a, d, c, 0);
+            } else if (i == STACKS - 1) {
+                gSP1Triangle(dl++, a, b, c, 0);
+            } else {
+                gSP2Triangles(dl++, a, b, c, 0, b, d, c, 0);
+            }
+        }
+    }
+    gDPPipeSync(dl++);
+    gSPEndDisplayList(dl++);
+
+    struct GraphNode *dlNode = &init_graph_node_display_list(pool, NULL, LAYER_OPAQUE, list)->node;
+    struct GraphNode *inner = dlNode;
+    if (scale != 1.0f) {
+        struct GraphNode *scaleNode = &init_graph_node_scale(pool, NULL, 0, NULL, scale)->node;
+        geo_add_child(scaleNode, inner);
+        inner = scaleNode;
+    }
+    if (shadowSize > 0) {
+        // shadowType 1 = SHADOW_CIRCLE_4_VERTS
+        struct GraphNode *shadowNode = &init_graph_node_shadow(pool, NULL, shadowSize, shadowAlpha, 1)->node;
+        geo_add_child(shadowNode, inner);
+        return shadowNode;
+    }
+    return inner;
+}
+
 static struct GraphNode *load_model(int pack, int model) {
     char path[256];
     struct GraphNode *node = NULL;
@@ -630,6 +714,16 @@ static struct GraphNode *load_model(int pack, int model) {
             node = parse_model(data, size, sModelNames[model].name);
         }
         fclose(f);
+    }
+    if (node == NULL) {
+        const void *geo = sModelNames[model].geoLayout;
+        if (geo == metallic_ball_geo) {
+            node = build_metallic_sphere(26, 1.0f, 0x96, 60);
+        } else if (geo == bowling_ball_geo) {
+            node = build_metallic_sphere(49, 170393.0f / 65536.0f, 0xC8, 280);
+        } else if (geo == bowling_ball_track_geo) {
+            node = build_metallic_sphere(49, 170393.0f / 65536.0f, 0, 0);
+        }
     }
     return node;
 }

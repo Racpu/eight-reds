@@ -23,7 +23,7 @@ struct Shape {
 
 static struct {
     bgfx_vertex_layout_t layout, tree_layout;
-    struct Shape blades, flower, railing;
+    struct Shape blades, flower, rock, railing;
     bgfx_program_handle_t grass_program, flower_program, railing_program, tree_program, tree_shadow_program;
     bgfx_uniform_handle_t grass, pounds, tracks, tints, tree, leaves_uniform, bark, bark_relief;
     bgfx_texture_handle_t leaves; // One image for each kind
@@ -33,6 +33,44 @@ static struct {
 static struct Shape new_shape(const float (*vertices)[4], int num_vertices, const uint16_t *indices, int num_indices) {
     return (struct Shape) { bgfx_create_vertex_buffer(bgfx_copy(vertices, num_vertices * sizeof(*vertices)), &sPlants.layout, BGFX_BUFFER_NONE),
                             bgfx_create_index_buffer(bgfx_copy(indices, num_indices * sizeof(*indices)), BGFX_BUFFER_NONE), num_indices };
+}
+
+// Appends a sculpted angular boulder/stone with faceted ridges and a flattened seated base
+static void add_rock_chunk(float (*verts)[4], int *nv, uint16_t *idx, int *ni,
+                           float cx, float cy, float cz, float rx, float ry, float rz,
+                           float seed, float part) {
+    static const float raw[12][3] = {
+        { -0.525731f,  0.850651f,  0.000000f }, {  0.525731f,  0.850651f,  0.000000f },
+        { -0.525731f, -0.850651f,  0.000000f }, {  0.525731f, -0.850651f,  0.000000f },
+        {  0.000000f, -0.525731f,  0.850651f }, {  0.000000f,  0.525731f,  0.850651f },
+        {  0.000000f, -0.525731f, -0.850651f }, {  0.000000f,  0.525731f, -0.850651f },
+        {  0.850651f,  0.000000f, -0.525731f }, {  0.850651f,  0.000000f,  0.525731f },
+        { -0.850651f,  0.000000f, -0.525731f }, { -0.850651f,  0.000000f,  0.525731f },
+    };
+    static const uint16_t faces[20][3] = {
+        { 0, 11, 5 }, { 0, 5, 1 }, { 0, 1, 7 }, { 0, 7, 10 }, { 0, 10, 11 },
+        { 1, 5, 9 }, { 5, 11, 4 }, { 11, 10, 2 }, { 10, 7, 6 }, { 7, 1, 8 },
+        { 3, 9, 4 }, { 3, 4, 2 }, { 3, 2, 6 }, { 3, 6, 8 }, { 3, 8, 9 },
+        { 4, 9, 5 }, { 2, 4, 11 }, { 6, 2, 10 }, { 8, 6, 7 }, { 9, 8, 1 },
+    };
+    const uint16_t base = (uint16_t) *nv;
+    for (int i = 0; i < 12; i++) {
+        float vx = raw[i][0], vy = raw[i][1], vz = raw[i][2];
+        // Sculpted angular fracture & broad seated skirt (less spherical, more natural rock)
+        float facet = 0.84f + 0.24f * sinf((float) i * 2.17f + seed) + 0.14f * cosf((float) i * 3.71f - seed * 1.3f);
+        float skirt = vy < 0.0f ? 1.16f : (1.0f - 0.18f * vy);
+        float fy = vy < -0.35f ? (-0.35f + (vy + 0.35f) * 0.45f) : (vy > 0.55f ? (0.55f + (vy - 0.55f) * 0.62f) : vy);
+        verts[*nv][0] = cx + vx * rx * facet * skirt;
+        verts[*nv][1] = cy + fy * ry * (0.88f + 0.18f * facet);
+        verts[*nv][2] = cz + vz * rz * facet * skirt;
+        verts[*nv][3] = part;
+        (*nv)++;
+    }
+    for (int i = 0; i < 20; i++) {
+        idx[(*ni)++] = base + faces[i][0];
+        idx[(*ni)++] = base + faces[i][1];
+        idx[(*ni)++] = base + faces[i][2];
+    }
 }
 
 static void init_grass(enum Renderer renderer) {
@@ -66,8 +104,20 @@ static void init_grass(enum Renderer renderer) {
     }
     for (int i = 0; i < FLOWER_VERTICES; i++) {
         vertices[i][0] = i;
+        vertices[i][1] = vertices[i][2] = vertices[i][3] = 0.0f;
     }
     sPlants.flower = new_shape(vertices, FLOWER_VERTICES, indices, FLOWER_INDICES);
+
+    // Sculpted 3D angular multi-stone boulder, stepping-slab & pebble cluster mesh (3 faceted stones, deeply seated)
+    {
+        float rv[3 * 12][4];
+        uint16_t ri[3 * 60];
+        int nv = 0, ni = 0;
+        add_rock_chunk(rv, &nv, ri, &ni,  0.00f, 0.34f,  0.00f, 0.74f, 0.48f, 0.66f, 0.7f, 10.0f);
+        add_rock_chunk(rv, &nv, ri, &ni,  0.68f, 0.22f,  0.24f, 0.48f, 0.32f, 0.42f, 2.9f, 11.0f);
+        add_rock_chunk(rv, &nv, ri, &ni, -0.60f, 0.14f,  0.44f, 0.34f, 0.22f, 0.30f, 5.1f, 12.0f);
+        sPlants.rock = new_shape(rv, nv, ri, ni);
+    }
 
     sPlants.grass_program = new_program(SHADER(vs_grass), SHADER(fs_plain));
     sPlants.flower_program = new_program(SHADER(vs_flower), SHADER(fs_plain));
@@ -146,7 +196,7 @@ static struct HdMaterial *grass_photo(const struct Texture *texture) {
     return texture->lawn < 2 && material != NULL && material->mode < 3 && hd_material_ready(material) ? material : NULL;
 }
 
-static void set_grass_uniforms(const float *vertex, float spacing, bool meadow) {
+static void set_grass_uniforms(const float *vertex, float spacing, float full, float range, int detail_mode) {
     const struct SceneEffects *scene = &gSceneEffects;
     const struct Texture *texture = &sTextures[sSelected[0]];
     const struct HdMaterial *material = grass_photo(texture);
@@ -164,11 +214,11 @@ static void set_grass_uniforms(const float *vertex, float spacing, bool meadow) 
         memcpy(u[1], vertex + 6, 3 * sizeof(float));
     }
     u[1][3] = spacing;
-    u[3][0] = GRASS_FULL;
-    u[3][1] = GRASS_RANGE;
+    u[3][0] = full;
+    u[3][1] = range;
     u[3][2] = scene->flowers;
     u[3][3] = scene->droop;
-    u[4][0] = meadow;
+    u[4][0] = (float) detail_mode;
     u[4][1] = scene->num_flat_tracks;
     u[4][2] = scene->open_sky && sScene.caster == 0 ? scene->mud : 0.0f;
     u[4][3] = scene->chosen_pools;
@@ -196,24 +246,31 @@ static void set_grass_uniforms(const float *vertex, float spacing, bool meadow) 
     bgfx_set_texture(0, sTexUniforms[0], material != NULL ? material->colors[0]->handle : sTextures[0].handle, 0);
 }
 
-static void submit_tufts(const float *vertex, float spacing, bool flowers, bool meadow) {
-    const struct Shape *shape = flowers ? &sPlants.flower : &sPlants.blades;
+static void submit_tufts(const float *vertex, float spacing, float full, float range, bool flowers, int detail_mode) {
+    const struct Shape *shape = !flowers ? &sPlants.blades
+                              : detail_mode >= 20 ? &sPlants.rock
+                              : &sPlants.flower;
     if (sNumTufts > 0 && set_copies(shape, sTufts, sNumTufts, sizeof(*sTufts), shape->num_indices) > 0) {
-        set_grass_uniforms(vertex, spacing, meadow);
+        set_grass_uniforms(vertex, spacing, full, range, detail_mode);
         submit_plants(flowers ? sPlants.flower_program : sPlants.grass_program);
     }
     sNumTufts = 0;
 }
 
-// Lets grass grow on the triangles that were just drawn
-static void draw_grass(const float *vertices, size_t num_floats, size_t num_triangles, bool flowers, bool meadow) {
+// Lets grass, sculpted 3D rocks and flowers grow on the triangles that were just drawn
+static void draw_grass(const float *vertices, size_t num_floats, size_t num_triangles, bool flowers, int detail_mode) {
     const struct SceneEffects *scene = &gSceneEffects;
     const struct CCFeatures *cc = &sProgram->cc;
     const size_t fog = 6, inputs = cc->opt_fog ? 10 : 6, surface = num_floats - SURFACE_FLOATS;
-    const float spacing = (configGrass == 1 ? 8.5f : 6.5f) * (meadow ? 2.2f : flowers ? 1.1f : 1.0f);
+    const bool is_rock_pass = flowers && detail_mode >= 20;
+    const float base_sp = configGrass == 1 ? 8.5f : 6.5f;
+    const float spacing = is_rock_pass ? 76.0f
+                        : base_sp * (detail_mode == 2 ? 2.6f : detail_mode == 1 ? 2.2f : flowers ? 1.15f : 1.0f);
+    const float full = flowers ? PROP_FULL : GRASS_FULL;
+    const float range = flowers ? PROP_RANGE : GRASS_RANGE;
     const bool sides = sTextures[sSelected[0]].lawn == 3;
 
-    grass_begin((float) sSceneWidth / sSceneHeight, spacing);
+    grass_begin((float) sSceneWidth / sSceneHeight, spacing, full, range);
     sNumTufts = 0;
     for (size_t i = 0; i < num_triangles; i++) {
         const float *v = vertices + 3 * i * num_floats;
@@ -240,22 +297,26 @@ static void draw_grass(const float *vertices, size_t num_floats, size_t num_tria
         size_t count;
         const struct GrassTuft *tufts = sides ? grass_on_side(origin, corners, shades, &count)
                                               : grass_on_triangle(origin, turn, corners, shades, &count);
-        if (meadow) {
+        if (detail_mode == 1) {
             count = grass_keep_meadows(count);
+        } else if (detail_mode == 2) {
+            count = grass_keep_wild_details(count);
+        } else if (is_rock_pass) {
+            count = grass_keep_rocks(count, scene->chosen_pools, detail_mode >= 23);
         }
         if (count == 0) {
             continue;
         }
         const float place[4] = { origin[0], origin[2], c, s };
         if (memcmp(place, sGrassPlace, sizeof(place)) != 0) {
-            submit_tufts(vertices, spacing, flowers, meadow); // Those of another object
+            submit_tufts(vertices, spacing, full, range, flowers, detail_mode); // Those of another object
             memcpy(sGrassPlace, place, sizeof(place));
         }
         if (!pack_tufts(tufts, count)) {
             break;
         }
     }
-    submit_tufts(vertices, spacing, flowers, meadow);
+    submit_tufts(vertices, spacing, full, range, flowers, detail_mode);
 }
 
 /* Railings. The original is a flat image of posts under a handrail. */
@@ -543,7 +604,7 @@ static void gfx_bgfx_draw_tree(int index) {
     distance = sqrtf(distance) * scene->tan_half_fov / 0.41f / fmaxf(tree->scale, 0.1f);
     struct HdMaterial *bark = hd_textures_photo("bark_brown_02");
     const bool photo = bark != NULL && hd_material_ready(bark);
-    set_tree(tree, fminf(fmaxf(1500.0f / fmaxf(distance, 1.0f), 0.22f), 1.0f), 0.0f, photo, 78.0f);
+    set_tree(tree, fminf(fmaxf(3400.0f / fmaxf(distance, 1.0f), 0.45f), 1.0f), 0.0f, photo, 78.0f);
     bgfx_set_texture(1, sPlants.bark, photo ? bark->colors[0]->handle : sTextures[0].handle, SMOOTH_FILTER);
     bgfx_set_texture(2, sPlants.bark_relief, photo ? bark->reliefs[0]->handle : sTextures[0].handle, SMOOTH_FILTER);
     // The shader says how much of a pixel is covered in the alpha, but what stays there is 0: trees are like casters

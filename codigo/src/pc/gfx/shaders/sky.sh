@@ -25,7 +25,9 @@ uniform vec4 u_sky[13];
 #define DISC      u_sky[8].xyz
 #define WARM      u_sky[8].w
 #define MOON      u_sky[9].xyz
+#define RAINBOW   u_sky[9].w
 #define USUAL_TOP     u_sky[10].rgb // These are of the original
+#define CLOUD_SEA     u_sky[10].a   // 1 = high-altitude moving cloud sea below the level (WF, TTM, RR, Wing Cap)
 #define USUAL_HORIZON u_sky[11]
 #define USUAL_CLOUD   u_sky[12]
 
@@ -74,47 +76,135 @@ float rain_clouds(SkyLook l, float lit)
 	return mix(dark, dark * 0.55 + 0.03, 0.75 * torn);
 }
 
+// Smooth physical spectral color for rainbow band t in [0..1] (violet -> blue -> cyan -> green -> yellow -> orange -> red)
+vec3 rainbow_spectrum(float t)
+{
+	vec3 r = vec3(
+		smoothstep(0.50, 0.84, t) + 0.35 * (1.0 - smoothstep(0.0, 0.22, t)),
+		smoothstep(0.16, 0.50, t) * (1.0 - smoothstep(0.76, 1.0, t)),
+		(1.0 - smoothstep(0.32, 0.64, t)) * smoothstep(0.0, 0.14, t)
+	);
+	return saturate(r);
+}
+
+// Physically placed primary (42 deg) and faint inverted secondary (51 deg) rainbow opposite the sun
+vec3 rainbow_at(vec3 d, vec3 sun_dir, float strength)
+{
+	if (strength <= 0.005 || d.y <= 0.01)
+	{
+		return vec3_splat(0.0);
+	}
+	vec3 anti = normalize(vec3(-sun_dir.x, -min(max(sun_dir.y, 0.05), 0.26), -sun_dir.z));
+	float ang = acos(clamp(dot(d, anti), -1.0, 1.0));
+	// Primary arch (40.0..43.4 deg)
+	float t1 = (ang - 0.698) / 0.058;
+	float m1 = smoothstep(0.0, 0.28, t1) * (1.0 - smoothstep(0.72, 1.0, t1));
+	vec3 bow1 = rainbow_spectrum(saturate(t1)) * m1 * 0.26;
+	// Subtle bright supernumerary mist glow just inside the primary arch
+	float inner = smoothstep(0.56, 0.695, ang) * (1.0 - smoothstep(0.695, 0.725, ang)) * 0.032;
+	// Faint secondary inverted arch (49.8..53.4 deg)
+	float t2 = 1.0 - (ang - 0.869) / 0.062;
+	float m2 = smoothstep(0.0, 0.28, t2) * (1.0 - smoothstep(0.72, 1.0, t2));
+	vec3 bow2 = rainbow_spectrum(saturate(t2)) * m2 * 0.085;
+	float horizon_fade = smoothstep(0.02, 0.22, d.y);
+	return (bow1 + bow2 + vec3_splat(inner)) * horizon_fade * strength;
+}
+
+// Moving volumetric sea of clouds below high-altitude floating stages (WF, TTM, RR, Wing Cap)
+vec4 cloud_sea_below(SkyLook l, vec3 sun_dir, vec3 horizon_col, float night, float warm, float storm)
+{
+	if (CLOUD_SEA < 0.5 || l.d.y >= 0.045)
+	{
+		return vec4_splat(0.0);
+	}
+	vec2 hdir = normalize(l.d.xz + vec2_splat(1e-5));
+	float el = l.d.y;
+	vec3 mist_col = mix(horizon_col, HAZE * mix(0.82, 0.96, SNOWS), saturate(0.32 + 0.55 * storm));
+	vec3 sun_tint = mix(vec3(1.0, 0.96, 0.88), vec3(1.0, 0.66, 0.34), warm);
+	float sun_dot = saturate(dot(hdir, normalize(sun_dir.xz + vec2_splat(1e-5))));
+
+	float below = smoothstep(0.045, -0.065, el);
+	float depth_denom = max(-el + 0.085, 0.075);
+	vec2 cq = l.d.xz / depth_denom * 0.85 - TRAVEL * 1.35 + CAMERA.xz * 0.00005;
+	float c1 = puffs(cq * 0.65, 0.02, SKY_TIME * 1.1, 4);
+	float c2 = puffs(cq * 1.45 + vec2(12.4, -7.8) - TRAVEL * 0.4, 0.03, SKY_TIME * 1.3, 3);
+	float billow = saturate(c1 * 0.65 + c2 * 0.45);
+	float lit = smoothstep(0.28, 0.86, billow);
+	vec3 cloud_shadow = mix(mix(vec3(0.50, 0.62, 0.82), vec3(0.42, 0.30, 0.48), warm), vec3(0.08, 0.12, 0.24), night);
+	vec3 cloud_top = mix(mix(vec3(0.96, 0.98, 1.0), vec3(1.0, 0.78, 0.54), warm), vec3(0.36, 0.44, 0.62), night);
+	vec3 sea_col = mix(cloud_shadow, cloud_top, lit);
+	sea_col += sun_tint * (0.20 * pow(sun_dot, 5.0) * (1.0 - night) * (1.0 - storm) * lit);
+	sea_col = mix(sea_col, mist_col, saturate(smoothstep(-0.24, 0.03, el) * 0.68 + 0.35 * storm));
+	float sea_a = below * smoothstep(0.18, 0.62, billow + 0.28 * below) * 0.90;
+	return vec4(sea_col, sea_a);
+}
+
 // The rain hides what is far away
 vec4 usual_sky(vec2 at, vec3 top, vec4 horizon, vec4 cloud)
 {
 	SkyLook l = look_at_sky(at);
+	bool use_3d_ocean = (CLOUD_SEA < -0.5);
 	float hidden = STORM * (1.0 - 0.8 * SNOWS);
-	float edge = smoothstep(LOW * (1.0 - hidden), mix(HIGH, 0.16, hidden), l.p);
+	float edge = use_3d_ocean ? 1.0 : smoothstep(LOW * (1.0 - hidden), mix(HIGH, 0.16, hidden), l.p);
 	float toward = saturate(dot(l.d, SUN));
 	vec4 result = vec4_splat(0.0);
 	BRANCH
 	if (edge > 0.0)
 	{
-		vec3 c = mix(horizon.rgb, top, smoothstep(0.0, 1.0, saturate(l.p / 4.0 + 0.05)));
+		float sky_h = use_3d_ocean ? saturate(max(l.d.y, 0.0) * 1.45 + 0.04) : saturate(l.p / 4.0 + 0.05);
+		vec3 c = mix(horizon.rgb, top, smoothstep(0.0, 1.0, sky_h));
 		float clear = 1.0 - STORM;
 		c += clear * vec3(1.0, 0.95, 0.82) * (smoothstep(0.9990, 0.9996, toward) + 0.55 * pow(toward, 420.0) + 0.16 * pow(toward, 24.0));
 		c = min(c, vec3_splat(1.0));
 		c = mix(c, HAZE * 0.75, 0.85 * STORM);
 		float alpha = max(horizon.a, STORM);
 
-		// Separate clouds, until they close
-		float n = puffs(l.q, l.footprint, SKY_TIME, 6);
-		float toward_sun = puffs(l.q + SUN.xz * 0.16, l.footprint, SKY_TIME, 4);
-		float limit = mix(0.60 - 0.22 * cloud.a, 0.12, STORM);
-		float cover = smoothstep(limit, limit + mix(0.10, 0.30, STORM), n);
-		float lit = saturate(0.62 + (n - toward_sun) * 2.6);
-		float thick = smoothstep(limit + 0.08, limit + 0.34, n);
-		vec3 white = mix(cloud.rgb * vec3(0.66, 0.74, 0.88), cloud.rgb, lit) * (1.0 - 0.08 * thick);
-		white += vec3_splat(clear * 0.20 * pow(toward, 9.0) * (1.0 - thick));
-		float dark = 0.4;
+		// Separate clouds that can also clear away completely into a crisp cloudless sky
+		float cover = 0.0;
 		BRANCH
-		if (STORM > 0.05)
+		if (cloud.a > 0.001 || STORM > 0.001)
 		{
-			dark = rain_clouds(l, lit);
+			float n = puffs(l.q, l.footprint, SKY_TIME, 6);
+			float toward_sun = puffs(l.q + SUN.xz * 0.16, l.footprint, SKY_TIME, 4);
+			float limit = mix(0.76 - 0.38 * cloud.a, 0.12, STORM);
+			cover = smoothstep(limit, limit + mix(0.10, 0.30, STORM), n) * mix(smoothstep(0.0, 0.22, cloud.a), 1.0, STORM);
+			float lit = saturate(0.62 + (n - toward_sun) * 2.6);
+			float thick = smoothstep(limit + 0.08, limit + 0.34, n);
+			vec3 white = mix(cloud.rgb * vec3(0.66, 0.74, 0.88), cloud.rgb, lit) * (1.0 - 0.08 * thick);
+			white += vec3_splat(clear * 0.20 * pow(toward, 9.0) * (1.0 - thick));
+			float dark = 0.4;
+			BRANCH
+			if (STORM > 0.05)
+			{
+				dark = rain_clouds(l, lit);
+			}
+			vec3 rain = mix(vec3(0.90, 0.97, 1.10) * dark, vec3(0.70, 0.73, 0.82) + vec3_splat(0.45 * (dark - 0.35)), SNOWS);
+			float distant = 1.0 - smoothstep(0.10, 0.42, l.up);
+			rain = mix(rain, HAZE * mix(0.72, 0.95, SNOWS), 0.6 * distant);
+			vec3 color = mix(white, rain, smoothstep(0.05, 0.75, STORM));
+			cover *= mix(1.0 - 0.45 * distant, 1.0, STORM);
+			c = mix(c, color, cover);
 		}
-		vec3 rain = mix(vec3(0.90, 0.97, 1.10) * dark, vec3(0.70, 0.73, 0.82) + vec3_splat(0.45 * (dark - 0.35)), SNOWS);
-		float distant = 1.0 - smoothstep(0.10, 0.42, l.up);
-		rain = mix(rain, HAZE * mix(0.72, 0.95, SNOWS), 0.6 * distant);
-		vec3 color = mix(white, rain, smoothstep(0.05, 0.75, STORM));
-		cover *= mix(1.0 - 0.45 * distant, 1.0, STORM);
-		c = mix(c, color, cover);
-		alpha = max(alpha, cover * max(step(0.001, cloud.a), STORM)) * edge;
+		float bow_alpha = 0.0;
+		BRANCH
+		if (RAINBOW > 0.005 && l.d.y > 0.01)
+		{
+			vec3 bow = rainbow_at(l.d, SUN, RAINBOW * (1.0 - 0.60 * cover));
+			c += bow;
+			bow_alpha = max(bow.r, max(bow.g, bow.b));
+		}
+		alpha = max(alpha, max(cover * max(step(0.001, cloud.a), STORM), bow_alpha)) * edge;
 		result = vec4(saturate(c) * alpha, alpha);
+	}
+	BRANCH
+	if (CLOUD_SEA > 0.5)
+	{
+		vec4 vista = cloud_sea_below(l, SUN, horizon.rgb, 0.0, 0.0, STORM);
+		if (vista.a > 0.001)
+		{
+			result.rgb = result.rgb * (1.0 - vista.a) + vista.rgb * vista.a;
+			result.a = result.a * (1.0 - vista.a) + vista.a;
+		}
 	}
 	return result;
 }
@@ -126,26 +216,123 @@ vec3 beside(SkyLook l, vec3 body)
 	return normalize(vec3(l.d.x, mix(l.d.y, l.p * TAN_HALF_FOV * length(l.d.xz), low), l.d.z));
 }
 
-// A pixel covers this much of the directions
-float stars(vec3 d, float time, float pixel)
+// Multi-colored twinkling stars on the sides of a cube
+vec3 stars(vec3 d, float time, float pixel)
 {
-	// On the sides of a cube, so that they are equally close everywhere
 	vec3 a = abs(d);
 	vec2 q = a.y > a.x && a.y > a.z ? d.xz / a.y : a.x > a.z ? d.yz / a.x + vec2_splat(7.0) : d.xy / a.z + vec2_splat(15.0);
-	float sum = 0.0;
+	vec3 sum = vec3_splat(0.0);
 	for (int i = 0; i < 2; i++)
 	{
 		bool large = i == 0;
-		vec2 p = q * (large ? 26.0 : 55.0);
+		vec2 p = q * (large ? 26.0 : 58.0);
 		vec2 cell = floor(p);
 		float chance = water_hash(cell + vec2_splat(3.0));
 		float size = water_hash(cell + vec2_splat(91.0));
+		float temp = water_hash(cell + vec2_splat(131.0));
 		vec2 at = vec2_splat(0.2) + 0.6 * vec2(water_hash(cell + vec2_splat(17.0)), water_hash(cell + vec2_splat(47.0)));
-		float width = max((large ? 0.045 : 0.06) * (0.7 + 0.6 * size), pixel * (large ? 20.0 : 42.0));
-		float twinkle = 0.75 + 0.25 * sin(time * (1.5 + 3.0 * size) + size * 40.0);
-		sum += step(large ? 0.62 : 0.55, chance) * (1.0 - smoothstep(0.0, width, length(p - cell - at))) * (large ? 0.45 + 0.6 * size : 0.35) * twinkle;
+		float width = max((large ? 0.045 : 0.058) * (0.7 + 0.6 * size), pixel * (large ? 20.0 : 42.0));
+		float twinkle = 0.68 + 0.32 * sin(time * (1.8 + 3.6 * size) + size * 40.0);
+		float mask = step(large ? 0.60 : 0.52, chance) * (1.0 - smoothstep(0.0, width, length(p - cell - at))) * (large ? 0.48 + 0.65 * size : 0.36) * twinkle;
+		// Realistic star temperatures: cool blue-white, pure silver, and warm pale gold
+		vec3 tint = temp < 0.33 ? vec3(0.74, 0.86, 1.0) : temp < 0.72 ? vec3(0.95, 0.97, 1.0) : vec3(1.0, 0.90, 0.74);
+		sum += tint * mask;
 	}
 	return sum;
+}
+
+// Subtle cosmic Milky Way band arching diagonally across clear night skies
+vec3 milky_way(vec3 d)
+{
+	vec3 axis = normalize(vec3(0.42, 0.64, -0.64));
+	vec3 u_dir = normalize(cross(vec3(0.0, 1.0, 0.0), axis));
+	vec3 v_dir = cross(axis, u_dir);
+	float band = abs(dot(d, axis));
+	float core = exp(-band * band * 26.0);
+	if (core < 0.01)
+	{
+		return vec3_splat(0.0);
+	}
+	vec2 uv = vec2(dot(d, u_dir), dot(d, v_dir)) * 3.8;
+	float cloud = 0.5 + 0.5 * water_noise(uv + vec2(2.3, 1.7)).x;
+	float detail = 0.5 + 0.5 * water_noise(uv * 2.7 - vec2(4.1, 3.2)).x;
+	float rift = smoothstep(0.32, 0.78, 0.5 + 0.5 * water_noise(uv * 2.1 + vec2(0.0, band * 5.0)).x);
+	float glow = core * (0.42 + 0.58 * cloud) * (0.65 + 0.35 * detail) * (1.0 - 0.45 * rift * exp(-band * band * 85.0));
+	return mix(vec3(0.16, 0.22, 0.38), vec3(0.34, 0.40, 0.58), detail) * glow * 0.48;
+}
+
+// Occasional graceful shooting star streaking across the night sky
+vec3 shooting_star(vec3 d, float time, float pixel)
+{
+	float period = 11.0;
+	float slot = floor(time / period);
+	float age = fract(time / period) * period;
+	if (age > 0.95 || d.y < 0.10)
+	{
+		return vec3_splat(0.0);
+	}
+	float h1 = water_hash(vec2(slot, 13.7));
+	float h2 = water_hash(vec2(slot, 41.3));
+	float h3 = water_hash(vec2(slot, 79.1));
+	if (h3 < 0.22)
+	{
+		return vec3_splat(0.0);
+	}
+	float az = h1 * 6.2831853;
+	float el = 0.34 + 0.42 * h2;
+	vec3 start_dir = normalize(vec3(cos(az) * cos(el), sin(el), sin(az) * cos(el)));
+	vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), start_dir));
+	vec3 down = normalize(cross(right, start_dir));
+	vec3 travel = normalize(right * (h3 > 0.6 ? 0.82 : -0.82) - down * 0.57);
+	float progress = age / 0.95;
+	vec3 head = normalize(start_dir + travel * (progress * 0.42));
+	vec3 tail = normalize(start_dir + travel * max(progress * 0.42 - 0.11, 0.0));
+	vec3 seg = head - tail;
+	float seg_len = max(length(seg), 0.001);
+	vec3 seg_dir = seg / seg_len;
+	float proj = clamp(dot(d - tail, seg_dir), 0.0, seg_len);
+	vec3 closest = tail + seg_dir * proj;
+	float dist = length(d - closest);
+	float frac = proj / seg_len;
+	float env = sin(progress * 3.14159265);
+	float thick = max(0.0022 * (0.35 + 0.65 * frac), pixel * 1.4);
+	float streak = (1.0 - smoothstep(0.0, thick, dist)) * frac * frac * env;
+	float tip = (1.0 - smoothstep(0.0, thick * 2.2, length(d - head))) * env;
+	return mix(vec3(0.76, 0.88, 1.0), vec3(1.0, 0.98, 0.90), frac) * (streak * 1.35 + tip * 0.95);
+}
+
+// Shimmering Northern Lights (Aurora Borealis) arching across clear alpine winter night skies!
+vec3 aurora_borealis(vec3 d, float time)
+{
+	if (d.y <= 0.03)
+	{
+		return vec3_splat(0.0);
+	}
+	float el = d.y;
+	float horizon_env = smoothstep(0.03, 0.20, el) * (1.0 - smoothstep(0.62, 0.94, el));
+	if (horizon_env <= 0.002)
+	{
+		return vec3_splat(0.0);
+	}
+	vec2 sky_p = d.xz / (el + 0.24);
+	// Two gracefully undulating magnetic-field ribbons sweeping across the northern sky
+	float drift = time * 0.045;
+	float w1 = water_noise(vec2(sky_p.x * 0.42 + drift, sky_p.y * 0.28 - drift * 0.5)).x;
+	float w2 = water_noise(vec2(sky_p.x * 0.95 - drift * 1.3 + 4.2, sky_p.y * 0.65 + drift * 0.8)).x;
+	float band1 = exp(-pow((sky_p.y + 0.55 + w1 * 0.85 + w2 * 0.30) * 1.85, 2.0));
+	float band2 = exp(-pow((sky_p.y - 0.35 + w2 * 0.78 - w1 * 0.36) * 2.15, 2.0)) * 0.72;
+	float curtain = band1 + band2;
+	// Vertical shimmering light rays streaming upward along each ribbon
+	float rays1 = 0.55 + 0.45 * sin(sky_p.x * 11.5 + w1 * 6.5 + time * 0.55);
+	float rays2 = 0.55 + 0.45 * cos(sky_p.x * 19.0 - w2 * 5.2 - time * 0.38);
+	float shimmer = saturate(rays1 * 0.62 + rays2 * 0.38);
+	// Authentic physical altitude gradient: luminous emerald-teal base -> cyan -> soft violet-magenta upper tips
+	float h_grad = saturate((el - 0.10) / 0.48 + w2 * 0.18);
+	vec3 col_low = vec3(0.10, 0.94, 0.58);
+	vec3 col_mid = vec3(0.16, 0.78, 0.92);
+	vec3 col_top = vec3(0.54, 0.28, 0.94);
+	vec3 aurora_col = mix(mix(col_low, col_mid, smoothstep(0.0, 0.55, h_grad)), col_top, smoothstep(0.42, 1.0, h_grad));
+	return aurora_col * curtain * shimmer * horizon_env * 0.56;
 }
 
 // The moon and how much of the sky it covers
@@ -173,12 +360,13 @@ vec4 day_sky(vec2 at, vec3 behind)
 
 	float hidden = STORM;
 	float clear = 1.0 - STORM;
-	float edge = smoothstep(LOW * (1.0 - hidden), mix(HIGH, 0.16, hidden), l.p);
-	vec3 to_sun = beside(l, DISC);
-	vec3 to_moon = beside(l, MOON);
+	bool use_3d_ocean = (CLOUD_SEA < -0.5);
+	float edge = use_3d_ocean ? 1.0 : smoothstep(LOW * (1.0 - hidden), mix(HIGH, 0.16, hidden), l.p);
+	vec3 to_sun = use_3d_ocean ? l.d : beside(l, DISC);
+	vec3 to_moon = use_3d_ocean ? l.d : beside(l, MOON);
 	float sun = saturate(dot(to_sun, DISC));
 	float moon = saturate(dot(to_moon, MOON));
-	float above = smoothstep(-0.004, 0.004, l.p);
+	float above = use_3d_ocean ? smoothstep(-0.01, 0.02, l.d.y) : smoothstep(-0.004, 0.004, l.p);
 
 	// Lights in the sky, behind the clouds
 	vec3 sun_color = mix(vec3(1.0, 0.95, 0.82), vec3(1.0, 0.78, 0.42), WARM);
@@ -193,15 +381,31 @@ vec4 day_sky(vec2 at, vec3 behind)
 	}
 	vec3 moonlight = vec3(0.55, 0.68, 1.0) * (0.28 * pow(moon, 260.0) + 0.13 * pow(moon, 22.0)) * NIGHT * smoothstep(-0.12, 0.10, MOON.y);
 
-	float height = saturate(l.p / 4.0 + 0.05);
+	float height = use_3d_ocean ? saturate(max(l.d.y, 0.0) * 1.45 + 0.04) : saturate(l.p / 4.0 + 0.05);
 	vec3 c = mix(HORIZON.rgb, TOP, smoothstep(0.0, mix(1.0, 0.75, WARM), height));
 	// The sunset is on one side
 	float side = dot(level, normalize(DISC.xz));
 	c = mix(c, mix(c, TOP * 1.25 + vec3_splat(0.10), 0.65 * (1.0 - smoothstep(-0.9, 0.35, side))), WARM);
-	BRANCH
-	if (NIGHT * clear > 0.0 && l.p > 0.05)
+	// On 3D alpine snow vistas, deepen the nocturnal horizon band & below-horizon valley mist so snowy nights feel genuinely dark!
+	if (use_3d_ocean && SNOWS > 0.5)
 	{
-		c += NIGHT * clear * stars(l.d, SKY_TIME, pixel) * smoothstep(0.05, 0.5, l.p) * vec3(0.85, 0.92, 1.0) * (1.0 - m.a);
+		float w_night = smoothstep(0.15, 0.85, NIGHT);
+		c *= mix(1.0, 0.44, w_night * (1.0 - smoothstep(0.0, 0.36, max(l.d.y, 0.0))));
+		if (l.d.y < 0.0)
+		{
+			vec3 valley = mix(HORIZON.rgb, HAZE, 0.72) * mix(1.0, 0.30, w_night) * mix(1.0, 0.45, smoothstep(0.0, 0.45, -l.d.y));
+			c = mix(c, valley, smoothstep(0.0, 0.16, -l.d.y));
+		}
+	}
+	BRANCH
+	if (NIGHT * clear > 0.0 && (use_3d_ocean ? (l.d.y > 0.01) : (l.p > 0.05)))
+	{
+		float sky_vis = NIGHT * clear * (use_3d_ocean ? smoothstep(0.01, 0.22, l.d.y) : smoothstep(0.05, 0.5, l.p)) * (1.0 - m.a);
+		c += sky_vis * (stars(l.d, SKY_TIME, pixel) + milky_way(l.d) + shooting_star(l.d, SKY_TIME, pixel));
+		if (SNOWS > 0.5)
+		{
+			c += aurora_borealis(l.d, SKY_TIME) * NIGHT * clear * smoothstep(0.05, 0.28, NIGHT);
+		}
 	}
 	c += clear * (shining + moonlight);
 	c = mix(c, m.rgb, m.a * NIGHT * clear);
@@ -220,13 +424,13 @@ vec4 day_sky(vec2 at, vec3 behind)
 	c = mix(c, HAZE * 0.75, 0.85 * STORM);
 
 	BRANCH
-	if ((CLOUD.a > 0.0 || STORM > 0.0) && edge > 0.0)
+	if ((CLOUD.a > 0.001 || STORM > 0.001) && edge > 0.0)
 	{
 		float n = puffs(l.q, l.footprint, SKY_TIME, 6);
 		vec3 from = normalize(vec3(SUN.x, 0.0, SUN.z) + vec3_splat(0.0001));
 		float toward_sun = puffs(l.q + from.xz * 0.11, l.footprint, SKY_TIME, 4);
-		float limit = mix(0.60 - 0.22 * CLOUD.a, 0.12, STORM);
-		float cover = smoothstep(limit, limit + mix(0.10, 0.30, STORM), n);
+		float limit = mix(0.76 - 0.38 * CLOUD.a, 0.12, STORM);
+		float cover = smoothstep(limit, limit + mix(0.10, 0.30, STORM), n) * mix(smoothstep(0.0, 0.22, CLOUD.a), 1.0, STORM);
 		float lit = saturate(0.62 + (n - toward_sun) * 2.6);
 		float thick = smoothstep(limit + 0.08, limit + 0.34, n);
 		vec3 white = mix(UNDER, CLOUD.rgb, lit) * (1.0 - 0.08 * thick);
@@ -238,18 +442,33 @@ vec4 day_sky(vec2 at, vec3 behind)
 			dark = rain_clouds(l, lit);
 		}
 		float distant = 1.0 - smoothstep(0.10, 0.42, l.up);
-		vec3 rain = mix(vec3(0.90, 0.97, 1.10) * dark * mix(BRIGHT, BRIGHT * 0.85, NIGHT), HAZE * 0.72, 0.6 * distant);
+		vec3 rain_col = vec3(0.90, 0.97, 1.10) * dark * mix(BRIGHT, BRIGHT * 0.85, NIGHT);
+		vec3 snow_day = (vec3(0.68, 0.72, 0.82) + vec3_splat(0.42 * (dark - 0.35))) * BRIGHT;
+		vec3 snow_night = mix(UNDER * 0.52, HORIZON.rgb * 0.38, 0.50) * (0.55 + 0.45 * dark);
+		vec3 snow_col = mix(snow_day, snow_night, smoothstep(0.10, 0.85, NIGHT));
+		snow_col = mix(snow_col, CLOUD.rgb * (0.72 + 0.34 * dark), WARM * 0.70 * (1.0 - NIGHT));
+		vec3 haze_cloud = HAZE * mix(0.72, 0.88, SNOWS) * mix(1.0, 0.36, SNOWS * smoothstep(0.15, 0.85, NIGHT));
+		vec3 rain = mix(mix(rain_col, snow_col, SNOWS), haze_cloud, 0.6 * distant);
 		vec3 color = mix(white, rain, smoothstep(0.05, 0.75, STORM));
 		cover *= mix(1.0 - 0.45 * distant, 1.0, STORM) * (PICTURE > 0.0 ? edge : 1.0);
 		c = mix(c, color, cover * mix(1.0, 0.86, NIGHT * clear));
+		BRANCH
+		if (RAINBOW > 0.005 && l.d.y > 0.01)
+		{
+			c += rainbow_at(l.d, DISC, RAINBOW * (1.0 - 0.58 * cover));
+		}
+	}
+	else if (RAINBOW > 0.005 && l.d.y > 0.01)
+	{
+		c += rainbow_at(l.d, DISC, RAINBOW);
 	}
 
 	vec4 result = vec4(saturate(c), 1.0);
-	if (PICTURE <= 0.0)
+	if (PICTURE <= 0.0 && !use_3d_ocean)
 	{
 		// Below, the picture stays and only changes its color
 		vec3 below = ADDED + clear * above * (shining + moonlight) * smoothstep(0.0, 0.05, l.p + 0.05);
-		if (l.p < 0.0 && clear > 0.0)
+		if (l.p < 0.0 && clear > 0.0 && CLOUD_SEA < 0.1)
 		{
 			// The light of the sun or the moon on the sea
 			float waves = water_noise(sea + vec2_splat(SKY_TIME * 0.25)).x + 0.7 * water_noise(sea.yx * 2.3 - vec2_splat(SKY_TIME * 0.4 - 7.0)).x;
@@ -258,7 +477,18 @@ vec4 day_sky(vec2 at, vec3 behind)
 			float under_moon = pow(saturate(dot(level, normalize(MOON.xz))), 130.0) * NIGHT * smoothstep(-0.1, 0.1, MOON.y);
 			below += clear * (0.25 + 0.75 * ripples) * (0.75 * under_sun * vec3(1.0, 0.62, 0.28) + 0.42 * under_moon * vec3(0.62, 0.74, 1.0));
 		}
-		result = vec4(saturate(c) * edge + below * (1.0 - edge), 1.0 - (1.0 - edge) * KEPT);
+		float eff_kept = mix(KEPT, KEPT * 0.42, NIGHT * step(0.1, CLOUD_SEA));
+		result = vec4(saturate(c) * edge + below * (1.0 - edge), 1.0 - (1.0 - edge) * eff_kept);
+	}
+	BRANCH
+	if (CLOUD_SEA > 0.5)
+	{
+		vec4 vista = cloud_sea_below(l, DISC, HORIZON.rgb, NIGHT, WARM, STORM);
+		if (vista.a > 0.001)
+		{
+			result.rgb = result.rgb * (1.0 - vista.a) + vista.rgb * vista.a;
+			result.a = result.a * (1.0 - vista.a) + vista.a;
+		}
 	}
 	return result;
 }

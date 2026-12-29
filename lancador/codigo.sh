@@ -114,6 +114,13 @@ guardar() {
     rm -rf "$PROJECTO/codigo"
     cp -R "$temp/saida/codigo" "$PROJECTO/codigo"
     cp "$temp/saida/alteracoes.patch" "$PROJECTO/alteracoes.patch"
+    local lanc_res="$PROJECTO/build/lancador/Eight Reds Launcher/Eight Reds Launcher.app/Contents/Resources"
+    if [ -d "$lanc_res" ]; then
+        rm -rf "$lanc_res/codigo"
+        cp -R "$PROJECTO/codigo" "$lanc_res/codigo"
+        cp "$PROJECTO/alteracoes.patch" "$lanc_res/alteracoes.patch"
+        codesign --force --sign - "$PROJECTO/build/lancador/Eight Reds Launcher/Eight Reds Launcher.app" >/dev/null 2>&1 || true
+    fi
     guardar_estado
     echo "Guardado em $PROJECTO. Falta o Commit e o Push, no GitHub Desktop."
 }

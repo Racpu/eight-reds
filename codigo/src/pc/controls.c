@@ -10,7 +10,14 @@
 extern s16 gMenuMode; // MENU_MODE_NONE while playing
 
 #include "controls.h"
+#include "graphics_options.h"
 #include "gfx/gfx_sdl.h"
+
+#if defined(_WIN32) || defined(_WIN64)
+extern void controller_xinput_rumble(float low, float high, uint32_t ms);
+#else
+extern void controller_sdl_rumble(float low, float high, uint32_t ms);
+#endif
 
 #define STICK_UP 0x80000
 #define STICK_DOWN 0x40000
@@ -54,11 +61,14 @@ static const u32 sMasks[NUM_ACTIONS] = {
 static bool sDown[NUM_KEYS];
 static bool sIgnored[NUM_KEYS];  // Until it is let go: it did something in the menu
 static bool sNewKeys[NUM_KEYS];  // Pressed since the menu last asked, also if already let go
+static bool sHotkeys[NUM_KEYS];  // Global hotkeys (F2, F3, Esc in photo mode)
 static bool sMenuOpen;
+static bool sPhotoMode;
 static uint32_t sPadDown, sPadIgnored;
 static uint32_t sMenuDown;
 static bool sHasPad;
 static float sMouseX, sMouseY, sStickX, sStickY; // For the camera
+static float sPadLeftX, sPadLeftY, sPadRightX, sPadRightY;
 static float sPointerX, sPointerY;
 static int sWheel;
 static bool sPointerMoved;
@@ -173,6 +183,7 @@ bool controls_key(int code, bool down) {
             sIgnored[code] = true;
         } else {
             sNewKeys[code] = true;
+            sHotkeys[code] = true;
         }
     }
     sDown[code] = down;
@@ -206,7 +217,7 @@ static bool playing(void) {
 }
 
 bool controls_wants_mouse(void) {
-    return configFreeCamera && playing();
+    return (sPhotoMode && !sMenuOpen) || (configFreeCamera && playing());
 }
 
 bool controls_shows_pointer(void) {
@@ -224,7 +235,7 @@ static void add_stick(OSContPad *pad, u32 held) {
 void controls_read_keyboard(OSContPad *pad) {
     u32 held = 0;
 
-    if (sListen != LISTEN_NO) {
+    if (sListen != LISTEN_NO || sPhotoMode) {
         return;
     }
     for (int i = 0; i < NUM_ACTIONS; i++) {
@@ -262,9 +273,18 @@ void controls_read_pad(OSContPad *pad, uint32_t buttons, float left_x, float lef
         }
     }
     sPadDown = buttons;
+    sPadLeftX = fabsf(left_x) > deadzone ? left_x : 0.0f;
+    sPadLeftY = fabsf(left_y) > deadzone ? left_y : 0.0f;
+    sPadRightX = fabsf(right_x) > deadzone ? right_x : 0.0f;
+    sPadRightY = fabsf(right_y) > deadzone ? right_y : 0.0f;
     sPadIgnored &= buttons;
     buttons &= ~sPadIgnored;
     if (sListen != LISTEN_NO) {
+        return;
+    }
+    if (sPhotoMode) {
+        sStickX = sPadRightX;
+        sStickY = sPadRightY;
         return;
     }
     if (configFreeCamera && playing()) {
@@ -364,4 +384,65 @@ void controls_take_camera(float *yaw, float *pitch) {
     *yaw = x;
     *pitch = configInvertCamera ? -y : y;
     sMouseX = sMouseY = sStickX = sStickY = 0;
+}
+
+bool controls_take_hotkey(int code) {
+    if (code <= 0 || code >= NUM_KEYS || !sHotkeys[code]) {
+        return false;
+    }
+    sHotkeys[code] = false;
+    return true;
+}
+
+bool controls_key_down(int code) {
+    return code > 0 && code < NUM_KEYS && sDown[code] && !sIgnored[code];
+}
+
+int controls_take_wheel(void) {
+    int w = sWheel;
+    sWheel = 0;
+    return w;
+}
+
+void controls_get_pad_state(float *lx, float *ly, float *rx, float *ry, uint32_t *buttons) {
+    if (lx != NULL) *lx = sPadLeftX;
+    if (ly != NULL) *ly = sPadLeftY;
+    if (rx != NULL) *rx = sPadRightX;
+    if (ry != NULL) *ry = sPadRightY;
+    if (buttons != NULL) *buttons = sPadDown & ~sPadIgnored;
+}
+
+void controls_set_photo_mode(bool active) {
+    if (active == sPhotoMode) {
+        return;
+    }
+    sPhotoMode = active;
+    if (active) {
+        memcpy(sIgnored, sDown, sizeof(sIgnored));
+        sPadIgnored = sPadDown;
+    } else {
+        memset(sIgnored, 0, sizeof(sIgnored));
+        sIgnored[KEY_ESCAPE] = sDown[KEY_ESCAPE];
+        sIgnored[KEY_F3] = sDown[KEY_F3];
+        sPadIgnored = sPadDown & ((1u << PAD_B) | (1u << PAD_START));
+    }
+    memset(sNewKeys, 0, sizeof(sNewKeys));
+    memset(sHotkeys, 0, sizeof(sHotkeys));
+    sWheel = 0;
+    sMouseX = sMouseY = sStickX = sStickY = 0;
+}
+
+void controls_rumble(float low, float high, uint32_t ms) {
+    if (!configRumble || ms == 0) {
+        return;
+    }
+    if (low < 0.0f) low = 0.0f;
+    if (low > 1.0f) low = 1.0f;
+    if (high < 0.0f) high = 0.0f;
+    if (high > 1.0f) high = 1.0f;
+#if defined(_WIN32) || defined(_WIN64)
+    controller_xinput_rumble(low, high, ms);
+#else
+    controller_sdl_rumble(low, high, ms);
+#endif
 }

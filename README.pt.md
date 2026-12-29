@@ -38,10 +38,26 @@ Um projeto de fãs, gratuito e não oficial: uma versão para computador do clá
 | Alternativa clássica (`Old OpenGL`) | Sim | Sim | Sim |
 | Chuva, neve, vento, folhas, ícones 3D animados, ver mais longe | Sim | Sim | Sim |
 | Texturas realistas com relevo e personagens HD (opcionais) | Sim | Sim | Sim |
-| Relva, flores, árvores, corrimões e grades de metal em 3D | Sim | Sim | Sim |
-| Água realista, sombras reais, poças, lama, pegadas | Sim | Sim | Sim |
-| Dia e noite, neblina, sombras de contacto, brilho, cores vivas | Sim | Sim | Sim |
-| Escolha do filtro das texturas e da resolução 3D | Sim | Sim | Sim |
+| Relva 3D reativa aos passos, flores, árvores, corrimões, pontes de corda 3D, engrenagens do TTC e grades metálicas | Sim | Sim | Sim |
+| Água realista com ondas do Mario, cascatas procedurais, poças com drenagem, lama e pegadas | Sim | Sim | Sim |
+| Dia/noite com Via Láctea e estrelas cadentes, ACES Filmic + exposição adaptativa, *god rays* (céu/castelo/água) e luzes dinâmicas | Sim | Sim | Sim |
+| Metal Mario cromado líquido, Vanish Mario cristalino, rastos do Wing Cap, neve cintilante ao sol e faíscas em chamas | Sim | Sim | Sim |
+| Portal 3D com paralaxe na porta do castelo e quadros com paralaxe 3D viva | Sim | Sim | Sim |
+| Borboletas de dia, gaivotas costeiras, pirilampos, folhas no vento e a voar sob os pés | Sim | Sim | Sim |
+| Vapor de respiração na neve, poeira/cinzas em derrapagens, bolas 3D em metal forjado e estuque clássico no castelo | Sim | Sim | Sim |
+| Escolha do filtro das texturas, resolução 3D e 4 perfis de Qualidade (Baixo / Médio / Alto / Ultra) | Sim | Sim | Sim |
+| Modo `Classic` / `Enhanced` (`F2`), Modo Fotografia (`F3`: hora/clima, *bokeh*, exportar PNG) e contador de Moedas Vermelhas | Sim | Sim | Sim |
+| Relâmpagos e trovões, passos por superfície, eco em interiores/cavernas, biomas sonoros (mar/neve/BBH), *Speedrun* e QoL | Sim | Sim | Sim |
+
+### Clássico (1996) vs. Eight Reds
+
+| Aspeto | Modo Clássico (`F2`) | Eight Reds Melhorado |
+|---|---|---|
+| Iluminação e Céu | Iluminação original | Ciclo dia/noite, Via Láctea e estrelas cadentes, ACES Filmic + adaptação de exposição, *god rays* (céu/castelo/água), luzes pontuais e sombras de contacto suaves |
+| Água e Neve | Texturas planas clássicas | Ondas e espuma à volta do Mario, cascatas procedurais, poças com drenagem em pontes, neve cintilante ao sol e pegadas persistentes |
+| Mundo e Personagens | Sprites 2D estáticos | Relva 3D reativa, pontes de corda e engrenagens do TTC em 3D, Metal Cap cromado, Vanish Cap cristalino, rastos do Wing Cap, borboletas, gaivotas e pirilampos |
+| Detalhes do Castelo | Porta preta e quadros planos | Portal 3D com paralaxe (ponte/átrio), quadros com paralaxe 3D viva, paredes em estuque clássico e bolas 3D |
+| Câmara, HUD e Áudio | HUD e som originais de 1996 | Câmara livre 360°, Modo Fotografia (`P`/`F12` PNG), contador de Moedas Vermelhas, Temporizador *Speedrun*, passos por superfície, eco interior e biomas sonoros |
 
 > [!NOTE]
 > **Estado das plataformas:** o motor unificado `bgfx` substituiu o código duplicado antigo. Windows e Linux ainda são experimentais — se encontrares algum erro, abre um *Issue* com o ficheiro de log e o modelo da tua placa gráfica.
@@ -187,18 +203,25 @@ Tudo pode ser alterado em **Controls** (cada ação aceita até duas teclas/bot�
 | Agachar | `Shift` ou `Ctrl` esquerdo | `LT` ou `LB` |
 | Rodar a câmara | Rato ou setas | Manípulo direito |
 | Afastar/modo da câmara | `R` ou botão do meio | `RT` ou `RB` |
+| Recentragem rápida da câmara | `Tab` ou duplo toque em `R` | `R3` ou duplo toque em `RT` |
 | Pausa | `Enter` ou `Esc` | `Start` |
 | Abrir menu (na pausa) | `R` | `RT` |
+| Alternar Classic / Enhanced | `F2` | Menu > Visuals |
+| Modo Fotografia (câmara livre) | `F3` (`WASD` voar, roda zoom, `Esc` sair) | Menu pausa > Photo mode |
 | Ecrã inteiro | `Cmd + F` (Mac) / `F10` (Windows e Linux) | Menu > Graphics |
 
 > O esquema **Original** em **Controls > Scheme** repõe as teclas clássicas do `sm64-port` e a câmara de 1996.
 
-### Menu de opções gráficas
+### Menu de opções
 
+- **Visuals**: alterna todas as melhorias de uma vez entre **Classic** (aspeto original de 1996) e **Enhanced** (todas as melhorias ligadas) — ou em tempo real com `F2`. Podes continuar a personalizar cada opção individualmente (`Custom`).
 - **Graphics**: escolhe o nível geral (**Quality**: `Low` / `Medium` / `High` / `Maximum`), **Full screen**, **Graphics engine** (requer reiniciar o jogo), **FPS** (`30` ou `60`), **3D resolution** (`100%`, `75%`, `60%` ou `50%` — mantém o HUD e o texto sempre nítidos), **Weather** e **Day and night**.
-- **More: screen**: **Texture filter** (`Pixels`, `Smooth`, `Sharp 4x/8x/16x`), **Smooth edges** (anti-aliasing 1x/2x/4x), **See farther**, **Animated icons** e contador de FPS/resolução.
-- **More: scenery**: ativa/desativa **Textures** (`Realistic` / `original`), **Characters** (`Render96` / `original`), relevo (**Relief**), relva 3D, árvores reais, sombras reais, pegadas, poças e lama, brilho nas estrelas/moedas e água realista.
-- **More: weather and effects**: chuva, nuvens em movimento, vento, partículas, neblina distante, sombras de contacto (AO), brilho (bloom) e cores vivas.
+- **Controls**: **Scheme**, **Free camera**, **Camera speed**, **Invert up and down**, **Rumble** (vibração háptica do comando) e remapeamento completo de teclado/rato e comando.
+- **Gameplay**: opções opcionais de conforto — **Stay in level** (continuar no nível depois de apanhar uma estrela), **No Game Over** (as vidas nunca descem abaixo de 1) e **Wall slide** (deslizamento suave em paredes para facilitar *wall kicks*).
+- **Photo mode** (menu de pausa ou `F3`): congela o jogo, esconde o HUD e permite voar livremente com a câmara e ajustar o zoom/FOV.
+- **More: screen**: **Texture filter** (`Pixels`, `Smooth`, `Sharp 4x/8x/16x`), **Smooth edges** (anti-aliasing 1x/2x/4x), **See farther**, **Animated icons**, **Auto-hide HUD** (esconde o HUD automaticamente) e contador de FPS/resolução.
+- **More: scenery**: ativa/desativa **Textures** (`Realistic` / `original`), **Characters** (`Render96` / `original`), relevo (**Relief**), relva 3D (com cache de CPU), árvores reais, sombras reais, pegadas, poças e lama, brilho nas estrelas/moedas, **Player and weather** (sacudir água/neve, limpar lama, bafo no frio e gotas) e água realista.
+- **More: weather and effects**: chuva, nuvens em movimento, vento, **Ambient audio** (relâmpagos e trovões, pássaros de dia, grilos de noite, crepitar vulcânico e som abafado debaixo de água), partículas, neblina distante, sombras de contacto (AO), brilho (bloom) e cores vivas.
 
 ---
 

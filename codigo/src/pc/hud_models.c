@@ -23,7 +23,7 @@
 #define HEAD_SCALE 0.068f
 #define HEAD_MIDDLE 125.0f
 
-enum Icon { ICON_STAR, ICON_COIN, ICON_PLAYER, NUM_ICONS };
+enum Icon { ICON_STAR, ICON_COIN, ICON_RED_COIN, ICON_PLAYER, NUM_ICONS };
 
 struct Pose {
     f32 pitch, yaw, roll; // In the units of the game, but not wrapped
@@ -289,7 +289,7 @@ static bool spinning(enum Icon icon, s32 model, s32 x, s32 y, s32 count, f32 siz
         sIcons[icon].turned = 0; // A whole number of turns is not needed, as nobody sees it in a jump
     }
     struct Pose pose = { 0, yaw, 0, size * (1.0f + 0.35f * grown), x + 8.0f, y + 8.0f + 1.5f * grown };
-    if (shown == node && icon == ICON_COIN) {
+    if (shown == node && (icon == ICON_COIN || icon == ICON_RED_COIN)) {
         // The original coins are flat, with an image for each angle
         d.frame = ((s32) yaw >> 13) & 7;
         pose.yaw = 0;
@@ -304,6 +304,10 @@ bool hud_model_star(s32 x, s32 y, s32 count) {
 
 bool hud_model_coin(s32 x, s32 y, s32 count) {
     return spinning(ICON_COIN, MODEL_YELLOW_COIN_NO_SHADOW, x, y, count, 7.8f / 32.0f, 32.0f, BODY_PART_YELLOW_COIN);
+}
+
+bool hud_model_red_coin(s32 x, s32 y, s32 count) {
+    return spinning(ICON_RED_COIN, MODEL_RED_COIN_NO_SHADOW, x, y, count, 7.8f / 32.0f, 32.0f, BODY_PART_RED_COIN);
 }
 
 // Looks around, blinks, and shows how he is

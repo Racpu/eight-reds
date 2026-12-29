@@ -14,6 +14,7 @@
 #include "game/level_update.h"
 #include "game/object_list_processor.h"
 
+#include "controls.h"
 #include "daytime.h"
 #include "graphics_options.h"
 #include "particles.h"
@@ -25,7 +26,7 @@ extern s16 gMenuMode;
 #define WEATHER_AUTO 0
 #define WEATHER_OFF 1
 
-enum WeatherKind { WEATHER_NONE, WEATHER_RAIN, WEATHER_SNOW, WEATHER_SAND, WEATHER_EMBERS, WEATHER_SKY };
+enum WeatherKind { WEATHER_NONE, WEATHER_RAIN, WEATHER_SNOW, WEATHER_SAND, WEATHER_EMBERS, WEATHER_SKY, WEATHER_CAVE };
 
 struct LevelWeather {
     s16 level;
@@ -52,11 +53,12 @@ static const struct LevelWeather sLevelWeather[] = {
     // Stormy sea and haunted night
     { LEVEL_JRB,              1, WEATHER_RAIN,   100, 0,  TRUE,  12.0f, { 118, 136, 150 }, 9000 },
     { LEVEL_BBH,              1, WEATHER_RAIN,   70,  8,  TRUE,  8.0f,  { 34, 38, 62 },    9000 },
-    // Snow
-    { LEVEL_CCM,              1, WEATHER_SNOW,   70,  0,  TRUE,  7.0f,  { 206, 218, 232 }, 13000 },
-    { LEVEL_SL,               1, WEATHER_SNOW,   100, 0,  TRUE,  15.0f, { 210, 222, 236 }, 10000 },
-    // Desert: hot and dry, with a light wind
+    // Snow: dynamic alpine cycles (clear crisp sunshine, light snowfall & mountain flurries)
+    { LEVEL_CCM,              1, WEATHER_SNOW,   75,  0,  FALSE, 7.0f,  { 206, 218, 232 }, 13000 },
+    { LEVEL_SL,               1, WEATHER_SNOW,   100, 0,  FALSE, 14.0f, { 210, 222, 236 }, 11000 },
+    // Desert: hot and dry, with a light wind; area 2 (inside the pyramid) gets mystical floating dust
     { LEVEL_SSL,              1, WEATHER_SAND,   55,  0,  TRUE,  11.0f, { 224, 188, 132 }, 11000 },
+    { LEVEL_SSL,              2, WEATHER_CAVE,   70,  0,  TRUE,  1.0f,  { 96,  78,  52  }, 13000 },
     // Volcano
     { LEVEL_LLL,              1, WEATHER_EMBERS, 100, 0,  TRUE,  3.0f,  { 116, 44, 22 },   15000 },
     { LEVEL_LLL,              2, WEATHER_EMBERS, 100, 0,  TRUE,  1.0f,  { 116, 40, 18 },   10000 },
@@ -67,9 +69,9 @@ static const struct LevelWeather sLevelWeather[] = {
     { LEVEL_BITS,             0, WEATHER_SKY,    100, 0,  TRUE,  45.0f, { 188, 190, 226 }, 26000 },
     { LEVEL_WMOTR,            0, WEATHER_SKY,    80,  0,  TRUE,  40.0f, { 196, 214, 240 }, 30000 },
     { LEVEL_TOTWC,            0, WEATHER_SKY,    80,  0,  TRUE,  35.0f, { 200, 216, 240 }, 26000 },
-    // Everywhere else is indoors, underground or under water: no weather
-    { LEVEL_HMC,              0, WEATHER_NONE,   0,   0,  TRUE,  0.0f,  { 40, 44, 40 },    14000 },
-    { LEVEL_COTMC,            0, WEATHER_NONE,   0,   0,  TRUE,  0.0f,  { 40, 50, 46 },    14000 },
+    // Subterranean caves: drifting mineral spores, subtle ceiling water drips & echoing acoustics
+    { LEVEL_HMC,              0, WEATHER_CAVE,   85,  0,  TRUE,  1.0f,  { 40, 48, 46 },    14000 },
+    { LEVEL_COTMC,            0, WEATHER_CAVE,   90,  0,  TRUE,  1.2f,  { 38, 54, 52 },    13500 },
 };
 
 #define MAX_DROPS 1500
@@ -94,8 +96,16 @@ static s32 sNextSplash;
 static s32 sActiveKind = WEATHER_NONE;
 static s16 sActiveLevel, sActiveArea;
 static u32 sTime; // In frames
+static s32 sSunnyStartFrames = 30 * 45; // First 45s at Castle Grounds start bright & sunny, then weather turns dynamic!
 static f32 sIntensity;
-static volatile f32 sRainVolume, sWindVolume;
+static volatile f32 sRainVolume, sWindVolume, sShelterTarget;
+static volatile f32 sBirdsVolume, sCricketsVolume, sEmbersVolume, sUnderwaterTarget;
+static volatile f32 sOceanVolume, sGlacialVolume, sSpookyVolume, sCaveDripVolume;
+static volatile f32 sThunderTrigger, sReverbTarget;
+static volatile s32 sStepSurfTrigger;
+static volatile f32 sStepStrengthTrigger;
+static s32 sLightningCooldown, sFlashTimer, sThunderDelay;
+static f32 sThunderStrength;
 
 // The game's random numbers must not be disturbed, so use separate ones
 static u32 sSeed = 0x12345678;
@@ -162,10 +172,11 @@ static f32 clamp01(f32 x) {
 static const struct { f32 calm, strong; } sRange[] = {
     [WEATHER_NONE] = { 0.0f, 0.0f },
     [WEATHER_RAIN] = { 0.0f, 1.0f },
-    [WEATHER_SNOW] = { 0.2f, 1.0f },   // From a few flakes to a blizzard
+    [WEATHER_SNOW] = { 0.0f, 1.0f },   // From clear alpine skies to gentle snow & winter flurries
     [WEATHER_SAND] = { 0.10f, 0.50f }, // Never a sandstorm
     [WEATHER_EMBERS] = { 0.4f, 1.0f },
     [WEATHER_SKY] = { 0.35f, 1.0f },
+    [WEATHER_CAVE] = { 0.55f, 0.90f },
 };
 
 static f32 slow_noise(f32 t, u32 seed) {
@@ -180,8 +191,8 @@ static f32 slow_noise(f32 t, u32 seed) {
     return v[0] + (v[1] - v[0]) * f;
 }
 
-// The weather of a level right now. It changes over a minute or so, in a different way in each level.
-static f32 target_intensity(const struct LevelWeather *w) {
+// Deterministic weather intensity evaluation at an arbitrary simulation frame (used both live and for HUD forecast!)
+static f32 intensity_at_frame(const struct LevelWeather *w, u32 frameTime, s32 sunnyFramesLeft) {
     static const f32 fixed[] = { 0.0f, 0.0f, 0.4f, 0.75f, 1.0f };
 
     if (w == NULL || configWeather == WEATHER_OFF || (w->kind == WEATHER_RAIN && !configRain)) {
@@ -191,7 +202,7 @@ static f32 target_intensity(const struct LevelWeather *w) {
         return fixed[configWeather <= 4 ? configWeather : 3];
     }
 
-    f32 strength = slow_noise(sTime / (30.0f * 55.0f), w->level);
+    f32 strength = slow_noise(frameTime / (30.0f * 45.0f), w->level);
     if (w->kind == WEATHER_RAIN) {
         if (w->constant) {
             return 0.35f + 0.65f * strength; // Always bad weather
@@ -199,32 +210,159 @@ static f32 target_intensity(const struct LevelWeather *w) {
         if (gCurrCreditsEntry != NULL || (gMarioState != NULL && gMarioState->action == ACT_INTRO_CUTSCENE)) {
             return 0.0f; // The story begins and ends on a sunny day
         }
+        if (w->level == LEVEL_CASTLE_GROUNDS && sunnyFramesLeft > 0) {
+            return 0.0f; // Always begin at the Castle on a bright, sunny, dry day!
+        }
         return clamp01((strength - 0.45f) / 0.4f); // Dry about half of the time
+    }
+    if (w->kind == WEATHER_SNOW) {
+        // Dynamic alpine weather: clear crisp sunny/starry periods (~35-42%), gentle snow, and snowy flurries
+        f32 clearCutoff = (w->level == LEVEL_CCM) ? 0.42f : 0.34f;
+        return clamp01((strength - clearCutoff) / 0.48f);
     }
     return sRange[w->kind].calm + (sRange[w->kind].strong - sRange[w->kind].calm) * strength;
 }
 
-// They come before the rain, and stay for a while after it
+// The weather of a level right now. It changes dynamically over ~45 seconds per cycle, uniquely per level.
+static f32 target_intensity(const struct LevelWeather *w) {
+    return intensity_at_frame(w, sTime, sSunnyStartFrames);
+}
+
+static f32 cloud_cover_at_frame(const struct LevelWeather *w, u32 frameTime, s32 sunnyFramesLeft, f32 inten) {
+    if (w == NULL || !configClouds || configWeather == WEATHER_OFF) {
+        return 0.0f;
+    }
+    if (w->kind == WEATHER_RAIN) {
+        if (w->constant) {
+            return 1.0f;
+        }
+        if (gCurrCreditsEntry != NULL || (gMarioState != NULL && gMarioState->action == ACT_INTRO_CUTSCENE)) {
+            return 0.55f;
+        }
+        if (w->level == LEVEL_CASTLE_GROUNDS && configWeather == WEATHER_AUTO && sunnyFramesLeft > 0) {
+            return 0.0f;
+        }
+        f32 skyNoise = slow_noise(frameTime / (30.0f * 65.0f), (u32) w->level + 73u);
+        f32 cov = clamp01((skyNoise - 0.34f) / 0.48f);
+        return MAX(cov, clamp01(inten * 1.5f));
+    }
+    if (w->kind == WEATHER_SNOW) {
+        f32 skyNoise = slow_noise(frameTime / (30.0f * 65.0f), (u32) w->level + 73u);
+        f32 cov = clamp01((skyNoise - 0.36f) / 0.48f);
+        return MAX(cov, clamp01(inten * 1.4f));
+    }
+    if (w->kind == WEATHER_SAND) {
+        f32 skyNoise = slow_noise(frameTime / (30.0f * 85.0f), (u32) w->level + 73u);
+        return clamp01((skyNoise - 0.58f) / 0.38f) * 0.65f;
+    }
+    return w->kind != WEATHER_NONE && w->kind != WEATHER_CAVE ? 0.70f : 0.0f;
+}
+
+void weather_get_forecast(s32 outIcons[3]) {
+    const struct LevelWeather *w = current_weather();
+    const struct SceneEffects *sc = &gSceneEffects;
+    static const f32 offsets[3] = { 0.0f, 38.0f, 76.0f };
+
+    for (s32 slot = 0; slot < 3; slot++) {
+        bool isNight = false, isSunset = false;
+        if (sc->vista_level == 10 || sc->vista_level == 11) {
+            isNight = true;
+        } else if (sc->day.active) {
+            if (slot == 0) {
+                isNight = sc->day.night > 0.45f;
+                isSunset = !isNight && sc->day.sun[1] < 0.24f && sc->day.own_haze > 0.35f;
+            } else {
+                daytime_get_phase_ahead(offsets[slot], &isNight, &isSunset);
+            }
+        }
+
+        u32 ft = sTime + (u32) (offsets[slot] * 30.0f);
+        s32 sunnyLeft = sSunnyStartFrames - (s32) (offsets[slot] * 30.0f);
+        f32 inten = (slot == 0) ? sIntensity : intensity_at_frame(w, ft, sunnyLeft);
+        f32 cover = (slot == 0) ? sc->cloud_cover : cloud_cover_at_frame(w, ft, sunnyLeft, inten);
+        f32 clouds = (slot == 0) ? sc->clouds : clamp01(inten * 1.5f);
+        s32 icon = WFORECAST_SUN;
+
+        if (w != NULL && w->kind == WEATHER_SNOW && inten > 0.08f) {
+            icon = WFORECAST_SNOW;
+        } else if (w != NULL && w->kind == WEATHER_SAND && inten > 0.08f) {
+            icon = WFORECAST_SAND;
+        } else if (w != NULL && w->kind == WEATHER_RAIN && inten > 0.08f) {
+            icon = (inten >= 0.56f || (slot == 0 && sc->storm >= 0.52f)) ? WFORECAST_STORM : WFORECAST_RAIN;
+        } else if (slot == 0 && !isNight && sc->wetness > 0.14f && sc->clouds < 0.48f && sc->day.sun[1] > 0.08f) {
+            icon = WFORECAST_RAINBOW;
+        } else if (slot == 0 && sc->haze_density > 0.00013f && sc->clouds < 0.55f && !isNight && !isSunset) {
+            icon = WFORECAST_FOG;
+        } else if (clouds >= 0.58f || cover >= 0.72f) {
+            icon = WFORECAST_CLOUDY;
+        } else if (isNight) {
+            icon = WFORECAST_MOON;
+        } else if (isSunset) {
+            icon = WFORECAST_SUNSET;
+        } else if (cover >= 0.32f) {
+            icon = WFORECAST_PARTLY_CLOUDY;
+        } else {
+            icon = WFORECAST_SUN;
+        }
+        outIcons[slot] = icon;
+    }
+}
+
+// They come before the rain, stay for a while after it, and also clear naturally into cloudless skies
 static void update_clouds(const struct LevelWeather *w) {
     static s16 level, area;
-    f32 target = 0.0f, wind = w != NULL && configWind ? w->wind * (0.55f + 0.6f * sIntensity) : 3.0f;
+    f32 target = 0.0f, coverTarget = 0.0f;
+    f32 wind = w != NULL && configWind ? w->wind * (0.55f + 0.6f * sIntensity) : 3.0f;
 
     if (w != NULL && w->kind == WEATHER_RAIN) {
         f32 coming = !w->constant && configWeather == WEATHER_AUTO && configRain && target_intensity(w) > 0.0f ? 0.8f : 0.0f;
         target = MAX(clamp01(sIntensity * 1.7f), coming);
+        if (configClouds && configWeather != WEATHER_OFF) {
+            if (w->constant) {
+                coverTarget = 1.0f;
+            } else if (gCurrCreditsEntry != NULL || (gMarioState != NULL && gMarioState->action == ACT_INTRO_CUTSCENE)) {
+                coverTarget = 0.55f;
+            } else if (w->level == LEVEL_CASTLE_GROUNDS && configWeather == WEATHER_AUTO && sSunnyStartFrames > 0) {
+                coverTarget = 0.0f; // Bright clear sunny blue sky at the Castle on game start!
+            } else {
+                // Cycles naturally between completely clear cloudless skies (~35%), light wisps, and partly cloudy
+                f32 skyNoise = slow_noise(sTime / (30.0f * 65.0f), (u32) w->level + 73u);
+                coverTarget = clamp01((skyNoise - 0.34f) / 0.48f);
+                coverTarget = MAX(coverTarget, MAX(coming, clamp01(sIntensity * 1.5f)));
+            }
+        }
     } else if (w != NULL && w->kind == WEATHER_SNOW) {
-        target = clamp01(sIntensity * 1.2f - 0.2f) * 0.9f;
+        f32 coming = configWeather == WEATHER_AUTO && target_intensity(w) > 0.05f ? 0.55f : 0.0f;
+        target = MAX(clamp01(sIntensity * 1.35f), coming) * 0.85f;
+        if (configClouds && configWeather != WEATHER_OFF) {
+            // Cycles naturally between crystal-clear cloudless alpine skies, soft clouds & snowy overcast
+            f32 skyNoise = slow_noise(sTime / (30.0f * 65.0f), (u32) w->level + 73u);
+            coverTarget = clamp01((skyNoise - 0.36f) / 0.48f);
+            coverTarget = MAX(coverTarget, MAX(coming, clamp01(sIntensity * 1.4f)));
+        }
+    } else if (w != NULL && w->kind == WEATHER_SAND) {
+        if (configClouds && configWeather != WEATHER_OFF) {
+            // Mostly clear cloudless desert sky with occasional thin high clouds
+            f32 skyNoise = slow_noise(sTime / (30.0f * 85.0f), (u32) w->level + 73u);
+            coverTarget = clamp01((skyNoise - 0.58f) / 0.38f) * 0.65f;
+        }
+    } else if (w != NULL && w->kind != WEATHER_NONE && configClouds && configWeather != WEATHER_OFF) {
+        coverTarget = 0.70f;
     }
+
     if (level != gCurrLevelNum || area != gCurrAreaIndex) {
         level = gCurrLevelNum;
         area = gCurrAreaIndex;
         gSceneEffects.clouds = -1.0f;
     }
     if (gSceneEffects.clouds < 0.0f) {
-        gSceneEffects.clouds = clamp01(target_intensity(w) > 0.0f && w->kind == WEATHER_RAIN ? target_intensity(w) * 1.7f : target);
+        gSceneEffects.clouds = clamp01(w != NULL && target_intensity(w) > 0.0f && w->kind == WEATHER_RAIN ? target_intensity(w) * 1.7f : target);
+        gSceneEffects.cloud_cover = coverTarget;
     } else if (gMenuMode == MENU_MODE_NONE) {
         f32 difference = target - gSceneEffects.clouds;
         gSceneEffects.clouds += difference > 0.006f ? 0.006f : difference < -0.003f ? -0.003f : difference;
+        f32 coverDiff = coverTarget - gSceneEffects.cloud_cover;
+        gSceneEffects.cloud_cover += coverDiff > 0.0025f ? 0.0025f : coverDiff < -0.0025f ? -0.0025f : coverDiff;
     }
 
     f32 speed = gMenuMode == MENU_MODE_NONE ? 0.0010f + 0.00013f * MIN(wind, 30.0f) : 0.0f;
@@ -241,7 +379,7 @@ static void update_clouds(const struct LevelWeather *w) {
 // For each update. In heavy rain the hollows are full after half a minute. The water is gone a minute
 // after the rain, and the mud after three.
 #define FILLS 0.0011f
-#define DRAINS 0.0006f
+#define DRAINS 0.00042f
 #define SOAKS 0.0016f
 #define DRIES 0.00019f
 
@@ -257,7 +395,8 @@ static void step_puddles(f32 rain, f32 updates) {
 
 static void update_puddles(const struct LevelWeather *w, s32 arrives, s32 paused) {
     // Only the surfaces made of photographs can show them
-    if (w == NULL || w->kind != WEATHER_RAIN || configWeather == WEATHER_OFF || !configPuddles || !gCanDrawPuddles || strcmp(configTexturePack, "original") == 0) {
+    if (w == NULL || w->kind != WEATHER_RAIN || configWeather == WEATHER_OFF || !configPuddles || !gCanDrawPuddles || strcmp(configTexturePack, "original") == 0
+        || (configWeather == WEATHER_AUTO && w->level == LEVEL_CASTLE_GROUNDS && sSunnyStartFrames > 0)) {
         sPuddles = sMud = 0.0f;
     } else if (arrives) {
         // What it was like here in the minutes before
@@ -301,13 +440,19 @@ static void update_flowers(const struct LevelWeather *w) {
     }
 }
 
+void weather_reset_new_session(void) {
+    sSunnyStartFrames = 30 * 45;
+    sIntensity = 0.0f;
+    sPuddles = sMud = 0.0f;
+}
+
 void weather_update_scene_effects(void) {
     if (sTime == 0) {
-        // Not the same weather each time the game is started
+        // Vary the later weather cycle each time the game starts, while sSunnyStartFrames guarantees a sunny Castle start!
         sTime = 1 + ((u32) time(NULL) * 7919u) % (30 * 3600 * 6);
     }
     if (gMarioObject == NULL) {
-        gSceneEffects.valid = FALSE; // Title screen or file select
+        gSceneEffects.valid = FALSE; // Title screen, file select or star select
     }
     if (gMarioObject != NULL) {
         vec3f_copy(gSceneEffects.player, gMarioObject->header.gfx.pos);
@@ -318,9 +463,10 @@ void weather_update_scene_effects(void) {
     update_clouds(w);
     update_flowers(w);
     f32 rain = (w != NULL && w->kind == WEATHER_RAIN) ? sIntensity * sOutside : 0.0f;
-    // Heavy snow, sand and rain hide what is far away
+    // Heavy snow, sand and rain hide what is far away (clamped >= 0 so clear alpine days stay crisp without negative haze)
     f32 thick = w == NULL ? 0.0f : w->kind == WEATHER_RAIN ? rain
-                : w->kind == WEATHER_SNOW || w->kind == WEATHER_SAND ? 1.5f * sIntensity - 0.6f : 0.0f;
+                : w->kind == WEATHER_SNOW ? clamp01(1.45f * sIntensity - 0.30f)
+                : w->kind == WEATHER_SAND ? clamp01(1.5f * sIntensity - 0.50f) : 0.0f;
 
     gSceneEffects.wetness = clamp01(rain * 1.3f);
     {
@@ -339,7 +485,7 @@ void weather_update_scene_effects(void) {
     }
     gSceneEffects.snow = w != NULL && w->kind == WEATHER_SNOW ? (configWeather == WEATHER_OFF ? 0.6f : 0.6f + 0.4f * sIntensity) : 0.0f;
     gSceneEffects.dust = w != NULL && w->kind == WEATHER_SAND && configWeather != WEATHER_OFF ? sIntensity : 0.0f;
-    gSceneEffects.open_sky = w != NULL && w->kind != WEATHER_NONE && sOutside > 0.0f;
+    gSceneEffects.open_sky = w != NULL && w->kind != WEATHER_NONE && w->kind != WEATHER_CAVE && sOutside > 0.0f;
     for (s32 i = 0; i < 3; i++) {
         gSceneEffects.haze_color[i] = 0.16f; // Dark, indoors
     }
@@ -351,7 +497,16 @@ void weather_update_scene_effects(void) {
         }
         gSceneEffects.haze_density = (configFarView ? 0.68f + 1.0f * thick : 1.0f + 0.7f * thick) / w->hazeDistance;
         daytime_tint_haze();
+        if (sFlashTimer > 0 && !gSceneEffects.underwater) {
+            static const f32 flashCurve[12] = { 0.0f, 0.08f, 0.16f, 0.28f, 0.44f, 0.72f, 0.92f, 0.65f, 0.24f, 0.85f, 1.00f, 0.55f };
+            static const f32 boltTint[3] = { 0.88f, 0.94f, 1.15f };
+            f32 flash = flashCurve[sFlashTimer < 12 ? sFlashTimer : 11] * sOutside;
+            for (s32 i = 0; i < 3; i++) {
+                gSceneEffects.haze_color[i] = MIN(gSceneEffects.haze_color[i] + flash * 0.52f * boltTint[i], 1.0f);
+            }
+        }
     }
+    daytime_update_atmosphere();
 }
 
 /* Particles */
@@ -601,10 +756,15 @@ void weather_at(Vec3f pos, struct WeatherHere *here) {
         here->wind[0] = current_wind(w) * sOutside;
         here->wind[2] = here->wind[0] * 0.35f;
     }
-    if ((w->kind == WEATHER_RAIN || w->kind == WEATHER_SNOW) && landing_height(pos[0], pos[1] + 1400.0f, pos[2]) < pos[1] + 100.0f) {
-        f32 amount = clamp01(sIntensity) * sOutside;
-        here->rain = w->kind == WEATHER_RAIN ? amount : 0.0f;
-        here->snow = w->kind == WEATHER_SNOW ? amount : 0.0f;
+    if (w->kind == WEATHER_RAIN || w->kind == WEATHER_SNOW) {
+        struct Surface *ceil = NULL;
+        f32 ceil_y = find_ceil(pos[0], pos[1] + 50.0f, pos[2], &ceil);
+        bool under_ceil = ceil != NULL && ceil_y > pos[1] + 10.0f && ceil_y < 19000.0f;
+        if (!under_ceil && landing_height(pos[0], MAX(pos[1] + 4500.0f, 12000.0f), pos[2]) < pos[1] + 100.0f) {
+            f32 amount = clamp01(sIntensity) * sOutside;
+            here->rain = w->kind == WEATHER_RAIN ? amount : 0.0f;
+            here->snow = w->kind == WEATHER_SNOW ? amount : 0.0f;
+        }
     }
 }
 
@@ -613,6 +773,7 @@ static void draw_with_gpu(const struct LevelWeather *w, Vec3f camPos, Vec3f camF
     static const u8 kinds[] = {
         [WEATHER_NONE] = SCENE_WEATHER_NONE, [WEATHER_RAIN] = SCENE_WEATHER_RAIN, [WEATHER_SNOW] = SCENE_WEATHER_SNOW,
         [WEATHER_SAND] = SCENE_WEATHER_SAND, [WEATHER_EMBERS] = SCENE_WEATHER_EMBERS, [WEATHER_SKY] = SCENE_WEATHER_SKY,
+        [WEATHER_CAVE] = SCENE_WEATHER_CAVE,
     };
     struct SceneParticles *air = &gSceneEffects.particles;
     s32 on = w != NULL && configWeather != WEATHER_OFF && sOutside > 0.0f, kind = on ? w->kind : WEATHER_NONE;
@@ -632,7 +793,11 @@ static void draw_with_gpu(const struct LevelWeather *w, Vec3f camPos, Vec3f camF
         f32 bright = on && kind != WEATHER_EMBERS && kind != WEATHER_NONE ? w->haze[1] / 205.0f : 1.0f;
         air->light[i] = MIN(0.22f + 0.78f * bright, 1.0f) * (1.0f - 0.14f * gSceneEffects.wetness);
         air->light[i] *= 0.35f + 0.65f * MIN(gSceneEffects.day.light[i], 1.0f);
-        air->tint[i] = kind == WEATHER_SAND ? (const f32[]) { 0.93f, 0.76f, 0.50f }[i] : 0.97f;
+        air->tint[i] = kind == WEATHER_SAND ? (const f32[]) { 0.93f, 0.76f, 0.50f }[i]
+                       : kind == WEATHER_CAVE ? (gCurrLevelNum == LEVEL_SSL ? (const f32[]) { 0.96f, 0.84f, 0.58f }[i]
+                                                                            : (const f32[]) { 0.66f, 0.90f, 0.96f }[i])
+                       : kind == WEATHER_EMBERS ? (const f32[]) { 0.98f, 0.52f, 0.24f }[i]
+                       : 0.97f;
     }
     air->wind[0] = configWind ? wind : 0.0f;
     air->wind[1] = 0.0f;
@@ -644,7 +809,7 @@ static void draw_with_gpu(const struct LevelWeather *w, Vec3f camPos, Vec3f camF
 Gfx *weather_render(Vec3f camPos, Vec3f camFocus) {
     const struct LevelWeather *w = current_weather();
     s32 kind = w != NULL ? w->kind : WEATHER_NONE;
-    static const u8 maxima[] = { 0, 150, 130, 80, 40, 9 }; // Tens of particles per kind
+    static const u8 maxima[] = { 0, 150, 130, 80, 40, 9, 0 }; // Tens of particles per kind
     s32 paused = gMenuMode != MENU_MODE_NONE;
     s32 count, numLeaves, i;
     struct Box box;
@@ -655,6 +820,9 @@ Gfx *weather_render(Vec3f camPos, Vec3f camFocus) {
 
     if (!paused) {
         sTime++;
+        if (gMarioObject != NULL && sSunnyStartFrames > 0) {
+            sSunnyStartFrames--;
+        }
     }
     s32 arrives = sActiveLevel != gCurrLevelNum || sActiveArea != gCurrAreaIndex;
     if (arrives) {
@@ -665,6 +833,9 @@ Gfx *weather_render(Vec3f camPos, Vec3f camFocus) {
         sIntensity = target_intensity(w);
         memset(sSplashes, 0, sizeof(sSplashes));
         memset(sLeaves, 0, sizeof(sLeaves));
+        sLightningCooldown = 180 + (s32) (rnd() * 240.0f);
+        sFlashTimer = 0;
+        sThunderDelay = 0;
     }
     target = target_intensity(w);
     sIntensity += target > sIntensity ? 0.006f : -0.006f;
@@ -673,19 +844,137 @@ Gfx *weather_render(Vec3f camPos, Vec3f camFocus) {
     }
     update_puddles(w, arrives, paused);
 
+    // Lightning flashes and delayed thunder during heavy rain storms
+    bool cameraUnderwater = camPos[1] < find_water_level(camPos[0], camPos[2]);
+    sUnderwaterTarget = configAmbientAudio && (cameraUnderwater || gSceneEffects.underwater) ? 1.0f : 0.0f;
+    // Subtle indoor hall & cave reverb target (0 outdoors or underwater)
+    if (configAmbientAudio && !cameraUnderwater && !gSceneEffects.underwater) {
+        f32 rev = 0.0f;
+        if (gCurrLevelNum == LEVEL_CASTLE) {
+            rev = 0.22f;
+        } else if (gCurrLevelNum == LEVEL_HMC || gCurrLevelNum == LEVEL_COTMC || gCurrLevelNum == LEVEL_VCUTM
+                   || gCurrLevelNum == LEVEL_PSS || gCurrLevelNum == LEVEL_SA
+                   || gCurrLevelNum == LEVEL_BOWSER_1 || gCurrLevelNum == LEVEL_BOWSER_2 || gCurrLevelNum == LEVEL_BOWSER_3
+                   || gCurrLevelNum == LEVEL_BITDW || gCurrLevelNum == LEVEL_BITFS) {
+            rev = 0.28f;
+        } else if (gCurrLevelNum == LEVEL_BBH && sOutside < 0.25f) {
+            rev = 0.24f;
+        } else if (gCurrLevelNum == LEVEL_SSL && gCurrAreaIndex == 2) {
+            rev = 0.26f;
+        }
+        sReverbTarget = rev;
+    } else {
+        sReverbTarget = 0.0f;
+    }
+    bool heavyStorm = configAmbientAudio && configRain && configWeather != WEATHER_OFF
+                      && w != NULL && kind == WEATHER_RAIN && sOutside > 0.25f && sIntensity > 0.62f;
+    if (!paused) {
+        if (sFlashTimer > 0) {
+            sFlashTimer--;
+        }
+        if (sThunderDelay > 0) {
+            if (--sThunderDelay == 0 && configAmbientAudio) {
+                sThunderTrigger = sThunderStrength;
+                controls_rumble(0.45f * sThunderStrength, 0.12f * sThunderStrength, 420);
+            }
+        }
+        if (heavyStorm) {
+            if (sLightningCooldown > 0) {
+                sLightningCooldown--;
+            } else {
+                sFlashTimer = 11;
+                sThunderDelay = 24 + (s32) (rnd() * 48.0f);
+                sThunderStrength = 0.55f + 0.45f * (1.0f - (f32) (sThunderDelay - 24) / 48.0f);
+                sLightningCooldown = 240 + (s32) (rnd() * 420.0f);
+            }
+        } else {
+            sLightningCooldown = 180 + (s32) (rnd() * 240.0f);
+        }
+    }
+    if (sFlashTimer > 0 && !cameraUnderwater) {
+        // Realistic double-peak bolt flash profile
+        static const f32 flashCurve[12] = { 0.0f, 0.08f, 0.16f, 0.28f, 0.44f, 0.72f, 0.92f, 0.65f, 0.24f, 0.85f, 1.00f, 0.55f };
+        f32 flash = flashCurve[sFlashTimer < 12 ? sFlashTimer : 11] * sOutside;
+        static const f32 boltTint[3] = { 0.88f, 0.94f, 1.15f };
+        for (s32 c = 0; c < 3; c++) {
+            gSceneEffects.day.light[c] = MIN(gSceneEffects.day.light[c] + flash * 0.78f * boltTint[c], 2.2f);
+            gSceneEffects.day.cloud[c] = MIN(gSceneEffects.day.cloud[c] + flash * 0.85f * boltTint[c], 1.8f);
+            gSceneEffects.day.under[c] = MIN(gSceneEffects.day.under[c] + flash * 0.70f * boltTint[c], 1.6f);
+            gSceneEffects.haze_color[c] = MIN(gSceneEffects.haze_color[c] + flash * 0.52f * boltTint[c], 1.0f);
+        }
+    }
+
     if (gCanDrawParticles) {
         draw_with_gpu(w, camPos, camFocus);
     }
-    if (w == NULL || configWeather == WEATHER_OFF || camPos[1] < find_water_level(camPos[0], camPos[2])) {
-        sRainVolume = sWindVolume = 0.0f;
+    if (w == NULL || configWeather == WEATHER_OFF || cameraUnderwater) {
+        sWindVolume = sBirdsVolume = sCricketsVolume = sEmbersVolume = 0.0f;
+        sOceanVolume = sGlacialVolume = sSpookyVolume = sCaveDripVolume = 0.0f;
+        // Inside Peach's Castle: gently convey muffled rain & distant thunder whenever a storm is active outside!
+        if (gCurrLevelNum == LEVEL_CASTLE && !cameraUnderwater && configAmbientAudio && configRain && configWeather != WEATHER_OFF) {
+            f32 outRain = 0.0f;
+            if (configWeather == WEATHER_AUTO) {
+                if (sSunnyStartFrames <= 0) {
+                    f32 str = slow_noise(sTime / (30.0f * 45.0f), LEVEL_CASTLE_GROUNDS);
+                    outRain = clamp01((str - 0.45f) / 0.4f);
+                }
+            } else {
+                static const f32 fixedOut[] = { 0.0f, 0.0f, 0.4f, 0.75f, 1.0f };
+                outRain = fixedOut[configWeather <= 4 ? configWeather : 3];
+            }
+            sRainVolume = outRain * 0.26f;
+            sShelterTarget = 1.0f;
+            if (!paused && outRain > 0.62f) {
+                if (sLightningCooldown > 0) {
+                    sLightningCooldown--;
+                } else {
+                    sThunderTrigger = 0.32f + 0.20f * outRain;
+                    sLightningCooldown = 360 + (s32) (rnd() * 480.0f);
+                }
+            }
+        } else {
+            sRainVolume = 0.0f;
+            sShelterTarget = 0.0f;
+        }
         return NULL;
     }
     wind = current_wind(w);
     {
-        // Quieter under a roof
-        f32 open = landing_height(camPos[0], camPos[1] + 1400.0f, camPos[2]) > camPos[1] || sOutside == 0.0f ? 0.35f : 1.0f;
+        // Quieter and acoustically muffled under a roof, porch, archway or inside the castle
+        struct Surface *cam_ceil = NULL;
+        f32 cam_ceil_y = find_ceil(camPos[0], camPos[1] + 30.0f, camPos[2], &cam_ceil);
+        bool under_roof = (cam_ceil != NULL && cam_ceil_y > camPos[1] && cam_ceil_y < 19000.0f)
+                          || landing_height(camPos[0], MAX(camPos[1] + 4500.0f, 12000.0f), camPos[2]) > camPos[1];
+        bool sheltered = under_roof || sOutside == 0.0f;
+        sShelterTarget = sheltered ? 1.0f : 0.0f;
+        f32 open = sheltered ? 0.32f : 1.0f;
+        // Wind swells naturally as Mario climbs high mountain peaks (BoB, WF, CCM, TTM, TTC, RR)
+        f32 altitudeBoost = 1.0f;
+        if (!sheltered && (gCurrLevelNum == LEVEL_BOB || gCurrLevelNum == LEVEL_WF || gCurrLevelNum == LEVEL_CCM
+                           || gCurrLevelNum == LEVEL_TTM || gCurrLevelNum == LEVEL_TTC || gCurrLevelNum == LEVEL_RR)) {
+            altitudeBoost = 1.0f + 0.85f * clamp01((camPos[1] - 1200.0f) / 3200.0f);
+        }
         sRainVolume = kind == WEATHER_RAIN ? sIntensity * w->amount / 100.0f * open : 0.0f;
-        sWindVolume = configWind ? clamp01(wind / 40.0f) * open : 0.0f;
+        sWindVolume = configWind ? clamp01(wind / 40.0f * altitudeBoost) * open : 0.0f;
+        if (configAmbientAudio && sOutside > 0.3f) {
+            bool grassyOutdoor = gCurrLevelNum == LEVEL_CASTLE_GROUNDS || gCurrLevelNum == LEVEL_BOB
+                                 || gCurrLevelNum == LEVEL_WF || gCurrLevelNum == LEVEL_THI || gCurrLevelNum == LEVEL_TTM;
+            f32 dry = clamp01(1.0f - sRainVolume * 4.0f);
+            sBirdsVolume = grassyOutdoor && gSceneEffects.day.night < 0.35f
+                           ? dry * (1.0f - gSceneEffects.day.night / 0.35f) * open : 0.0f;
+            f32 nightAmt = (gCurrLevelNum == LEVEL_BBH || gCurrLevelNum == LEVEL_CASTLE_COURTYARD) ? 0.85f : clamp01((gSceneEffects.day.night - 0.40f) / 0.35f);
+            sCricketsVolume = (gSceneEffects.day.active || gCurrLevelNum == LEVEL_BBH || gCurrLevelNum == LEVEL_CASTLE_COURTYARD)
+                              ? nightAmt * clamp01(1.0f - sRainVolume * 2.0f) * open : 0.0f;
+            sEmbersVolume = kind == WEATHER_EMBERS ? (0.45f + 0.55f * sIntensity) : 0.0f;
+            sOceanVolume = (gCurrLevelNum == LEVEL_JRB || gCurrLevelNum == LEVEL_DDD) ? open : 0.0f;
+            sGlacialVolume = (gCurrLevelNum == LEVEL_CCM || gCurrLevelNum == LEVEL_SL) ? (0.55f + 0.45f * sIntensity) * open : 0.0f;
+            sSpookyVolume = gCurrLevelNum == LEVEL_BBH ? 1.0f : 0.0f;
+            sCaveDripVolume = (gCurrLevelNum == LEVEL_HMC || gCurrLevelNum == LEVEL_COTMC) ? 0.75f : 0.0f;
+        } else {
+            sBirdsVolume = sCricketsVolume = sEmbersVolume = 0.0f;
+            sOceanVolume = sGlacialVolume = sCaveDripVolume = 0.0f;
+            sSpookyVolume = (configAmbientAudio && gCurrLevelNum == LEVEL_BBH) ? 0.85f : 0.0f;
+        }
     }
     if (gCanDrawParticles || sOutside == 0.0f) {
         return NULL;
@@ -858,35 +1147,314 @@ Gfx *weather_render(Vec3f camPos, Vec3f camFocus) {
 
 /* Sound */
 
+void weather_footstep_sound(s32 surface, f32 strength) {
+    if (!configAmbientAudio || surface <= STEP_SURF_NONE || strength <= 0.05f) {
+        return;
+    }
+    sStepStrengthTrigger = strength > 1.5f ? 1.5f : strength;
+    sStepSurfTrigger = surface;
+}
+
 void weather_mix_audio(s16 *samples, s32 numFrames) {
-    static f32 rainVol, windVol, windPhase;
-    static f32 rainLow[2], rainHigh[2], windLow[2], windLow2[2];
+    static f32 rainVol, windVol, windPhase, shelterAmt;
+    static f32 birdsVol, cricketsVol, embersVol, underwaterAmt, reverbAmt;
+    static f32 oceanVol, glacialVol, spookyVol, caveDripVol;
+    static f32 oceanPhase, oceanLp[2], glacialPhase, owlPhase, owlPan;
+    static s32 owlCooldown = 220000, owlSamplesLeft, owlTotalSamples, owlNotesLeft;
+    static f32 dripPhase, dripFreq, dripPan;
+    static s32 dripCooldown = 95000, dripSamplesLeft, dripTotalSamples;
+    static f32 rainLow[2], rainHigh[2], rainMuffle[2], windLow[2], windLow2[2];
+    static f32 thunderLow[2], thunderLow2[2], uwLow[2];
+    static f32 thunderEnv, thunderCrack, thunderModPhase;
+    static f32 birdPhase, birdPan, birdBaseFreq, birdSweep;
+    static s32 birdCooldown = 48000, birdSamplesLeft, birdTotalSamples, birdNotesLeft;
+    static f32 cricketPhase, cricketLfoPhase, cricketGatePhase;
+    static f32 emberRumble[2], emberPop[2];
+    static s32 stepSurf, stepPos, stepLen;
+    static f32 stepGain, stepLp, stepHp, stepPhase1, stepPhase2;
+    static f32 revBuf[4096][2], revDamp[2];
+    static s32 revIdx;
     static u32 seed = 0x9E3779B9;
     // Fade out while paused
     f32 on = gMenuMode != MENU_MODE_NONE ? 0.3f : 1.0f;
 
+    f32 trig = sThunderTrigger;
+    if (trig > 0.0f) {
+        sThunderTrigger = 0.0f;
+        thunderEnv = MAX(thunderEnv, trig);
+        thunderCrack = MAX(thunderCrack, trig);
+        thunderModPhase = 0.0f;
+    }
+    s32 st = sStepSurfTrigger;
+    if (st != STEP_SURF_NONE) {
+        sStepSurfTrigger = STEP_SURF_NONE;
+        stepSurf = st;
+        stepGain = sStepStrengthTrigger;
+        stepPos = 0;
+        stepPhase1 = stepPhase2 = 0.0f;
+        stepLen = st == STEP_SURF_WATER ? 2400 : st == STEP_SURF_SNOW ? 2100 : st == STEP_SURF_SAND ? 1850
+                  : st == STEP_SURF_GRASS ? 1700 : st == STEP_SURF_METAL ? 1600 : 1250;
+    }
+
     for (s32 i = 0; i < numFrames; i++) {
         rainVol += (sRainVolume * on - rainVol) * 0.0002f;
         windVol += (sWindVolume * on - windVol) * 0.0002f;
-        if (rainVol < 0.0005f && windVol < 0.0005f) {
+        shelterAmt += (sShelterTarget - shelterAmt) * 0.0005f;
+        birdsVol += (sBirdsVolume * on - birdsVol) * 0.00015f;
+        cricketsVol += (sCricketsVolume * on - cricketsVol) * 0.00015f;
+        embersVol += (sEmbersVolume * on - embersVol) * 0.0002f;
+        underwaterAmt += (sUnderwaterTarget - underwaterAmt) * 0.0012f;
+        reverbAmt += (sReverbTarget - reverbAmt) * 0.0006f;
+        oceanVol += (sOceanVolume * on - oceanVol) * 0.00018f;
+        glacialVol += (sGlacialVolume * on - glacialVol) * 0.00018f;
+        spookyVol += (sSpookyVolume * on - spookyVol) * 0.00018f;
+        caveDripVol += (sCaveDripVolume * on - caveDripVol) * 0.00020f;
+
+        if (rainVol < 0.0005f && windVol < 0.0005f && thunderEnv < 0.0005f
+            && birdsVol < 0.0005f && cricketsVol < 0.0005f && embersVol < 0.0005f
+            && oceanVol < 0.0005f && glacialVol < 0.0005f && spookyVol < 0.0005f
+            && caveDripVol < 0.0005f && underwaterAmt < 0.0005f && reverbAmt < 0.0005f && stepPos >= stepLen) {
             continue;
         }
+
+        // Surface-matched subtle footstep foley burst (snow crunch, puddle splash, grass rustle, wood knock, metal clink)
+        f32 stepSample = 0.0f;
+        if (stepPos < stepLen) {
+            seed = seed * 1664525 + 1013904223;
+            f32 sn = (s32) seed / 2147483648.0f;
+            f32 u = (f32) stepPos / (f32) stepLen;
+            f32 env = (u < 0.12f ? (u / 0.12f) : (1.0f - u) * (1.0f - u)) * stepGain;
+            if (stepSurf == STEP_SURF_SNOW) {
+                // Crisp crunchy snow-pack crackle
+                stepLp += (sn - stepLp) * 0.55f;
+                stepHp += (stepLp - stepHp) * 0.18f;
+                f32 crunch = 0.55f + 0.45f * sinf(u * 42.0f);
+                stepSample = (stepLp - stepHp) * env * crunch * 2200.0f;
+            } else if (stepSurf == STEP_SURF_SAND) {
+                stepLp += (sn - stepLp) * 0.65f;
+                stepHp += (stepLp - stepHp) * 0.25f;
+                stepSample = (stepLp - stepHp) * env * 1850.0f;
+            } else if (stepSurf == STEP_SURF_GRASS) {
+                stepLp += (sn - stepLp) * 0.48f;
+                stepHp += (stepLp - stepHp) * 0.22f;
+                stepSample = (stepLp - stepHp) * env * 1350.0f;
+            } else if (stepSurf == STEP_SURF_WATER) {
+                f32 cutoff = 0.35f - 0.22f * u;
+                stepLp += (sn - stepLp) * cutoff;
+                stepHp += (stepLp - stepHp) * 0.08f;
+                stepSample = (stepLp - stepHp) * env * 2800.0f;
+            } else if (stepSurf == STEP_SURF_WOOD) {
+                stepPhase1 += (220.0f - 55.0f * u) * (6.2831853f / 32000.0f);
+                stepSample = (sinf(stepPhase1) * 0.72f + sn * 0.25f) * env * (1.0f - u) * 1650.0f;
+            } else if (stepSurf == STEP_SURF_METAL) {
+                stepPhase1 += 1160.0f * (6.2831853f / 32000.0f);
+                stepPhase2 += 1930.0f * (6.2831853f / 32000.0f);
+                stepSample = (sinf(stepPhase1) * 0.55f + sinf(stepPhase2) * 0.35f + sn * 0.2f) * env * (1.0f - u) * 1550.0f;
+            } else {
+                stepLp += (sn - stepLp) * 0.42f;
+                stepHp += (stepLp - stepHp) * 0.14f;
+                stepSample = (stepLp - stepHp) * env * (1.0f - u) * 1050.0f;
+            }
+            stepPos++;
+        }
+
         windPhase += 0.00003f;
         if (windPhase > 628.3185f) {
             windPhase -= 628.3185f;
         }
         f32 gust = 0.6f + 0.25f * sinf(windPhase) + 0.15f * sinf(windPhase * 2.7f);
+
+        // Rolling thunder envelope (~3.2s tail with distant echo swells)
+        f32 thunderGain = 0.0f;
+        if (thunderEnv > 0.0005f) {
+            thunderEnv *= 0.999962f;
+            thunderCrack *= 0.99945f;
+            thunderModPhase += 0.00055f;
+            f32 roll = 0.65f + 0.25f * sinf(thunderModPhase) + 0.18f * sinf(thunderModPhase * 2.3f + 0.8f);
+            thunderGain = thunderEnv * roll;
+        } else {
+            thunderEnv = thunderCrack = 0.0f;
+        }
+
+        // Gentle daytime birdsong chirps (2-3 soft melodic notes every few seconds)
+        f32 birdSampleL = 0.0f, birdSampleR = 0.0f;
+        if (birdsVol > 0.002f) {
+            if (birdSamplesLeft > 0) {
+                f32 t = 1.0f - (f32) birdSamplesLeft / (f32) birdTotalSamples;
+                f32 env = sinf(t * 3.14159265f);
+                f32 freq = birdBaseFreq + birdSweep * sinf(t * 3.14159265f * 1.4f);
+                birdPhase += freq * (6.2831853f / 32000.0f);
+                if (birdPhase > 628.3185f) birdPhase -= 628.3185f;
+                f32 s = sinf(birdPhase) * env * env * birdsVol * 620.0f;
+                birdSampleL = s * (1.0f - birdPan);
+                birdSampleR = s * birdPan;
+                if (--birdSamplesLeft == 0) {
+                    if (birdNotesLeft > 0) {
+                        birdNotesLeft--;
+                        birdCooldown = 2600 + (s32) ((seed >> 16) % 2400);
+                    } else {
+                        birdCooldown = 75000 + (s32) ((seed >> 12) % 130000);
+                    }
+                }
+            } else if (--birdCooldown <= 0) {
+                seed = seed * 1664525 + 1013904223;
+                if (birdNotesLeft == 0) {
+                    birdNotesLeft = 1 + (s32) ((seed >> 24) & 1);
+                    birdPan = 0.25f + 0.5f * ((seed & 0xFFFF) / 65535.0f);
+                }
+                birdBaseFreq = 2500.0f + ((seed >> 8) & 0x3FF) * 1.4f;
+                birdSweep = ((seed >> 20) & 1) ? 850.0f : -650.0f;
+                birdTotalSamples = 2600 + (s32) ((seed >> 14) % 2200);
+                birdSamplesLeft = birdTotalSamples;
+                birdPhase = 0.0f;
+            }
+        }
+
+        // Soft night crickets (rhythmic pulsing trills with quiet pauses)
+        f32 cricketSample = 0.0f;
+        if (cricketsVol > 0.002f) {
+            cricketPhase += 4180.0f * (6.2831853f / 32000.0f);
+            cricketLfoPhase += 27.0f * (6.2831853f / 32000.0f);
+            cricketGatePhase += 0.42f * (6.2831853f / 32000.0f);
+            if (cricketPhase > 628.3185f) cricketPhase -= 628.3185f;
+            if (cricketLfoPhase > 628.3185f) cricketLfoPhase -= 628.3185f;
+            if (cricketGatePhase > 628.3185f) cricketGatePhase -= 628.3185f;
+            f32 gate = sinf(cricketGatePhase);
+            if (gate > 0.15f) {
+                f32 pulse = 0.5f + 0.5f * sinf(cricketLfoPhase);
+                cricketSample = sinf(cricketPhase) * pulse * pulse * (gate - 0.15f) * cricketsVol * 420.0f;
+            }
+        }
+
+        // Biome soundscapes: ocean surf swell (JRB/DDD), icy whistle (CCM/SL), distant haunted owl (BBH)
+        f32 oceanSwell = 0.0f;
+        if (oceanVol > 0.002f) {
+            oceanPhase += 0.13f * (6.2831853f / 32000.0f);
+            if (oceanPhase > 628.3185f) oceanPhase -= 628.3185f;
+            f32 w = 0.5f + 0.5f * sinf(oceanPhase) * (0.72f + 0.28f * sinf(oceanPhase * 0.37f));
+            oceanSwell = w * w * oceanVol;
+        }
+        f32 glacialWhistle = 0.0f;
+        if (glacialVol > 0.002f) {
+            f32 wf = 540.0f + 160.0f * sinf(windPhase * 1.4f);
+            glacialPhase += wf * (6.2831853f / 32000.0f);
+            if (glacialPhase > 628.3185f) glacialPhase -= 628.3185f;
+            glacialWhistle = sinf(glacialPhase) * (0.35f + 0.65f * gust * gust) * glacialVol * 190.0f;
+        }
+        f32 owlL = 0.0f, owlR = 0.0f;
+        if (spookyVol > 0.002f) {
+            if (owlSamplesLeft > 0) {
+                f32 t = 1.0f - (f32) owlSamplesLeft / (f32) owlTotalSamples;
+                f32 env = sinf(t * 3.14159265f);
+                f32 freq = (owlNotesLeft == 1 ? 430.0f : 385.0f) - 42.0f * t;
+                owlPhase += freq * (6.2831853f / 32000.0f);
+                if (owlPhase > 628.3185f) owlPhase -= 628.3185f;
+                f32 os = (sinf(owlPhase) * 0.85f + sinf(owlPhase * 2.0f) * 0.15f) * env * env * spookyVol * 460.0f;
+                owlL = os * (1.0f - owlPan);
+                owlR = os * owlPan;
+                if (--owlSamplesLeft == 0) {
+                    if (owlNotesLeft > 0) {
+                        owlNotesLeft--;
+                        owlCooldown = 7500;
+                    } else {
+                        owlCooldown = 360000 + (s32) ((seed >> 10) % 340000);
+                    }
+                }
+            } else if (--owlCooldown <= 0) {
+                seed = seed * 1664525 + 1013904223;
+                if (owlNotesLeft == 0) {
+                    owlNotesLeft = 1;
+                    owlPan = 0.2f + 0.6f * ((seed & 0xFFFF) / 65535.0f);
+                }
+                owlTotalSamples = owlNotesLeft == 1 ? 11500 : 18500;
+                owlSamplesLeft = owlTotalSamples;
+                owlPhase = 0.0f;
+            }
+        }
+
+        // Resonant subterranean water droplet plink echoing softly in HMC & COTMC caverns
+        f32 dripL = 0.0f, dripR = 0.0f;
+        if (caveDripVol > 0.002f) {
+            if (dripSamplesLeft > 0) {
+                f32 t = 1.0f - (f32) dripSamplesLeft / (f32) dripTotalSamples;
+                f32 env = (t < 0.08f ? t / 0.08f : (1.0f - t) * (1.0f - t));
+                f32 freq = dripFreq * (1.0f + 0.58f * t * t);
+                dripPhase += freq * (6.2831853f / 32000.0f);
+                if (dripPhase > 628.3185f) dripPhase -= 628.3185f;
+                f32 ds = sinf(dripPhase) * env * caveDripVol * 580.0f;
+                dripL = ds * (1.0f - dripPan);
+                dripR = ds * dripPan;
+                if (--dripSamplesLeft == 0) {
+                    dripCooldown = 95000 + (s32) ((seed >> 11) % 145000);
+                }
+            } else if (--dripCooldown <= 0) {
+                seed = seed * 1664525 + 1013904223;
+                dripFreq = 680.0f + ((seed >> 8) & 0x1FF) * 1.15f;
+                dripPan = 0.20f + 0.60f * ((seed & 0xFFFF) / 65535.0f);
+                dripTotalSamples = 1150 + (s32) ((seed >> 18) % 650);
+                dripSamplesLeft = dripTotalSamples;
+                dripPhase = 0.0f;
+            }
+        }
+
         for (s32 c = 0; c < 2; c++) {
             seed = seed * 1664525 + 1013904223;
             f32 noise = (s32) seed / 2147483648.0f;
-            // Rain: noise without the lowest and highest frequencies
-            rainLow[c] += (noise - rainLow[c]) * 0.45f;
-            rainHigh[c] += (rainLow[c] - rainHigh[c]) * 0.06f;
-            // Wind: only the lowest ones, moving with the gusts
-            windLow[c] += (noise - windLow[c]) * (0.012f + 0.03f * gust);
-            windLow2[c] += (windLow[c] - windLow2[c]) * 0.04f;
-            s32 v = samples[2 * i + c] + (rainLow[c] - rainHigh[c]) * rainVol * 3200.0f + windLow2[c] * windVol * gust * 26000.0f;
+            f32 add = 0.0f;
+
+            if (rainVol > 0.0005f || windVol > 0.0005f) {
+                // Rain: band-pass noise, softly low-pass muffled when sheltered under roofs or inside porches
+                rainLow[c] += (noise - rainLow[c]) * 0.45f;
+                rainHigh[c] += (rainLow[c] - rainHigh[c]) * 0.06f;
+                f32 rainSig = rainLow[c] - rainHigh[c];
+                rainMuffle[c] += (rainSig - rainMuffle[c]) * 0.14f;
+                rainSig = rainSig + (rainMuffle[c] - rainSig) * (shelterAmt * 0.85f);
+                // Wind: only the lowest ones, moving with the gusts
+                windLow[c] += (noise - windLow[c]) * (0.012f + 0.03f * gust);
+                windLow2[c] += (windLow[c] - windLow2[c]) * 0.04f;
+                add += rainSig * rainVol * 3200.0f + windLow2[c] * windVol * gust * 26000.0f;
+            }
+            if (thunderGain > 0.0005f) {
+                // Deep low-pass rolling thunder + brief sharper crack at onset
+                thunderLow[c] += (noise - thunderLow[c]) * 0.022f;
+                thunderLow2[c] += (thunderLow[c] - thunderLow2[c]) * 0.028f;
+                add += thunderLow2[c] * thunderGain * 42000.0f + thunderLow[c] * thunderCrack * 9000.0f;
+            }
+            if (embersVol > 0.001f) {
+                emberRumble[c] += (noise - emberRumble[c]) * 0.018f;
+                if ((seed & 0x3FFFu) < 3u) {
+                    emberPop[c] = noise * 2800.0f;
+                }
+                emberPop[c] *= 0.94f;
+                add += (emberRumble[c] * 3800.0f + emberPop[c]) * embersVol;
+            }
+            if (oceanSwell > 0.001f) {
+                oceanLp[c] += (noise - oceanLp[c]) * (0.04f + 0.14f * oceanSwell);
+                add += oceanLp[c] * oceanSwell * 5200.0f;
+            }
+            add += (c == 0 ? birdSampleL + owlL + dripL : birdSampleR + owlR + dripR) + cricketSample * (c == 0 ? 0.75f : 1.0f) + glacialWhistle + stepSample;
+
+            f32 mixed = (f32) samples[2 * i + c] + add;
+            if (reverbAmt > 0.001f) {
+                s32 tap1 = (revIdx - (c == 0 ? 1313 : 1697)) & 4095;
+                s32 tap2 = (revIdx - (c == 0 ? 2347 : 2851)) & 4095;
+                f32 wet = 0.58f * revBuf[tap1][c] + 0.42f * revBuf[tap2][1 - c];
+                revDamp[c] += (wet - revDamp[c]) * 0.28f;
+                revBuf[revIdx][c] = mixed + revDamp[c] * 0.34f;
+                mixed += revDamp[c] * reverbAmt * 0.48f;
+            } else {
+                revBuf[revIdx][c] = 0.0f;
+                revDamp[c] = 0.0f;
+            }
+            if (underwaterAmt > 0.0005f) {
+                uwLow[c] += (mixed - uwLow[c]) * 0.11f;
+                mixed = mixed + (uwLow[c] - mixed) * underwaterAmt;
+            } else {
+                uwLow[c] = mixed;
+            }
+            s32 v = (s32) mixed;
             samples[2 * i + c] = v > 32767 ? 32767 : v < -32768 ? -32768 : v;
         }
+        revIdx = (revIdx + 1) & 4095;
     }
 }

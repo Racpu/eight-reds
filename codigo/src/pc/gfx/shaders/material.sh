@@ -23,10 +23,13 @@ uniform vec4 u_material[7]; // Repeat (2), mode, relief; wetness, time, metal, r
 #define COOL      u_material[2].x
 #define WRAP      u_material[2].yz
 #define LEVELS    u_material[3].xy
+#define WORLD_UP  vec3(u_material[2].w, u_material[3].z, u_material[3].w)
 #define PUDDLES   u_material[4].x
 #define MUD       u_material[4].y
 #define CHOSEN    u_material[4].z
+#define RAW_PUDDLES u_material[4].w
 #define SKY       u_material[5].rgb
+#define SNOW_MAT  u_material[5].w
 #define EYE       u_material[6].xy
 #define TRUE_SUN  u_material[6].zw
 #define MAPPING0  u_parts[1].y
@@ -487,7 +490,7 @@ float near_seam(float near_by, float seam, float edge)
 }
 
 // Lit is the normal that the original light is made with
-Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx, vec3 dy, bool bars, vec3 n, vec3 rounded, vec3 lit, vec4 edges, vec4 seams, vec3 camera, vec3 sun)
+Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx, vec3 dy, bool bars, vec3 n, vec3 rounded, vec3 lit, vec4 edges, vec4 seams, float boundary_mask, vec3 camera, vec3 sun)
 {
 	bool natural = MAPPING0 > 1.5;
 	int quicksand = int(length(n) + 0.5) - 1;
@@ -563,20 +566,51 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 	}
 
 	float pool = 0.0;
+	float pool_depth = 0.0;
 	float mud = 0.0;
+	float stream = 0.0;
+	float wall_stream = 0.0;
 	vec2 on_map = vec2_splat(0.0);
-	float level_up = n.y; // Not the rounded one, which is far off where lawns are made of few large triangles
+	vec3 world_up = dot(WORLD_UP, WORLD_UP) > 0.5 ? normalize(WORLD_UP) : vec3(0.0, 1.0, 0.0);
+	float level_up = dot(n, world_up); // True world flatness, including tilting bridges and moving platforms
+	vec3 base_col = (MODE > 0.5 && MODE < 1.5) ? l.color * original.rgb : l.color;
+	float grass_tint = smoothstep(0.03, 0.14, base_col.g - max(base_col.r, base_col.b) * 0.94);
+	float porous = two ? max(smoothstep(0.15, 0.65, green), grass_tint * 0.80) : grass_tint * 0.80;
 	BRANCH
-	if ((PUDDLES > 0.0 || MUD > 0.0) && level_up > 0.90)
+	if ((PUDDLES > 0.0 || MUD > 0.0) && level_up > 0.93)
 	{
 		on_map = in_world(p, camera, sun);
 		float hollow = hollows(on_map, CHOSEN);
 		float blur = 0.0022 * max(length(dx), length(dy));
-		// Stones and grass stick out of the edge
-		pool = pool_at(hollow - (l.height - 0.5) * 0.03, level_up, PUDDLES, blur);
+		// Organic setback from walls, cliffs, ledges and slope transitions so puddles never end in a straight polygon line
+		float shore_wobble = 0.55 * noise3(p / 46.0 + vec3_splat(13.0)) + 0.30 * noise3(p / 19.0 + vec3_splat(29.0)) + 0.15 * (1.0 - l.height);
+		float boundary_drop = 0.0;
+		float bmask = floor(boundary_mask + 0.5);
+		if (bmask > 0.5)
+		{
+			float reach_w = 16.0 + 36.0 * shore_wobble;
+			UNROLL
+			for (int i = 0; i < 4; i++)
+			{
+				float bit = mod(floor(bmask / exp2(float(i))), 2.0);
+				float d = i == 0 ? edges.x : i == 1 ? edges.y : i == 2 ? edges.z : edges.w;
+				if (bit > 0.5)
+				{
+					float prox = 1.0 - smoothstep(0.0, reach_w, d);
+					boundary_drop = max(boundary_drop, prox * prox * 0.48);
+				}
+			}
+		}
+		float smooth_up = dot(rounded, world_up);
+		float slope_drop = smooth_up < 0.972 ? smoothstep(0.972, 0.948, smooth_up) * (0.36 + 0.16 * shore_wobble) : 0.0;
+		float edge_pull = max(boundary_drop, slope_drop);
+		// Water collects in stone/brick crevices and ground hollows first, leaving raised stones dry
+		float edge = 1.06 - 0.40 * PUDDLES;
+		float basin = hollow - (l.height - 0.5) * 0.065 - edge_pull;
+		pool = pool_at(basin, smooth_up, PUDDLES, blur);
+		pool_depth = saturate((basin - edge) / 0.14);
 		mud = mud_at(hollow + (l.height - 0.5) * 0.05, level_up, MUD, blur) * (two ? saturate(green + 0.6) * 0.4 + 0.6 : 1.0);
-		float edge = 0.86 - 0.20 * PUDDLES;
-		l.color *= 1.0 - 0.24 * smoothstep(edge - 0.07, edge, hollow) * smoothstep(0.95, 0.985, level_up) * saturate(PUDDLES * 5.0);
+		l.color *= 1.0 - 0.26 * smoothstep(edge - 0.09, edge, hollow - (l.height - 0.5) * 0.04 - edge_pull) * smoothstep(0.948, 0.972, smooth_up) * smoothstep(0.0, 0.15, PUDDLES);
 		BRANCH
 		if (mud > 0.0)
 		{
@@ -598,6 +632,80 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 		l.slope *= 1.0 - 0.9 * pool;
 		l.shadow = mix(l.shadow, 1.0, 0.7 * pool);
 	}
+	// On tilted wet surfaces, ramps and tilting bridges, thin transparent rivulets follow real relief crevices downhill.
+	// Uses constant animation speeds and smooth zero-fade near horizontal so moving seesaw bridges never jump or reverse flow.
+	float tilt = sqrt(max(0.0, 1.0 - level_up * level_up));
+	float slope_mask = smoothstep(0.08, 0.30, tilt) * smoothstep(0.28, 0.58, level_up);
+	BRANCH
+	if (slope_mask > 0.005 && (RAW_PUDDLES > 0.0 || WETNESS > 0.0) && away < 2200.0)
+	{
+		vec2 slope_map = in_world(p, camera, sun);
+		float s_hollow = hollows(slope_map, CHOSEN);
+		float s_edge = 1.06 - 0.40 * RAW_PUDDLES;
+		float near_s_pool = PUDDLES > 0.0 ? smoothstep(s_edge - 0.14, s_edge + 0.02, s_hollow) * RAW_PUDDLES : 0.0;
+		float residual = PUDDLES > 0.0 ? RAW_PUDDLES * 0.35 : RAW_PUDDLES * 0.18;
+		float slope_amt = max(WETNESS * 0.85, max(near_s_pool, residual)) * slope_mask;
+		vec3 down_raw = n * level_up - world_up;
+		float down_len = length(down_raw);
+		if (slope_amt > 0.005 && down_len > 0.005)
+		{
+			vec3 downhill = down_raw / down_len;
+			vec3 across = normalize(cross(n, downhill));
+			float u_s = dot(p, across);
+			float v_s = dot(p, downhill);
+			// Fixed micro-channels follow the surface's real relief valleys; water droplets glide steadily downhill inside them
+			float weave = 0.42 * noise3(vec3(u_s / 36.0, v_s / 95.0, 3.0)) + (0.5 - l.height) * 0.85;
+			float ch1 = noise3(vec3(u_s / 13.0 + weave, v_s / 150.0, 17.0));
+			float ch2 = noise3(vec3(u_s / 7.5 - weave * 0.5, v_s / 88.0, 41.0));
+			float channel = smoothstep(0.62, 0.85, ch1 * 0.58 + ch2 * 0.42 + (0.45 - l.height) * 0.22);
+			float pulse1 = noise3(vec3(u_s / 11.0 + weave, v_s / 36.0 - TIME * 1.35, 61.0));
+			float pulse2 = noise3(vec3(u_s / 6.5 + weave * 0.65, v_s / 22.0 - TIME * 2.15, 83.0));
+			float pulse_ahead = noise3(vec3(u_s / 11.0 + weave, (v_s + 4.0) / 36.0 - TIME * 1.35, 61.0));
+			float bead = smoothstep(0.50, 0.84, pulse1 * 0.60 + pulse2 * 0.40);
+			// On bridges/planks (where standing puddles are off), water breaks at deep plank gaps instead of painting across them
+			float seam_break = PUDDLES <= 0.0 ? smoothstep(0.14, 0.30, l.height) : 1.0;
+			stream = channel * (0.35 + 0.65 * bead) * slope_amt * seam_break * (1.0 - 0.80 * porous) * saturate(1.4 - away / 2000.0) * (1.0 - pool);
+			l.color *= 1.0 - 0.14 * stream;
+			l.slope = mix(l.slope, l.slope * 0.72 + downhill * ((pulse_ahead - pulse1) * 0.65), 0.50 * stream);
+			l.shadow = mix(l.shadow, 1.0, 0.20 * stream);
+		}
+	}
+	// On exterior vertical walls near a puddle (or in rain), narrow translucent rivulets and beads trickle down mortar/cracks
+	float wall_mask = smoothstep(-0.14, 0.08, level_up) * smoothstep(0.52, 0.22, level_up);
+	BRANCH
+	if (wall_mask > 0.005 && (RAW_PUDDLES > 0.0 || WETNESS > 0.0) && away < 2100.0)
+	{
+		vec2 wall_map = in_world(p, camera, sun);
+		vec2 wall_out = n.xz / max(length(n.xz), 1e-4);
+		float wall_hollow = max(hollows(wall_map, CHOSEN), max(hollows(wall_map - wall_out * 36.0, CHOSEN), hollows(wall_map - wall_out * 72.0, CHOSEN)));
+		float wall_edge = 1.06 - 0.40 * RAW_PUDDLES;
+		float near_pool = RAW_PUDDLES > 0.0 ? smoothstep(wall_edge - 0.10, wall_edge + 0.02, wall_hollow) * saturate(RAW_PUDDLES * 1.40) : 0.0;
+		float wall_wet = max(near_pool, WETNESS * 0.42) * wall_mask * (1.0 - 0.78 * porous) * saturate(1.4 - away / 1900.0);
+		if (wall_wet > 0.005)
+		{
+			vec3 down_raw = n * level_up - world_up;
+			float down_len = length(down_raw);
+			if (down_len > 0.005)
+			{
+				vec3 downhill = down_raw / down_len;
+				vec3 across = normalize(cross(n, downhill));
+				float u_w = dot(p, across);
+				float v_w = dot(p, downhill);
+				// Fixed damp tracks weave along stone/brick seams while droplets slide downward inside them
+				float weave = 0.50 * noise3(vec3(u_w / 28.0, v_w / 85.0, 9.0)) + (0.5 - l.height) * 0.85;
+				float track = noise3(vec3(u_w / 12.0 + weave, v_w / 240.0, 29.0));
+				float fine_track = noise3(vec3(u_w / 6.5 - weave * 0.5, v_w / 150.0, 53.0));
+				float bead = noise3(vec3(u_w / 9.5 + weave * 0.8, v_w / 34.0 - TIME * 2.6, 71.0));
+				float bead_ahead = noise3(vec3(u_w / 9.5 + weave * 0.8, (v_w + 4.0) / 34.0 - TIME * 2.6, 71.0));
+				float rivulet = smoothstep(0.64, 0.85, track * 0.60 + fine_track * 0.40 + (0.45 - l.height) * 0.22);
+				float drop_pulse = smoothstep(0.55, 0.88, bead);
+				wall_stream = rivulet * (0.36 + 0.64 * drop_pulse) * wall_wet;
+				l.color *= 1.0 - 0.16 * wall_stream;
+				l.slope = mix(l.slope, l.slope * 0.72 + downhill * ((bead_ahead - bead) * 0.85), 0.52 * wall_stream);
+				l.shadow = mix(l.shadow, 1.0, 0.20 * wall_stream);
+			}
+		}
+	}
 
 	Surface made;
 	made.color = l.color;
@@ -616,6 +724,19 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 	float relative = clamp((0.12 + light * light) / (0.12 + flat_light * flat_light), 0.35, 1.5);
 	made.color *= relative * mix(0.45, 1.06, l.hollow) * l.shadow;
 
+	// Hemisphere indirect lighting: cool sky-dome fill from above and warm ground bounce from below
+	{
+		float hemi = 0.5 + 0.5 * dot(bumped, world_up);
+		float shadow_side = 1.0 - saturate(dot(bumped, sun));
+		float sky_max = max(SKY.r, max(SKY.g, SKY.b));
+		vec3 sky_norm = sky_max > 0.05 ? (SKY / max(sky_max, 0.15)) : vec3(0.84, 0.92, 1.04);
+		vec3 sky_bounce = mix(vec3(0.84, 0.92, 1.06), sky_norm * 1.04, 0.55);
+		vec3 ground_bounce = mix(vec3(1.04, 0.96, 0.82), vec3(0.92, 1.02, 0.80), smoothstep(0.02, 0.25, made.color.g - made.color.r));
+		vec3 hemi_tint = mix(ground_bounce, sky_bounce, hemi);
+		float under_bounce = (1.0 - hemi) * (1.0 - hemi) * 0.10;
+		made.color = made.color * mix(vec3_splat(1.0), hemi_tint, 0.22 + 0.18 * shadow_side) + made.color * ground_bounce * under_bounce;
+	}
+
 	made.shine = vec3_splat(0.0);
 	vec3 halfway = normalize(view + sun);
 	float facing = saturate(dot(bumped, halfway));
@@ -632,14 +753,96 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 	}
 	if (GLOSS0 > 0.0)
 	{
-		made.shine = GLOSS0 * l.hollow * (0.5 * pow(facing, 50.0) + 0.22 * glancing) * vec3(1.0, 0.98, 0.94);
+		vec3 g_refl = reflect(-view, bumped);
+		float hall_band = 0.62 + 0.38 * smoothstep(-0.1, 0.75, g_refl.y);
+		made.shine = GLOSS0 * l.hollow * (0.58 * pow(facing, 56.0) + 0.36 * glancing * hall_band) * mix(vec3(1.0, 0.98, 0.93), SKY, 0.32);
+	}
+	// Realistic alpine snow shading: wind-carved sastrugi drifts, glacial-blue subsurface scattering,
+	// velvety powder rim glow, crisp view-dependent diamond ice sparkles, and natural snow dusting on winter ledges!
+	BRANCH
+	if (SNOW_MAT > 0.01 && WETNESS < 0.1 && mud < 0.1)
+	{
+		float snow_str = saturate(SNOW_MAT);
+		float flat_snow = smoothstep(0.28, 0.78, level_up);
+		// Wind-sculpted snowdrift ripples (sastrugi) gently modulating snow slopes & crests
+		vec2 drift_uv = vec2(p.x * 0.0085 + p.z * 0.0032, p.z * 0.022 - p.x * 0.0085);
+		float drift_w = noise3(vec3(drift_uv, 4.0)) * 0.62 + noise3(vec3(drift_uv * 2.4 + vec2(3.1, 7.4), 11.0)) * 0.38;
+		float drift_dx = noise3(vec3(drift_uv + vec2(0.08, 0.0), 4.0)) - noise3(vec3(drift_uv - vec2(0.08, 0.0), 4.0));
+		float drift_dz = noise3(vec3(drift_uv + vec2(0.0, 0.08), 4.0)) - noise3(vec3(drift_uv - vec2(0.0, 0.08), 4.0));
+		vec3 snow_n = normalize(bumped + vec3(drift_dx, 0.0, drift_dz) * (0.55 * flat_snow));
+
+		float snow_sun = saturate(dot(snow_n, sun));
+		float snow_view = saturate(dot(snow_n, view));
+		float snow_half = saturate(dot(snow_n, halfway));
+
+		// Pure crisp alpine white in sunlight + cool glacial azure subsurface scattering in crevices & shade
+		float lum = dot(made.color, vec3(0.30, 0.59, 0.11));
+		float powder_val = clamp(0.76 + 0.24 * lum + 0.08 * (drift_w - 0.5), 0.70, 1.04);
+		vec3 sunlit_snow = vec3(0.96, 0.985, 1.03) * powder_val;
+		vec3 sss_blue = vec3(0.66, 0.82, 1.02) * (0.82 + 0.22 * lum);
+		float sss_amt = saturate((1.0 - snow_sun) * 0.62 + (1.0 - l.hollow) * 0.42 + (0.55 - drift_w) * 0.22);
+		vec3 alpine = mix(sunlit_snow, sss_blue, sss_amt * 0.65);
+		// Soft powdery velvet grazing rim (real snow back/forward scatters softly along crests)
+		float velvet = pow(1.0 - snow_view, 2.4) * (0.28 + 0.72 * snow_sun);
+		alpine = mix(alpine, vec3(0.98, 0.995, 1.04), velvet * 0.32);
+		made.color = mix(made.color, alpine, (0.62 + 0.24 * flat_snow) * snow_str);
+
+		// View-dependent sunlit diamond micro-sparkles (quantized 3D ice crystal facets!)
+		float near_glint = saturate(1.7 - away / 1550.0);
+		vec3 cell1 = floor(p * 0.42);
+		vec3 cell2 = floor(p * 0.88 + vec3_splat(37.0));
+		float h1a = hash1(cell1);
+		float h1b = hash1(cell1 + vec3(19.3, 47.1, 11.7));
+		float h1c = hash1(cell1 + vec3(71.9, 13.4, 53.2));
+		vec3 facet1 = normalize(snow_n + (vec3(h1a, h1b, h1c) - vec3_splat(0.5)) * 1.45);
+		float g1 = pow(saturate(dot(facet1, halfway)), 92.0) * smoothstep(0.68, 0.94, hash1(cell1 + vec3_splat(91.0)));
+
+		float h2a = hash1(cell2);
+		float h2b = hash1(cell2 + vec3(31.7, 17.2, 61.9));
+		float h2c = hash1(cell2 + vec3(5.3, 83.1, 29.4));
+		vec3 facet2 = normalize(snow_n + (vec3(h2a, h2b, h2c) - vec3_splat(0.5)) * 1.55);
+		float g2 = pow(saturate(dot(facet2, halfway)), 110.0) * smoothstep(0.62, 0.92, hash1(cell2 + vec3_splat(43.0)));
+
+		float glint = saturate(g1 * 1.35 + g2 * 1.10) * near_glint * (0.28 + 0.72 * snow_sun);
+		float soft_sheen = (0.14 * pow(snow_half, 28.0) + 0.16 * pow(1.0 - snow_view, 3.2)) * (0.4 + 0.6 * snow_sun);
+		vec3 crystal_col = mix(vec3(0.84, 0.95, 1.0), vec3(1.0, 1.0, 1.0), smoothstep(0.2, 0.8, glint));
+		made.shine += (soft_sheen * vec3(0.86, 0.94, 1.0) + glint * 1.15 * crystal_col) * snow_str;
+	}
+	else if (SNOW_MAT < -0.01 && WETNESS < 0.1 && mud < 0.1)
+	{
+		// Natural fresh snow dusting settling onto upward-facing rock cliff shelves, roofs & fences in snow levels
+		float winter = saturate(-SNOW_MAT);
+		float ledge_noise = noise3(p / 95.0) * 0.55 + noise3(p / 32.0 + vec3_splat(13.0)) * 0.45;
+		float dust_mask = smoothstep(0.54, 0.84, level_up + (l.height - 0.5) * 0.24 + (ledge_noise - 0.5) * 0.28) * winter;
+		if (dust_mask > 0.01)
+		{
+			float s_sun = saturate(dot(bumped, sun));
+			vec3 frost = mix(vec3(0.76, 0.86, 0.98), vec3(0.95, 0.98, 1.02), 0.35 + 0.65 * s_sun);
+			made.color = mix(made.color, frost, dust_mask * 0.72);
+			made.shine += dust_mask * 0.12 * pow(1.0 - saturate(dot(bumped, view)), 3.0) * vec3(0.88, 0.95, 1.0);
+		}
 	}
 	if (WETNESS > 0.0)
 	{
-		// Rain makes the ground darker and shiny
-		float wet = WETNESS * smoothstep(0.2, 0.8, n.y);
-		made.color *= 1.0 - 0.16 * wet;
-		made.shine += wet * (0.35 * pow(facing, 40.0) + 0.22 * glancing * (1.0 - 0.7 * l.height)) * vec3(0.85, 0.92, 1.0);
+		// Rain makes hard surfaces subtly glossy and porous grass/moss gently darker without looking like plastic
+		float wet = WETNESS * smoothstep(0.2, 0.8, level_up);
+		float wet_gloss = 1.0 - 0.68 * porous;
+		made.color *= 1.0 - 0.14 * wet;
+		made.shine += wet * wet_gloss * (0.28 * pow(facing, 55.0) + 0.16 * glancing * (1.0 - 0.65 * l.height)) * vec3(0.86, 0.92, 1.0);
+	}
+	if (stream > 0.0)
+	{
+		float fresnel = pow(1.0 - saturate(dot(bumped, view)), 3.0);
+		float stream_mirror = (0.06 + 0.24 * fresnel) * stream;
+		made.color *= 1.0 - 0.18 * stream_mirror;
+		made.shine += SKY * stream_mirror * 0.42 + stream * (0.45 * pow(facing, 120.0) + 0.10 * fresnel) * vec3(0.92, 0.96, 1.0);
+	}
+	if (wall_stream > 0.0)
+	{
+		float fresnel = pow(1.0 - saturate(dot(bumped, view)), 3.0);
+		float wall_mirror = (0.06 + 0.24 * fresnel) * wall_stream;
+		made.color *= 1.0 - 0.18 * wall_mirror;
+		made.shine += SKY * wall_mirror * 0.40 + wall_stream * (0.50 * pow(facing, 130.0) + 0.11 * fresnel) * vec3(0.92, 0.96, 1.0);
 	}
 	if (mud > 0.0)
 	{
@@ -648,20 +851,26 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 	BRANCH
 	if (pool > 0.0)
 	{
-		// Still water, which mirrors the sky
+		// Realistic translucent puddle water with depth clarity, raindrop impacts, and live expanding Mario ripples
 		vec2 tilt = 0.012 * (vec2(noise3(vec3(on_map / 34.0, TIME * 0.7)), noise3(vec3(on_map.yx / 34.0, TIME * 0.7 + 9.0))) - vec2_splat(0.5));
 		if (WETNESS > 0.0)
 		{
 			tilt += drops(on_map, TIME) * WETNESS * saturate(1.5 - away / 1500.0);
 		}
+		float ripple_foam = 0.0;
+		tilt += player_ripples(on_map, ripple_foam) * saturate(1.6 - away / 1800.0);
 		vec3 water = normalize(vec3(-tilt.x, 1.0, -tilt.y));
 		vec3 up = reflect(-view, water);
-		float mirrored = 0.30 + 0.66 * pow(1.0 - saturate(dot(water, view)), 1.9);
+		float fresnel = pow(1.0 - saturate(dot(water, view)), 2.1);
+		float mirrored = (0.18 + 0.14 * pool_depth) + (0.68 - 0.06 * pool_depth) * fresnel;
 		vec2 above = up.xz / max(up.y, 0.12);
-		vec3 sky = SKY * mix(1.70, 0.95, smoothstep(0.0, 0.65, up.y)) * (0.76 + 0.48 * noise3(vec3(above * 1.7, TIME * 0.03)));
-		float glint = pow(saturate(dot(water, halfway)), 260.0) * (1.0 - 0.8 * WETNESS);
-		made.color *= 1.0 - mirrored * pool;
-		made.shine = mix(made.shine, sky * mirrored + vec3_splat(glint), pool);
+		float cloud_tex = 0.72 + 0.52 * noise3(vec3(above * 1.7, TIME * 0.03));
+		vec3 sky = SKY * mix(1.78, 0.96, smoothstep(0.0, 0.65, up.y)) * cloud_tex;
+		float glint = (pow(saturate(dot(water, halfway)), 220.0) + 0.14 * pow(saturate(dot(water, halfway)), 28.0)) * (1.0 - 0.65 * WETNESS);
+		vec3 absorption = mix(vec3(0.93, 0.96, 0.98), vec3(0.68, 0.78, 0.84), pool_depth);
+		made.color *= mix(vec3_splat(1.0), absorption * (1.0 - mirrored), pool);
+		vec3 foam_col = mix(SKY, vec3_splat(1.0), 0.55) * (0.48 * ripple_foam);
+		made.shine = mix(made.shine, sky * mirrored + vec3_splat(glint) + foam_col, pool);
 	}
 	return made;
 }
@@ -679,5 +888,5 @@ Surface surface_at(vec4 original, vec2 uv, vec4 place, vec3 smooth_normal, vec4 
 	rounded = bent(rounded, n, flat3.xyz, edges.y, width);
 	rounded = bent(rounded, n, vec3(flat3.w, flat4.xy), edges.z, width);
 	rounded = bent(rounded, n, vec3(flat4.zw, flat5.x), edges.w, width);
-	return surface_of(original, uv, dFdx(uv), dFdy(uv), p, dFdx(p), dFdy(p), false, flat0.xyz, rounded, place.w > 0.5 ? smoothed : n, edges, vec4(flat5.yzw, flat6.x), camera, sun);
+	return surface_of(original, uv, dFdx(uv), dFdy(uv), p, dFdx(p), dFdy(p), false, flat0.xyz, rounded, place.w > 0.5 ? smoothed : n, edges, vec4(flat5.yzw, flat6.x), flat6.y, camera, sun);
 }

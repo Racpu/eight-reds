@@ -16,7 +16,9 @@
 #include "configfile.h"
 #include "controls.h"
 #include "graphics_options.h"
+#include "i18n.h"
 #include "options_menu.h"
+#include "photo_mode.h"
 #include "gfx/gfx_sdl.h"
 #include "gfx/gfx_bgfx.h"
 
@@ -62,6 +64,10 @@ static const char *const sResolutionHelp[] = {
 };
 #endif
 static const char *const sRelief[] = { "Off", "Normal", "Strong" };
+static const char *const sCheatCaps[] = { "Off", "Wing", "Metal", "Vanish" };
+static const char *const sLanguages[NUM_LANGUAGES] = {
+    "English", "Português", "Español", "Français", "Italiano", "Deutsch"
+};
 
 #ifndef ENABLE_BGFX
 // Only the weather works with the other renderers
@@ -77,7 +83,7 @@ const char *texture_packs_name(int index) {
 enum OptionType { OPTION_BOOL, OPTION_FULLSCREEN, OPTION_LIST, OPTION_NUMBER, OPTION_SAMPLES, OPTION_PACK, OPTION_RESOLUTION, OPTION_QUALITY,
                   OPTION_MODE, OPTION_SCHEME, INFO_REFRESH_RATE };
 
-enum Page { PAGE_MAIN, PAGE_GRAPHICS, PAGE_CONTROLS, PAGE_CREDITS, PAGE_SCREEN, PAGE_SCENERY, PAGE_EFFECTS, PAGE_KEYS, PAGE_PAD, PAGE_LEAVE, NUM_PAGES };
+enum Page { PAGE_MAIN, PAGE_GRAPHICS, PAGE_CONTROLS, PAGE_GAMEPLAY, PAGE_CHEATS, PAGE_CREDITS, PAGE_SCREEN, PAGE_SCENERY, PAGE_EFFECTS, PAGE_KEYS, PAGE_PAD, PAGE_LEAVE, NUM_PAGES };
 
 static const struct {
     enum Page parent;
@@ -86,6 +92,8 @@ static const struct {
     [PAGE_MAIN] = { PAGE_MAIN, "", "" },
     [PAGE_GRAPHICS] = { PAGE_MAIN, "Graphics", "Quality, screen, weather and effects" },
     [PAGE_CONTROLS] = { PAGE_MAIN, "Controls", "Keyboard, mouse, gamepad and camera" },
+    [PAGE_GAMEPLAY] = { PAGE_MAIN, "Gameplay", "Extra modes and comfort options" },
+    [PAGE_CHEATS] = { PAGE_MAIN, "Cheats", "Optional fun cheats. All off by default" },
     [PAGE_CREDITS] = { PAGE_MAIN, "Credits", "Who made what was used" },
     [PAGE_SCREEN] = { PAGE_GRAPHICS, "More: screen", "Filter, edges and what is shown" },
 #ifdef ENABLE_BGFX
@@ -144,6 +152,9 @@ static const struct { bool *value; bool modes[2]; } sModeSwitches[] = {
     { &configAmbientOcclusion, { false, true } },
     { &configBloom,            { false, true } },
     { &configRealisticColor,   { false, true } },
+    { &configAmbientAudio,     { false, true } },
+    { &configRedCoinsHud,      { false, true } },
+    { &configWeatherHud,       { false, true } },
 };
 
 static s32 current_visual_mode(void) {
@@ -242,6 +253,9 @@ static const struct {
 } sOptions[] = {
 #ifdef ENABLE_BGFX
     { PAGE_MAIN, "Visuals", OPTION_MODE, NULL, NULL, 2, "" },
+#endif
+    { PAGE_MAIN, "Language", OPTION_LIST, &configLanguage, sLanguages, NUM_LANGUAGES, "Menus and dialogs" },
+#ifdef ENABLE_BGFX
     { PAGE_GRAPHICS, "Quality", OPTION_QUALITY, NULL, NULL, 4, "Changes several options at once" },
 #endif
     { PAGE_GRAPHICS, "Full screen", OPTION_FULLSCREEN, &configFullscreen, sOffOn, 2, FULLSCREEN_HELP },
@@ -266,6 +280,17 @@ static const struct {
 #endif
     { PAGE_CONTROLS, "Camera speed", OPTION_NUMBER, &configMouseSpeed, NULL, 10, "Free camera only. From 1 to 10" },
     { PAGE_CONTROLS, "Invert up and down", OPTION_BOOL, &configInvertCamera, sOffOn, 2, "Free camera only" },
+    { PAGE_CONTROLS, "Rumble", OPTION_BOOL, &configRumble, sOffOn, 2, "Gamepad vibration on impacts and thunder" },
+    { PAGE_GAMEPLAY, "Stay in level", OPTION_BOOL, &configStayInLevel, sOffOn, 2, "Keep playing after collecting a star" },
+    { PAGE_GAMEPLAY, "No Game Over", OPTION_BOOL, &configNoGameOver, sOffOn, 2, "Lives never drop below one" },
+    { PAGE_GAMEPLAY, "Wall slide", OPTION_BOOL, &configWallSlide, sOffOn, 2, "Gentle slide on walls for easier wall kicks" },
+    { PAGE_CHEATS, "Moon jump", OPTION_BOOL, &configCheatMoonJump, sOffOn, 2, "Hold Jump in midair to rise smoothly" },
+    { PAGE_CHEATS, "Infinite health", OPTION_BOOL, &configCheatGodMode, sOffOn, 2, "Full health and underwater air at all times" },
+    { PAGE_CHEATS, "Super speed", OPTION_BOOL, &configCheatSuperSpeed, sOffOn, 2, "Run and swim much faster" },
+    { PAGE_CHEATS, "Super jump", OPTION_BOOL, &configCheatSuperJump, sOffOn, 2, "Higher jumps on every leap" },
+    { PAGE_CHEATS, "Force cap", OPTION_LIST, &configCheatCap, sCheatCaps, 4, "Wear Wing, Metal or Vanish cap anywhere" },
+    { PAGE_CHEATS, "Infinite cap timer", OPTION_BOOL, &configCheatInfiniteCap, sOffOn, 2, "Active cap power never runs out" },
+    { PAGE_CHEATS, "Unlock castle doors", OPTION_BOOL, &configCheatAllDoors, sOffOn, 2, "Open star and key doors without editing your save" },
 #ifdef HAVE_GFX_SDL
     { PAGE_SCREEN, "Show on screen", OPTION_LIST, &configShowFps, sShowFps, 3, "FPS, refresh rate, resolution and filter" },
     { PAGE_SCREEN, "Refresh rate", INFO_REFRESH_RATE, NULL, NULL, 0, "Chosen in the system settings" },
@@ -276,6 +301,10 @@ static const struct {
 #endif
     { PAGE_SCREEN, "See farther", OPTION_BOOL, &configFarView, sOffOn, 2, "Objects and scenery at any distance" },
     { PAGE_SCREEN, "Animated icons", OPTION_BOOL, &configHudModels, sOffOn, 2, "Head, coin and star in 3D on screen" },
+    { PAGE_SCREEN, "Auto-hide HUD", OPTION_BOOL, &configDynamicHud, sOffOn, 2, "Hides counters when nothing changes" },
+    { PAGE_SCREEN, "Red coins HUD", OPTION_BOOL, &configRedCoinsHud, sOffOn, 2, "Shows collected red coins during a course" },
+    { PAGE_SCREEN, "Clock and weather HUD", OPTION_BOOL, &configWeatherHud, sOffOn, 2, "Shows time of day and weather icon outdoors" },
+    { PAGE_SCREEN, "Speedrun timer", OPTION_BOOL, &configSpeedrunTimer, sOffOn, 2, "Shows a live timer during play" },
     { PAGE_SCREEN, "Menu at start", OPTION_BOOL, &configStartMenu, sOffOn, 2, "Shows the menu before the game" },
 #ifdef ENABLE_BGFX
     { PAGE_SCENERY, "Textures", OPTION_PACK, configTexturePack, NULL, 0, "Surfaces made from photographs" },
@@ -294,6 +323,7 @@ static const struct {
     { PAGE_EFFECTS, "Moving clouds", OPTION_BOOL, &configClouds, sOffOn, 2, "Move with the wind and darken with rain" },
     { PAGE_EFFECTS, "Wind", OPTION_BOOL, &configWind, sOffOn, 2, "Leaves, sand and gusts" },
     { PAGE_EFFECTS, "Wind pushes", OPTION_BOOL, &configWindPush, sOffOn, 2, "Only strong wind, and only a little" },
+    { PAGE_EFFECTS, "Ambient audio", OPTION_BOOL, &configAmbientAudio, sOffOn, 2, "Thunder, birds, crickets and underwater sound" },
 #ifdef ENABLE_BGFX
     { PAGE_EFFECTS, "Particles", OPTION_LIST, &configParticles, sParticles, 3, "Drops, flakes, sand, leaves and bubbles" },
     { PAGE_EFFECTS, "Distant haze", OPTION_BOOL, &configHaze, sOffOn, 2, "Gives distance to the mountains" },
@@ -306,11 +336,13 @@ static const struct {
 #define NUM_OPTIONS ((s32) ARRAY_COUNT(sOptions))
 
 // What a row of the current page does: an option, or one of these
-enum { ROW_BACK = -1, ROW_START = -2, ROW_QUIT = -3, ROW_TITLE = -4, ROW_SAVE_LEAVE = -5, ROW_LEAVE = -6, ROW_RESET = -7, ROW_PAGE = -100, ROW_ACTION = 100 };
+enum { ROW_BACK = -1, ROW_START = -2, ROW_QUIT = -3, ROW_TITLE = -4, ROW_SAVE_LEAVE = -5, ROW_LEAVE = -6, ROW_RESET = -7, ROW_PHOTO = -8, ROW_DISABLE_CHEATS = -9, ROW_PAGE = -100, ROW_ACTION = 100 };
 #define MAX_ROWS 24
 
 static s8 sLeaveGame;     // What was chosen: 1 = close the game, 0 = go to the start menu
 static s8 sWantsTitle;    // Leave the level for the start menu
+static char sToast[128];
+static s32 sToastTimer;
 
 static bool is_option(s32 row) {
     return row >= 0 && row < ROW_ACTION;
@@ -354,6 +386,7 @@ static s32 page_rows(s8 *rows) {
     }
     if (sPage == PAGE_MAIN) {
         if (sStartMenu != TRUE) {
+            rows[n++] = ROW_PHOTO;
             rows[n++] = ROW_TITLE;
         }
         rows[n++] = ROW_QUIT;
@@ -370,37 +403,18 @@ static s32 page_rows(s8 *rows) {
             rows[n++] = ROW_ACTION + i;
         }
         rows[n++] = ROW_RESET;
+    } else if (sPage == PAGE_CHEATS) {
+        rows[n++] = ROW_DISABLE_CHEATS;
     }
     rows[n++] = ROW_BACK;
     return n;
 }
 
-// To the character set of the in-game font
+// Translates and encodes a UTF-8 string into the in-game font (with full European diacritics)
 static void print_ascii(s16 x, s16 y, const char *text) {
-    u8 buf[64];
-    s32 n = 0;
-
-    for (; *text != '\0' && n < 63; text++) {
-        char c = *text;
-        if (c >= '0' && c <= '9') {
-            buf[n++] = c - '0';
-        } else if (c >= 'A' && c <= 'Z') {
-            buf[n++] = c - 'A' + 0x0A;
-        } else if (c >= 'a' && c <= 'z') {
-            buf[n++] = c - 'a' + 0x24;
-        } else {
-            switch (c) {
-                case '-': buf[n++] = 0x9F; break;
-                case '.': buf[n++] = 0x3F; break;
-                case ',': buf[n++] = 0x6F; break;
-                case '(': buf[n++] = 0xE1; break;
-                case ')': buf[n++] = 0xE3; break;
-                case ':': buf[n++] = 0xE6; break;
-                default:  buf[n++] = 0x9E; break;
-            }
-        }
-    }
-    buf[n] = 0xFF;
+    u8 buf[128];
+    const char *shown = i18n_ui(text);
+    i18n_encode_utf8(shown, buf, sizeof(buf), false);
     print_generic_string(x, y, buf);
 }
 
@@ -626,7 +640,7 @@ static f32 page_scale(s32 count) {
 static f32 row_y(const s8 *rows, s32 count, s32 i) {
     f32 pitch = count > 12 ? 8.6f : count > 11 ? 10.6f : count > 10 ? 12.0f : count > 9 ? 13.0f : count > 8 ? 14.0f : 16.0f;
     // The first and the last rows stand apart
-    f32 apart = rows[i] == ROW_START ? 6 : rows[i] == ROW_QUIT || rows[i] == ROW_TITLE || rows[i] == ROW_BACK || rows[i] == ROW_RESET ? -6 : 0;
+    f32 apart = rows[i] == ROW_START ? 6 : rows[i] == ROW_QUIT || rows[i] == ROW_TITLE || rows[i] == ROW_BACK || rows[i] == ROW_RESET || rows[i] == ROW_DISABLE_CHEATS ? -6 : 0;
     return (count > 12 ? 168 : count > 11 ? 165 : 162) - pitch * (sPage == PAGE_CREDITS ? 7 : i) + (count > 12 ? apart / 2 : apart);
 }
 
@@ -687,6 +701,21 @@ static void activate(s32 row) {
         sPage = PAGE_MAIN;
         options_menu_close();
         sWantsTitle = TRUE;
+    } else if (row == ROW_PHOTO) {
+        play_sound(SOUND_MENU_CLICK_FILE_SELECT, gGlobalSoundSource);
+        options_menu_close();
+        photo_mode_request_from_menu();
+    } else if (row == ROW_DISABLE_CHEATS) {
+        configCheatMoonJump = false;
+        configCheatGodMode = false;
+        configCheatSuperSpeed = false;
+        configCheatSuperJump = false;
+        configCheatCap = 0;
+        configCheatInfiniteCap = false;
+        configCheatAllDoors = false;
+        configfile_save("sm64config.txt");
+        play_sound(SOUND_MENU_CLICK_FILE_SELECT, gGlobalSoundSource);
+        options_menu_show_toast("All cheats disabled");
     } else if (row == ROW_QUIT) {
         exit(0); // Saves the settings
     } else if (row == ROW_BACK) {
@@ -824,8 +853,8 @@ static const char *option_help(s32 index) {
 #endif
     if (sOptions[index].type == OPTION_MODE) {
         switch (current_visual_mode()) {
-            case 0: return "Original 1996 look. All mods and effects off";
-            case 1: return "All mods, shaders and effects on";
+            case 0: return "Original 1996 look. All mods off (F2 toggles)";
+            case 1: return "All mods, shaders and effects on (F2 toggles)";
             default: return "Your own mix. Change for Classic or Enhanced";
         }
     }
@@ -853,6 +882,8 @@ static const char *row_help(s32 row) {
         case ROW_SAVE_LEAVE: return "The stars and keys you already have";
         case ROW_LEAVE: return "Keeps what was last saved";
         case ROW_RESET: return sPage == PAGE_PAD ? "Back to the defaults" : "The PC game scheme";
+        case ROW_PHOTO: return "Freeze the game and move the camera freely (F3)";
+        case ROW_DISABLE_CHEATS: return "Turn off every cheat at once";
         case ROW_BACK: case ROW_START: case ROW_QUIT: case ROW_TITLE: return "";
     }
     return sPages[row - ROW_PAGE].help;
@@ -869,37 +900,79 @@ static const char *keys_help(void) {
     return "Arrows or mouse: choose and change    Esc: back";
 }
 
+void options_menu_show_toast(const char *text) {
+    if (text == NULL) {
+        sToastTimer = 0;
+        return;
+    }
+    snprintf(sToast, sizeof(sToast), "%s", text);
+    sToastTimer = 60; // 2 seconds at 30 updates/s
+}
+
+void options_menu_poll_hotkeys(void) {
+    if (sToastTimer > 0) {
+        sToastTimer--;
+    }
+    if (controls_take_hotkey(KEY_F2)) {
+#ifdef ENABLE_BGFX
+        if (gfx_bgfx_current() != RENDERER_CLASSIC) {
+            s32 next = current_visual_mode() == 0 ? 1 : 0;
+            set_visual_mode(next);
+            configfile_save("sm64config.txt");
+            play_sound(SOUND_MENU_CHANGE_SELECT, gGlobalSoundSource);
+            options_menu_show_toast(next == 0 ? "Visuals: Classic" : "Visuals: Enhanced");
+        }
+#endif
+    }
+}
+
 void render_performance(void) {
 #ifdef HAVE_GFX_SDL
     const f32 scale = 0.62f;
-    char text[64] = "";
-    size_t n;
+    bool showFps = configShowFps != 0 && !photo_mode_active();
+    bool showToast = sToastTimer > 0 && sToast[0] != '\0';
 
-    if (configShowFps == 0) {
+    if (!showFps && !showToast) {
         return;
-    }
-    n = snprintf(text, sizeof(text), "%d FPS", gfx_sdl_get_fps());
-    if (configShowFps > 1) {
-        n += snprintf(text + n, sizeof(text) - n, "    ");
-        refresh_rate_text(text + n, sizeof(text) - n);
-#ifdef ENABLE_BGFX
-        if (gfx_bgfx_current() != RENDERER_CLASSIC) {
-            n = strlen(text);
-            n += snprintf(text + n, sizeof(text) - n, "    ");
-            resolution_text(text + n, sizeof(text) - n);
-            n = strlen(text);
-            snprintf(text + n, sizeof(text) - n, "    Filter: %s", sFilter[configFilter % 5]);
-        }
-#endif
     }
     gDPSetScissor(gDisplayListHead++, G_SC_NON_INTERLACE, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
     create_dl_ortho_matrix();
     create_dl_scale_matrix(MENU_MTX_PUSH, scale, scale, 1.0f);
     gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
-    // Small and above the lives and stars, with a shadow to be seen on snow
-    for (s32 i = 0; i < 2; i++) {
-        gDPSetEnvColor(gDisplayListHead++, i * 255, i * 255, i * 255, i ? 255 : 170);
-        print_ascii(GFX_DIMENSIONS_FROM_LEFT_EDGE(22) / scale + 1 - i, 229 / scale - 1 + i, text);
+    if (showFps) {
+        char text[64] = "";
+        size_t n = snprintf(text, sizeof(text), "%d FPS", gfx_sdl_get_fps());
+        if (configShowFps > 1) {
+            n += snprintf(text + n, sizeof(text) - n, "    ");
+            refresh_rate_text(text + n, sizeof(text) - n);
+#ifdef ENABLE_BGFX
+            if (gfx_bgfx_current() != RENDERER_CLASSIC) {
+                n = strlen(text);
+                n += snprintf(text + n, sizeof(text) - n, "    ");
+                resolution_text(text + n, sizeof(text) - n);
+                n = strlen(text);
+                snprintf(text + n, sizeof(text) - n, "    %s%s", i18n_ui("Filter: "), i18n_ui(sFilter[configFilter % 5]));
+            }
+#endif
+        }
+        // Small and above the lives and stars, with a shadow to be seen on snow
+        for (s32 i = 0; i < 2; i++) {
+            gDPSetEnvColor(gDisplayListHead++, i * 255, i * 255, i * 255, i ? 255 : 170);
+            print_ascii(GFX_DIMENSIONS_FROM_LEFT_EDGE(22) / scale + 1 - i, 229 / scale - 1 + i, text);
+        }
+    }
+    if (showToast) {
+        s32 alpha = sToastTimer < 15 ? (sToastTimer * 255) / 15 : 255;
+        f32 tx = GFX_DIMENSIONS_FROM_LEFT_EDGE(22) / scale;
+        f32 ty = 12 / scale;
+        for (s32 i = 0; i < 2; i++) {
+            if (i == 0) {
+                gDPSetEnvColor(gDisplayListHead++, 0, 0, 0, (alpha * 180) / 255);
+            } else {
+                gDPSetEnvColor(gDisplayListHead++, 255, 232, 120, alpha);
+            }
+            print_ascii(tx + 1 - i, ty - 1 + i, sToast);
+        }
     }
     gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
     gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);
@@ -945,6 +1018,8 @@ static void render_options(void) {
                 case ROW_SAVE_LEAVE: name = "Save and quit"; break;
                 case ROW_LEAVE: name = "Quit without saving"; break;
                 case ROW_RESET: name = "Reset"; break;
+                case ROW_PHOTO: name = "Photo mode"; break;
+                case ROW_DISABLE_CHEATS: name = "Disable all cheats"; break;
                 case ROW_BACK: name = sPage == PAGE_LEAVE ? "Keep playing" : "Back"; break;
                 default: name = sPages[row - ROW_PAGE].name; break;
             }
@@ -963,9 +1038,9 @@ s32 options_menu_update_and_render(void) {
     if (!sOpen) {
         gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
         gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, 220);
-        char key[24], text[64];
+        char key[24], text[96];
         controls_code_name(false, configKeys[ACTION_CAMERA_MODE][0], key, sizeof(key));
-        snprintf(text, sizeof(text), "Menu, controls and quit: %s", key);
+        snprintf(text, sizeof(text), "%s%s", i18n_ui("Menu, controls and quit: "), key);
         print_ascii(44, 16, text);
         gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
         if (gPlayer3Controller->buttonPressed & R_TRIG) {

@@ -43,19 +43,43 @@ vec3 weathered(vec3 c, vec3 p, vec3 n, vec3 own)
 	BRANCH
 	if (wet > 0.0)
 	{
-		// Single drops first, then all of it
-		float spots = 0.65 * body_noise(own * 0.42) + 0.35 * body_noise(own * 0.95 + vec3_splat(9.0));
-		float k = smoothstep(spots - 0.12, spots + 0.12, wet * 1.35 - 0.12);
+		// Delicate natural wet fabric: subtle darkening with fine pinpoint raindrop beads & soft sliding trails
+		float soak = smoothstep(0.0, 0.90, wet);
+		float damp_patch = 0.60 * body_noise(own * 0.95) + 0.40 * body_noise(own * 2.2 + vec3_splat(7.0));
+		float k = smoothstep(damp_patch - 0.24, damp_patch + 0.20, wet * 1.25 - 0.10);
 		float grey = dot(c, vec3(0.3, 0.59, 0.11));
-		// Not as dark on white and while there are only drops, which would look like dirt
-		c = mix(c, max(mix(vec3_splat(grey), c, 1.14), vec3_splat(0.0)) * mix(0.72, 0.84, smoothstep(0.35, 0.8, grey)), k * smoothstep(0.0, 0.75, wet));
-		// Water runs down along him
-		vec3 q = vec3(own.y * 0.34 + own.x * 0.05, p.y * 0.085 + OBJECT_TIME * 0.75, own.z * 0.34);
-		float runs = smoothstep(0.66, 0.80, body_noise(q)) * (1.0 - smoothstep(0.75, 0.98, abs(n.y)));
-		vec3 rough = vec3(body_noise(own * 0.6), body_noise(own * 0.6 + vec3_splat(17.0)), body_noise(own * 0.6 + vec3_splat(31.0))) - vec3_splat(0.5);
-		vec3 m = normalize(n + rough * 0.26);
-		float gleam = pow(saturate(dot(m, normalize(light + view))), 40.0) * 0.46 + pow(1.0 - saturate(dot(n, view)), 3.5) * 0.22 + runs * 0.13;
-		c += vec3(0.92, 0.97, 1.0) * gleam * k * (vec3_splat(1.0) - 0.6 * saturate(c));
+		vec3 wet_fabric = max(mix(vec3_splat(grey), c, 1.07), vec3_splat(0.0)) * mix(0.78, 0.91, smoothstep(0.38, 0.82, grey));
+		c = mix(c, wet_fabric, k * soak * 0.66);
+
+		vec3 half_v = normalize(light + view);
+		float up_face = smoothstep(0.15, 0.78, n.y);
+		float side_face = 1.0 - smoothstep(0.66, 0.94, abs(n.y));
+
+		// Fine sparse raindrop beads sitting delicately on his cap crown and shoulders
+		vec3 b_pos = own * 2.15;
+		vec3 b_cell = floor(b_pos);
+		vec3 b_f = fract(b_pos) - vec3_splat(0.5);
+		float b_rnd = body_hash(b_cell + vec3_splat(13.0));
+		vec3 b_off = (vec3(body_hash(b_cell + vec3_splat(3.0)), body_hash(b_cell + vec3_splat(19.0)), body_hash(b_cell + vec3_splat(37.0))) - vec3_splat(0.5)) * 0.44;
+		float b_rad = 0.12 + 0.08 * b_rnd;
+		float bead = step(0.56, b_rnd) * (1.0 - smoothstep(b_rad * 0.45, b_rad, length(b_f - b_off))) * (0.28 + 0.72 * up_face);
+
+		// Delicate animated raindrops gliding down his cap sides, sleeves, and overalls
+		vec3 t_pos = vec3(own.x * 1.45 + sin(p.y * 0.08 + own.z * 0.5) * 0.16, p.y * 0.26 + OBJECT_TIME * 2.0, own.z * 1.45 + cos(p.y * 0.08 + own.x * 0.5) * 0.16);
+		vec3 t_cell = floor(t_pos);
+		vec3 t_f = fract(t_pos) - vec3_splat(0.5);
+		float t_rnd = body_hash(t_cell + vec3_splat(51.0));
+		vec3 td = vec3(t_f.x * 2.6, t_f.y * 0.90, t_f.z * 2.6);
+		float drop_head = step(0.64, t_rnd) * (1.0 - smoothstep(0.14, 0.28, length(td))) * side_face;
+		float trail = step(0.64, t_rnd) * (1.0 - smoothstep(0.05, 0.13, length(t_f.xz))) * smoothstep(-0.42, 0.40, t_f.y) * side_face * 0.26;
+
+		// Crisp pinpoint glint strictly inside droplets, keeping fabric natural and understated
+		vec3 drop_n = normalize(n + normalize(b_f - b_off + vec3_splat(0.001)) * bead * 0.48 + vec3(t_f.x, -0.35, t_f.z) * drop_head * 0.48);
+		float drop_spec = pow(saturate(dot(drop_n, half_v)), 130.0) * (bead * 0.48 + drop_head * 0.55);
+		float damp_sheen = pow(saturate(dot(n, half_v)), 26.0) * 0.055 + pow(1.0 - saturate(dot(n, view)), 4.2) * 0.05;
+		float droplets = saturate(bead + drop_head);
+		c *= 1.0 - (droplets * 0.05 + trail * 0.04) * k * soak;
+		c += vec3(0.92, 0.97, 1.0) * (damp_sheen * k * soak + (drop_spec + droplets * 0.065 + trail * 0.05) * saturate(wet * 1.3)) * (vec3_splat(1.0) - 0.45 * saturate(c));
 	}
 	BRANCH
 	if (mud > 0.0)
@@ -78,6 +102,21 @@ vec3 weathered(vec3 c, vec3 p, vec3 n, vec3 own)
 		vec3 white = vec3(0.92, 0.95, 1.0) * (0.78 + 0.26 * saturate(dot(normalize(n + vec3_splat(fine * 0.5)), light))) * (1.0 + 0.10 * fine);
 		c = mix(c, white, k * 0.96);
 	}
+	// Hemisphere indirect lighting: sky-dome fill from above, warm ground bounce underneath, and subtle silhouette rim
+	{
+		float sky_str = u_object[3].z;
+		float night_f = u_object[3].w;
+		float hemi_m = 0.5 + 0.5 * n.y;
+		float sun_n = dot(n, light);
+		float fresnel_m = pow(1.0 - saturate(dot(n, view)), 3.2);
+		vec3 sky_fill = mix(vec3(0.84, 0.93, 1.08), vec3(0.68, 0.78, 1.05), night_f);
+		vec3 gnd_fill = mix(vec3(1.06, 0.98, 0.84), vec3(0.76, 0.80, 0.92), night_f);
+		c *= mix(vec3_splat(1.0), mix(gnd_fill, sky_fill, hemi_m), (0.14 + 0.14 * (1.0 - saturate(sun_n))) * sky_str);
+		c += c * gnd_fill * ((1.0 - hemi_m) * (1.0 - hemi_m) * 0.10 * sky_str);
+		vec3 rim_col = mix(mix(vec3(1.0, 0.95, 0.84), vec3(1.0, 0.74, 0.44), saturate(1.0 - light.y * 2.2)), vec3(0.60, 0.76, 1.0), night_f);
+		float rim_mask = fresnel_m * (0.30 + 0.70 * saturate(sun_n * 0.65 + 0.35)) * (0.35 + 0.65 * hemi_m) * sky_str;
+		c += rim_col * (rim_mask * 0.14) * (vec3_splat(1.0) - 0.35 * saturate(c));
+	}
 	return c;
 }
 
@@ -97,21 +136,21 @@ vec3 polished(vec3 c, vec3 p, vec3 n, bool has_normal)
 		tone = max(tone, 0.25);
 	}
 
-	vec3 made = mix(deep.rgb, bright.rgb, smoothstep(0.35, 1.0, tone)) * (0.60 + 0.48 * tone);
-	c = mix(c, made, 0.92 * k);
+	vec3 made = mix(deep.rgb, bright.rgb, smoothstep(0.32, 0.98, tone)) * (0.54 + 0.44 * tone);
+	c = mix(c, made, 0.86 * k);
 	if (has_normal)
 	{
-		c *= mix(1.0, 0.74 + 0.42 * saturate(0.35 + 0.65 * dot(n, OBJECT_SUN)), k);
+		c *= mix(1.0, 0.68 + 0.44 * saturate(0.30 + 0.70 * dot(n, OBJECT_SUN)), k);
 		vec3 view = normalize(OBJECT_CAMERA - p);
 		vec3 mirrored = reflect(-view, n);
-		float shine = 0.75 * pow(saturate(dot(n, normalize(OBJECT_SUN + view))), 34.0) + 0.16 * smoothstep(0.0, 0.35, mirrored.y)
-			+ 0.26 * pow(1.0 - saturate(dot(n, view)), 3.0);
+		float shine = 0.78 * pow(saturate(dot(n, normalize(OBJECT_SUN + view))), 38.0) + 0.15 * smoothstep(0.0, 0.35, mirrored.y)
+			+ 0.24 * pow(1.0 - saturate(dot(n, view)), 3.2);
 		// Light that runs over it now and then
-		shine += 0.45 * smoothstep(0.88, 1.0, sin(dot(p, vec3(0.021, 0.030, 0.017)) - OBJECT_TIME * 2.1));
-		c += mix(bright.rgb, vec3_splat(1.0), 0.55) * shine * k * (vec3_splat(1.0) - 0.45 * saturate(c));
+		shine += 0.44 * smoothstep(0.88, 1.0, sin(dot(p, vec3(0.021, 0.030, 0.017)) - OBJECT_TIME * 2.1));
+		c += mix(bright.rgb, vec3_splat(1.0), 0.52) * shine * k * (vec3_splat(1.0) - 0.40 * saturate(c));
 	}
-	// They stay bright at night, and the blue light doesn't turn yellow into green
-	return c * mix(vec3_splat(1.0), vec3(2.2, 1.12, 1.4), bright.w * k);
+	// They stay rich and vibrant at night without turning pale or green
+	return c * mix(vec3_splat(1.0), vec3(1.55, 1.25, 1.05), bright.w * k);
 }
 
 // Glossy paint on metal, with scratches. own is the place on the object, so that scratches turn with it.
@@ -136,4 +175,40 @@ vec3 painted(vec3 c, vec3 p, vec3 n, vec3 own, vec3 dx, vec3 dy)
 	float even = 1.0 - 0.6 * scratch;
 	float shine = (0.035 + 0.55 * fresnel) * around * even + 0.65 * pow(facing, 130.0) * even + 0.14 * pow(facing, 16.0);
 	return c + vec3(0.93, 0.97, 1.0) * shine * (vec3_splat(1.0) - saturate(c));
+}
+
+// Liquid-chrome environment reflection for Metal Mario
+vec3 chrome_cap(vec3 c, vec3 p, vec3 n, vec3 own)
+{
+	vec3 view = normalize(OBJECT_CAMERA - p);
+	vec3 r = reflect(-view, n);
+	float fresnel = 0.32 + 0.68 * pow(1.0 - saturate(dot(n, view)), 3.2);
+	vec3 sky_top = mix(vec3(0.32, 0.54, 0.88), max(u_object[2].rgb, vec3(0.18, 0.24, 0.36)), 0.65);
+	vec3 horizon = mix(vec3(0.76, 0.84, 0.94), max(u_object[3].rgb, vec3(0.45, 0.50, 0.58)), 0.55);
+	vec3 ground = vec3(0.16, 0.18, 0.22);
+	float band = smoothstep(-0.35, 0.08, r.y);
+	vec3 env = mix(ground, horizon, band);
+	env = mix(env, sky_top, smoothstep(0.06, 0.68, r.y));
+	float glare = exp(-abs(r.y - 0.04) * 14.0) * 0.42;
+	float grain = (body_noise(own * 0.75) - 0.5) * 0.08;
+	vec3 half_v = normalize(OBJECT_SUN + view);
+	float spec = pow(saturate(dot(n, half_v)), 88.0) * 1.15 + pow(saturate(dot(n, half_v)), 16.0) * 0.24;
+	float base_luma = clamp(dot(c, vec3(0.30, 0.59, 0.11)), 0.18, 1.0);
+	vec3 chrome = mix(vec3(0.46, 0.50, 0.56) * base_luma, env + vec3_splat(glare), fresnel) + vec3_splat(grain);
+	chrome += vec3(0.95, 0.98, 1.0) * spec;
+	return saturate(chrome);
+}
+
+// Ethereal translucent frosted-crystal shimmer for Vanish Mario
+vec3 vanish_cap(vec3 c, vec3 p, vec3 n, vec3 own)
+{
+	vec3 view = normalize(OBJECT_CAMERA - p);
+	float edge = pow(1.0 - saturate(dot(n, view)), 2.4);
+	float wave = 0.5 + 0.5 * sin(p.y * 0.085 - OBJECT_TIME * 4.4 + body_noise(own * 0.22) * 4.5);
+	vec3 tint = u_object[2].rgb;
+	vec3 half_v = normalize(OBJECT_SUN + view);
+	float glint = pow(saturate(dot(n, half_v)), 36.0) * 0.65;
+	vec3 out_col = mix(c * 0.78, tint * (0.85 + 0.35 * wave), 0.32 + 0.55 * edge);
+	out_col += mix(tint, vec3_splat(1.0), 0.55) * (edge * 0.55 + glint);
+	return saturate(out_col);
 }

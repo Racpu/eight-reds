@@ -38,10 +38,26 @@ A free, unofficial fan project: a native desktop port of the 1996 platforming cl
 | Legacy fallback (`Old OpenGL`) | Yes | Yes | Yes |
 | Rain, snow, wind, leaves, animated 3D HUD icons, extended draw distance | Yes | Yes | Yes |
 | Realistic relief textures and HD characters (optional) | Yes | Yes | Yes |
-| 3D grass, flowers, trees, railings, and metal grilles | Yes | Yes | Yes |
-| Realistic water, real shadows, puddles, mud, footprints | Yes | Yes | Yes |
-| Day and night cycle, distant haze, ambient occlusion, bloom, vivid colors | Yes | Yes | Yes |
-| Texture filter and 3D resolution scaling | Yes | Yes | Yes |
+| 3D grass (reactive to steps), flowers, trees, railings, CCM rope bridges, TTC gears & metal grilles | Yes | Yes | Yes |
+| Realistic water, interactive swimming ripples, world-space waterfalls, puddles with drainage, mud & footprints | Yes | Yes | Yes |
+| Day/night cycle with Milky Way & shooting stars, ACES Filmic exposure, god rays (sky/castle/underwater) & point lights | Yes | Yes | Yes |
+| Liquid-chrome Metal Mario, crystal Vanish Mario, Wing Cap flight trails, sunlit snow micro-sparkles & flame sparks | Yes | Yes | Yes |
+| 3D parallax Castle entrance doorway & living 3D parallax Castle paintings | Yes | Yes | Yes |
+| Daytime butterflies, coastal seagulls, fireflies, wind-swept & swirling ground leaves | Yes | Yes | Yes |
+| Cold breath vapor in snow, skid dust & ash, 3D forged-metal balls & classic plaster castle walls | Yes | Yes | Yes |
+| Texture filter, 3D resolution scaling & 4 Quality presets (Low / Medium / High / Ultra) | Yes | Yes | Yes |
+| `Classic` / `Enhanced` visual preset (`F2`), Photo Mode (`F3`: live time/weather, bokeh DoF, PNG export) & Red Coins HUD | Yes | Yes | Yes |
+| Lightning & thunder, surface footsteps, indoor/cave reverb, biome audio (sea/snow/BBH), Speedrun Timer & QoL modes | Yes | Yes | Yes |
+
+### Classic (1996) vs. Eight Reds
+
+| Aspect | Classic Mode (`F2`) | Eight Reds Enhanced |
+|---|---|---|
+| Lighting & Sky | Original flat lighting | Day/night cycle, Milky Way & shooting stars, ACES Filmic exposure adaptation, god rays (sky/castle/underwater), real colored point lights & soft contact shadows |
+| Water & Snow | Classic flat textures | Interactive ripples & foam around Mario, world-space rushing waterfalls, puddles with bridge runoff, sunlit snow micro-sparkles & persistent footprints |
+| World & Characters | Static 2D billboards | Reactive 3D grass, 3D rope bridges & TTC clockwork gears, liquid-chrome Metal Cap, crystal Vanish Cap, Wing Cap trails, butterflies, seagulls & fireflies |
+| Castle Details | Flat black doorway & paintings | 3D parallax entrance portal (showing bridge/hall), living 3D parallax paintings, classic plaster walls & 3D metal balls |
+| Camera, HUD & Audio | Original 1996 HUD & audio | Free 360° camera, Photo Mode (`P`/`F12` PNG), Red Coins HUD counter, Speedrun Timer, surface-aware footsteps, indoor/cave reverb & biome soundscapes |
 
 > [!NOTE]
 > **Platform status:** the unified `bgfx` renderer replaced the old separate Mac renderer. Windows and Linux are still experimental — if you hit an issue, please open a GitHub Issue with your build log and GPU model.
@@ -187,18 +203,25 @@ Every action can be rebound in **Controls** (two bindings per action).
 | Crouch | Left `Shift` or `Ctrl` | `LT` or `LB` |
 | Camera | Mouse or arrow keys | Right stick |
 | Camera distance / mode | `R` or middle mouse button | `RT` or `RB` |
+| Recenter camera behind player | `Tab` or double-tap `R` | `R3` or double-tap `RT` |
 | Pause | `Enter` or `Esc` | `Start` |
 | Open menu (while paused) | `R` | `RT` |
+| Toggle Classic / Enhanced visuals | `F2` | Menu > Visuals |
+| Photo Mode (free camera) | `F3` (`WASD` fly, scroll zoom, `Esc` exit) | Pause menu > Photo mode |
 | Toggle fullscreen | `Cmd + F` (Mac) / `F10` (Windows & Linux) | Menu > Graphics |
 
 > Switching **Controls > Scheme** to **Original** restores the classic `sm64-port` keys and 1996 camera.
 
-### Graphics options overview
+### Menu options overview
 
+- **Visuals**: switch all mods, shaders, and enhancements at once between **Classic** (original 1996 look) and **Enhanced** (all features on) — or toggle any time during gameplay with `F2`. You can still customize any individual setting (`Custom`).
 - **Graphics**: **Quality** presets (`Low` / `Medium` / `High` / `Maximum`), **Full screen**, **Graphics engine** (reopen the game to apply), **FPS** (`30` or `60`), **3D resolution** (`100%`, `75%`, `60%`, `50%` — HUD and text stay native resolution), **Weather**, and **Day and night**.
-- **More: screen**: **Texture filter** (`Pixels`, `Smooth`, `Sharp 4x/8x/16x`), **Smooth edges** (1x/2x/4x MSAA), **See farther**, **Animated icons**, and on-screen FPS/resolution display.
-- **More: scenery**: **Textures** (`Realistic` / `original`), **Characters** (`Render96` / `original`), **Relief**, **3D grass**, **Real trees**, **Real shadows**, **Footprints**, **Puddles and mud**, **Stars and coins**, **Player and weather**, and **Realistic water**.
-- **More: weather and effects**: rain, moving clouds, wind, particles, distant haze, contact shadows (AO), glow (bloom), and vivid colors.
+- **Controls**: **Scheme**, **Free camera**, **Camera speed**, **Invert up and down**, **Rumble** (gamepad vibration), plus full keyboard/mouse and gamepad rebinding.
+- **Gameplay**: optional comfort & QoL settings — **Stay in level** (keep playing after collecting a course star), **No Game Over** (lives never drop below 1), and **Wall slide** (gentle wall slide for easier wall kicks).
+- **Photo mode** (pause menu or `F3`): freezes gameplay, hides the HUD, and lets you fly freely with adjustable zoom/FOV.
+- **More: screen**: **Texture filter** (`Pixels`, `Smooth`, `Sharp 4x/8x/16x`), **Smooth edges** (1x/2x/4x MSAA), **See farther**, **Animated icons**, **Auto-hide HUD**, and on-screen FPS/resolution display.
+- **More: scenery**: **Textures** (`Realistic` / `original`), **Characters** (`Render96` / `original`), **Relief**, **3D grass** (with CPU tuft caching), **Real trees**, **Real shadows**, **Footprints**, **Puddles and mud**, **Stars and coins**, **Player and weather** (rain/snow/mud cleaning animations, cold breath, water drips), and **Realistic water**.
+- **More: weather and effects**: rain, moving clouds, wind, **Ambient audio** (lightning & thunder, daytime birds, night crickets, volcano crackles, muffled underwater audio), particles, distant haze, contact shadows (AO), glow (bloom), and vivid colors.
 
 ---
 

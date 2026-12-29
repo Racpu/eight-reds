@@ -1,0 +1,69 @@
+name: Build Windows DXBC Shaders
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'codigo/src/pc/gfx/shaders/**'
+      - 'codigo/tools/compile_shaders.sh'
+      - '.github/workflows/shaders-dxbc.yml'
+
+jobs:
+  compile-desktop-shaders:
+    name: Compile DXBC + GLSL + SPIR-V shaders (Windows)
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Cache bgfx shaderc binary
+        id: cache-shaderc
+        uses: actions/cache@v4
+        with:
+          path: C:/bgfx-build
+          key: bgfx-shaderc-win-9c4e632e
+
+      - name: Download and build bgfx shaderc
+        if: steps.cache-shaderc.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /c/bgfx-build
+          for spec in \
+            "bgfx=9c4e632e52d4b6691807b917c790f43a7a362e6e" \
+            "bx=c2be5e0797dcca980bbaa9cd78ad55b643108f6f" \
+            "bimg=a5c0eb2f4fbbdc65f9e985231c6c2b5329cebf39"; do
+            name=${spec%%=*}
+            rev=${spec#*=}
+            git init -q "/c/bgfx-build/$name"
+            git -C "/c/bgfx-build/$name" remote add origin "https://github.com/bkaradzic/$name.git"
+            git -C "/c/bgfx-build/$name" fetch -q --depth 1 --filter=blob:none origin "$rev"
+            git -C "/c/bgfx-build/$name" checkout -q --detach "$rev"
+          done
+          cd /c/bgfx-build/bgfx
+          ../bx/tools/bin/windows/genie.exe --with-tools vs2022
+          MSBUILD=$(command -v msbuild.exe || command -v MSBuild.exe || true)
+          if [ -z "$MSBUILD" ]; then
+            VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+            MSBUILD=$("$VSWHERE" -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | tr -d '\r' | head -n 1)
+          fi
+          [ -n "$MSBUILD" ] || { echo "MSBuild.exe not found" >&2; exit 1; }
+          for proj in bx glslang spirv-opt spirv-cross tint-core tint-lang tint-api shaderc; do
+            MSYS_NO_PATHCONV=1 "$MSBUILD" ".build/projects/vs2022/${proj}.vcxproj" -p:Configuration=Release -p:Platform=x64 -m -nologo -v:minimal
+          done
+
+      - name: Compile all desktop shaders (DXBC, GLSL 430, SPIR-V)
+        run: |
+          bash codigo/tools/compile_shaders.sh /c/bgfx-build desktop
+
+      - name: Upload compiled gfx_bgfx_shaders.h artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gfx_bgfx_shaders_desktop
+          path: codigo/src/pc/gfx/gfx_bgfx_shaders.h
+          retention-days: 30

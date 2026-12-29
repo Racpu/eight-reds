@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify-linux:
+    name: Verify repository, patch and tools (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check repository cleanliness (no ROM, binaries, or personal data)
+        run: python3 -I lancador/confirmar_limpo.py repositorio .
+
+      - name: Check shell script syntax
+        run: |
+          for f in *.sh *.command lancador/*.sh; do
+            echo "Checking $f"
+            bash -n "$f"
+          done
+
+      - name: Check Python scripts and Linux launcher helpers
+        run: |
+          python3 -m py_compile lancador/*.py
+          python3 - <<'PY'
+          import importlib.util, pathlib, tempfile
+          spec = importlib.util.spec_from_file_location("launcher_linux", "lancador/launcher_linux.py")
+          mod = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(mod)
+          with tempfile.TemporaryDirectory() as tmp:
+              p = pathlib.Path(tmp) / "fake.z64"
+              p.write_bytes(b"\x00" * 16)
+              ok, _ = mod.validate_rom(str(p))
+              assert ok is False
+              assert mod.parse_progress_line("@parte 0.5") == ("part", 0.5)
+              assert mod.parse_progress_line("== Building") == ("stage", "Building")
+          print("launcher_linux helper checks passed")
+          PY
+
+      - name: Verify alteracoes.patch applies cleanly to pinned sm64-port
+        run: |
+          COMMIT=$(grep -m1 '^VERSAO_DO_CODIGO=' lancador/construir.sh | cut -d= -f2)
+          echo "Pinned sm64-port commit: $COMMIT"
+          mkdir -p /tmp/sm64-ci
+          git -C /tmp/sm64-ci init -q
+          git -C /tmp/sm64-ci remote add origin https://github.com/sm64-port/sm64-port.git
+          git -C /tmp/sm64-ci fetch --depth 1 origin "$COMMIT"
+          git -C /tmp/sm64-ci checkout -q FETCH_HEAD
+          cp -R codigo/. /tmp/sm64-ci/
+          git -C /tmp/sm64-ci apply --check --unidiff-zero --whitespace=nowarn "$GITHUB_WORKSPACE/alteracoes.patch"
+          git -C /tmp/sm64-ci apply --unidiff-zero --whitespace=nowarn "$GITHUB_WORKSPACE/alteracoes.patch"
+          echo "Patch applied cleanly."
+
+      - name: Compile make_texture_pack (Linux gcc)
+        run: |
+          gcc -O2 -Wall -Wextra -Wno-unused-parameter -pthread /tmp/sm64-ci/tools/make_texture_pack.c -o /tmp/make_texture_pack -lm
+
+  verify-macos:
+    name: Verify macOS launcher and texture tool
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile macOS launcher (lancador.m and icone.m)
+        run: |
+          clang -O2 -Wall -Wextra -fobjc-arc -mmacosx-version-min=11.0 \
+            -framework Cocoa -framework UniformTypeIdentifiers \
+            lancador/lancador.m -o /tmp/launcher_ci
+          clang -O2 -Wall -Wextra -fobjc-arc -framework Cocoa \
+            lancador/icone.m -o /tmp/icone_ci
+
+      - name: Compile make_texture_pack (macOS clang)
+        run: |
+          COMMIT=$(grep -m1 '^VERSAO_DO_CODIGO=' lancador/construir.sh | cut -d= -f2)
+          mkdir -p /tmp/sm64-ci
+          git -C /tmp/sm64-ci init -q
+          git -C /tmp/sm64-ci remote add origin https://github.com/sm64-port/sm64-port.git
+          git -C /tmp/sm64-ci fetch --depth 1 origin "$COMMIT"
+          git -C /tmp/sm64-ci checkout -q FETCH_HEAD
+          cp -R codigo/. /tmp/sm64-ci/
+          clang -O2 -Wall -Wextra -Wno-unused-parameter -pthread /tmp/sm64-ci/tools/make_texture_pack.c -o /tmp/make_texture_pack -lm

@@ -607,11 +607,12 @@ bool hd_textures_railing(const uint8_t *data, size_t size) {
 bool hd_textures_bars(const uint8_t *data, size_t size) {
     static const char *const names[] = {
         "actors/haunted_cage/bbh_cage_bars.rgba16", "levels/bbh/2.rgba16", "levels/bitfs/0.rgba16", "levels/bob/0.rgba16", "levels/castle_grounds/0.rgba16",
-        "levels/ddd/1.rgba16", "levels/jrb/0.rgba16", "levels/ssl/4.rgba16", "levels/vcutm/0.rgba16", "textures/cave/hmc_textures.01000.rgba16",
-        "textures/fire/lll_textures.00000.rgba16", "textures/fire/lll_textures.00800.rgba16", "textures/generic/bob_textures.00000.rgba16",
-        "textures/generic/bob_textures.08800.rgba16", "textures/grass/wf_textures.00000.rgba16", "textures/machine/ttc_textures.00000.rgba16",
-        "textures/outside/castle_grounds_textures.05800.rgba16", "textures/sky/rr_textures.03800.rgba16", "textures/spooky/bbh_textures.00000.rgba16",
-        "textures/spooky/bbh_textures.08000.rgba16",
+        "levels/ccm/0.rgba16", "levels/ccm/2.rgba16", "levels/ddd/1.rgba16", "levels/jrb/0.rgba16", "levels/ssl/4.rgba16", "levels/ttc/0.rgba16",
+        "levels/vcutm/0.rgba16", "textures/cave/hmc_textures.01000.rgba16", "textures/fire/lll_textures.00000.rgba16",
+        "textures/fire/lll_textures.00800.rgba16", "textures/generic/bob_textures.00000.rgba16", "textures/generic/bob_textures.08800.rgba16",
+        "textures/grass/wf_textures.00000.rgba16", "textures/machine/ttc_textures.00000.rgba16", "textures/outside/castle_grounds_textures.05800.rgba16",
+        "textures/sky/metal_hole.rgba16", "textures/sky/rr_textures.03800.rgba16", "textures/snow/ccm_textures.00000.rgba16", "textures/snow/ccm_textures.05800.rgba16",
+        "textures/snow/ccm_textures.06800.rgba16", "textures/spooky/bbh_textures.00000.rgba16", "textures/spooky/bbh_textures.08000.rgba16",
     };
     return which_of(data, size, names, sizeof(names) / sizeof(names[0])) >= 0;
 }
@@ -620,11 +621,16 @@ int hd_textures_lawn(const uint8_t *data, size_t size) {
     static const char *const names[] = {
         "textures/outside/castle_grounds_textures.03800.rgba16", "textures/outside/castle_grounds_textures.04000.rgba16",
         "textures/generic/bob_textures.05800.rgba16", "textures/grass/wf_textures.05800.rgba16",
-        "textures/grass/wf_textures.02000.rgba16", "levels/bob/2.rgba16", // Flowers
-        "textures/grass/wf_textures.02800.rgba16", "levels/bob/3.rgba16", // The sides of the flower beds
+        "textures/grass/wf_textures.02000.rgba16", "levels/bob/2.rgba16", // Flowers (2)
+        "textures/grass/wf_textures.02800.rgba16", "levels/bob/3.rgba16", // The sides of the flower beds (3)
+        "textures/generic/bob_textures.08000.rgba16", "levels/ssl/2.rgba16", "levels/ssl/7.rgba16", // Desert sand biome props (4)
+        "textures/snow/ccm_textures.01000.rgba16", "textures/snow/ccm_textures.02000.rgba16",
+        "textures/snow/ccm_textures.03000.rgba16", "textures/snow/ccm_textures.06000.rgba16",
+        "textures/snow/ccm_textures.08800.rgba16", "levels/ccm/12.rgba16", "levels/sl/4.rgba16", // Snow biome props (5)
+        "textures/mountain/ttm_textures.03800.rgba16", // Alpine mountain ground props (6)
     };
-    const int k = which_of(data, size, names, 8);
-    return k < 0 ? 0 : k < 4 ? 1 : k < 6 ? 2 : 3;
+    const int k = which_of(data, size, names, sizeof(names) / sizeof(names[0]));
+    return k < 0 ? 0 : k < 4 ? 1 : k < 6 ? 2 : k < 8 ? 3 : k < 11 ? 4 : k < 18 ? 5 : 6;
 }
 
 int hd_textures_water(const uint8_t *data, size_t size) {
