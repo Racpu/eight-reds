@@ -11,7 +11,8 @@ $input v_world, v_direction, v_facing, v_leaf, v_light
 // [3]: haze_col.rgb    + snows (0..1)
 // [4]: sun_disc.xyz    + bright (solar disc direction + sky brightness)
 // [5]: wetness, cloud_cover, sky_time, biome
-uniform vec4 u_vista[6];
+// [6]: sky_center (CENTER in sky.sh), clip_lp, shoreline_mist, 0
+uniform vec4 u_vista[7];
 
 // Smooth 3-octave FBM noise in [0..1] for organic terrain, rock strata, forests & valley mist
 float vista_fbm(vec2 p)
@@ -49,6 +50,18 @@ void main()
 	float sky_time   = u_vista[5].z;
 	float biome_id   = u_vista[5].w;
 	float winter_env = max(snows, (biome_id > 3.5 && biome_id < 4.5) ? 0.85 : 0.0);
+
+	float sky_center = u_vista[6].x;
+	float clip_lp    = u_vista[6].y;
+	float shore_mist = u_vista[6].z;
+	vec3 v_cam       = seen(world - CAMERA);
+	float sky_lp     = sky_center + v_cam.y / (max(v_cam.z, 1.0) * TAN_HALF_FOV);
+	// Cleanly clip sea-archipelago & horizon-locked landmarks at the exact painted skybox horizon
+	// so islands & pyramids rise cleanly out of the sea/sand and NEVER float or poke underneath!
+	if (sky_lp < clip_lp)
+	{
+		discard;
+	}
 
 	vec3 ray = normalize(world - CAMERA);
 	vec3 view_dir = -ray;
@@ -389,7 +402,8 @@ void main()
 	}
 
 	// Warm glowing Toad Town & watchtower windows shine cleanly through dusk, rain & night mist!
-	float final_fog = saturate(max(fog_amt + base_mist, mist_override));
+	float hor_shore = (shore_mist > 0.01) ? (1.0 - smoothstep(clip_lp, clip_lp + 0.038, sky_lp)) * shore_mist * 0.52 : 0.0;
+	float final_fog = saturate(max(max(fog_amt + base_mist, mist_override), hor_shore));
 	final_fog *= (1.0 - 0.72 * saturate(emissive));
 
 	vec3 final_col = mix(lit_col, atmo_col, final_fog);

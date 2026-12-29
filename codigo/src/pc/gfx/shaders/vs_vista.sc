@@ -58,5 +58,5 @@ void main()
 	v_direction = vec4(lp, length(world - CAMERA));
 	v_facing = vec4(rot_n, kind);
 	v_leaf = vec4(i_data2.rgb, i_data3.w);
-	v_light = vec4(i_data3.rgb, bob);
+	v_light = vec4(i_data3.rgb, v.y / (max(v.z, 1.0) * TAN_HALF_FOV));
 }

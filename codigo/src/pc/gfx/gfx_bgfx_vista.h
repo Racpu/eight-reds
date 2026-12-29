@@ -613,7 +613,7 @@ static void init_vista(enum Renderer renderer) {
         return; // DXBC requires compiling vs_vista/fs_vista on Windows
     }
 #endif
-    sVista.uniform = new_uniform("u_vista", 6);
+    sVista.uniform = new_uniform("u_vista", 7);
     sVista.ready = true;
 }
 
@@ -633,7 +633,7 @@ static void vista_push(struct VistaInstance *list, int *count,
     };
 }
 
-static void submit_vista_mesh(enum VistaMeshId id, const struct VistaInstance *list, int count, const float u[6][4]) {
+static void submit_vista_mesh(enum VistaMeshId id, const struct VistaInstance *list, int count, const float u[7][4]) {
     if (count <= 0) {
         return;
     }
@@ -650,9 +650,19 @@ static void submit_vista_mesh(enum VistaMeshId id, const struct VistaInstance *l
     bgfx_set_vertex_buffer(0, m->vb, 0, UINT32_MAX);
     bgfx_set_index_buffer(m->ib, 0, m->num_indices);
     set_scene_uniforms();
-    bgfx_set_uniform(sVista.uniform, u, 6);
+    bgfx_set_uniform(sVista.uniform, u, 7);
     bgfx_set_state(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_CULL_CW | BGFX_STATE_MSAA, 0);
     bgfx_submit(sView, sVista.program, 0, BGFX_DISCARD_ALL);
+}
+
+// Exact world-space Y of the painted SM64 skybox horizon (l.p == 0 in sky.sh) at horizontal distance `dist`
+static float vista_skybox_horizon_y(const struct SceneEffects *scene, float sky_center, float dist) {
+    float hor_view_y = -sky_center * scene->tan_half_fov;
+    float dy = hor_view_y * scene->axes[1][1] - scene->axes[1][2];
+    float len2 = 1.0f + hor_view_y * hor_view_y;
+    float dxz = sqrtf(fmaxf(len2 - dy * dy, 0.0625f));
+    float slope = fminf(fmaxf(dy / dxz, -0.45f), 0.45f);
+    return scene->camera[1] + slope * dist;
 }
 
 // Draws the true 3D "World Beyond" Mushroom Kingdom scenery right after the skybox using
@@ -684,7 +694,12 @@ static void draw_world_beyond(const float sky_u[13][4]) {
     // u[3]: haze_col.rgb    + snows
     // u[4]: sun_disc.xyz    + bright (true solar disc direction for directional sunset horizon scattering)
     // u[5]: wetness, cloud_cover, sky_time, biome
-    float u[6][4] = { { 0 } };
+    // u[6]: sky_center (CENTER in sky.sh), clip_lp (minimum l.p to render; -10 = no clip), shoreline_mist, 0
+    const float sky_center = sky_u[0][0];
+    const float camX = scene->camera[0];
+    const float camY = scene->camera[1];
+    const float camZ = scene->camera[2];
+    float u[7][4] = { { 0 } };
     for (int i = 0; i < 3; i++) {
         u[0][i] = sky_u[2][i]; // exact HORIZON.rgb
         u[1][i] = sky_u[1][i]; // exact TOP.rgb
@@ -701,6 +716,24 @@ static void draw_world_beyond(const float sky_u[13][4]) {
     u[5][1] = fminf(fmaxf(scene->cloud_cover, 0.0f), 1.0f);
     u[5][2] = t;
     u[5][3] = (float) biome;
+    u[6][0] = sky_center;
+    // Biome 6 (TTM/THI ocean archipelago): clip cleanly at the exact sea horizon (l.p = 0) with sea-mist shoreline!
+    // Biome 5 (SSL desert): clip cleanly at the desert horizon (l.p = -0.01)!
+    // Biomes 2 & 4 (BOB, CCM, SL): clip well below horizon (-0.22) so undersides can never float in view!
+    // Biomes 1 & 3 (Castle Grounds & Sky Levels): no horizon clip (-10.0)
+    if (biome == 6) {
+        u[6][1] = -0.002f;
+        u[6][2] = 1.0f;
+    } else if (biome == 5) {
+        u[6][1] = -0.012f;
+        u[6][2] = 0.7f;
+    } else if (biome == 2 || biome == 4) {
+        u[6][1] = -0.22f;
+        u[6][2] = 0.35f;
+    } else {
+        u[6][1] = -10.0f;
+        u[6][2] = 0.0f;
+    }
 
     // Hot-air balloons only fly in calm daytime / golden-hour skies:
     // they smoothly descend behind the hills and hide during rain/storms, snow, and night!
@@ -714,37 +747,40 @@ static void draw_world_beyond(const float sky_u[13][4]) {
     int nFoot = 0, nMtn = 0, nHouses = 0, nTowers = 0, nIslands = 0, nPyramids = 0, nBalloons = 0, nShips = 0;
 
     if (biome == 1 || biome == 2) {
-        // === BIOME 1 (PEACH'S CASTLE GROUNDS) & BIOME 2 (BOB, THI, JRB, TTM): MUSHROOM KINGDOM ===
-        // Castle Grounds has ONLY sculpted mountains, rolling hills, grounded Toad Town village,
-        // graceful castle watchtowers & distant hot-air balloons (NO floating islands or airships!).
+        // === BIOME 1 (PEACH'S CASTLE GROUNDS) & BIOME 2 (BOB-OMB BATTLEFIELD): MUSHROOM KINGDOM ===
+        // Castle Grounds uses stable valley elevation; BOB tracks the exact skybox horizon so climbing
+        // King Bob-omb's mountain or flying with Wing Cap never causes hills to float or sink!
+        const bool lockHorizon = (biome == 2);
 
-        // 1. Far Majestic Alpine Mountain Range (12°–16.5° elevation: rises gracefully behind the rolling foothills)
+        // 1. Far Majestic Alpine Mountain Range
         const int mtnCount = 16;
         for (int k = 0; k < mtnCount; k++) {
             float a = (float) k * (6.2831853f / (float) mtnCount) + 0.14f * sinf((float) k * 2.3f);
             float dist = 39500.0f + 7500.0f * (0.5f + 0.5f * sinf((float) k * 1.9f + 0.5f));
             float sXZ  = 14200.0f + 4400.0f * (0.5f + 0.5f * cosf((float) k * 2.7f));
-            float sY   = (biome == 1 ? 10200.0f : 8600.0f) + 3800.0f * (0.5f + 0.5f * sinf((float) k * 3.1f + 0.9f));
-            float baseY = biome == 1 ? -1100.0f : -1800.0f;
-            float snowAmt = (sY > 11200.0f) ? 1.0f : 0.45f; // higher peaks carry richer alpine snow caps
+            float sY   = (biome == 1 ? 10200.0f : 7800.0f) + 3600.0f * (0.5f + 0.5f * sinf((float) k * 3.1f + 0.9f));
+            float baseY = lockHorizon ? (vista_skybox_horizon_y(scene, sky_center, dist) - 1800.0f) : -1100.0f;
+            float ox = lockHorizon ? camX : 0.0f;
+            float oz = lockHorizon ? camZ : 0.0f;
+            float snowAmt = (sY > (biome == 1 ? 11200.0f : 9000.0f)) ? 1.0f : 0.45f;
             float tone = 0.5f + 0.5f * sinf((float) k * 1.7f);
-            // Natural muted alpine slate-pine & warm granite rock (matches Castle grass & sky harmoniously)
-            vista_push(mountains, &nMtn, cosf(a) * dist, baseY, sinf(a) * dist, sXZ, sY, a + 0.7f * k, 0.0f, 0.0f,
+            vista_push(mountains, &nMtn, ox + cosf(a) * dist, baseY, oz + sinf(a) * dist, sXZ, sY, a + 0.7f * k, 0.0f, 0.0f,
                        0.24f + 0.06f * tone, 0.36f + 0.06f * tone, 0.25f + 0.05f * tone, 0,
                        0.39f + 0.05f * tone, 0.38f + 0.04f * tone, 0.40f + 0.05f * tone, snowAmt);
         }
 
-        // 2. Broad Rolling Emerald Foothills (9°–11.5° elevation: gently peeks above the Castle Grounds rim)
+        // 2. Broad Rolling Emerald Foothills
         const int footCount = 14;
         for (int k = 0; k < footCount; k++) {
             float a = (float) k * (6.2831853f / (float) footCount) + 0.16f * cosf((float) k * 1.5f);
             float dist = 21200.0f + 3200.0f * (0.5f + 0.5f * cosf((float) k * 2.1f));
             float sXZ  = 8800.0f + 2200.0f * (0.5f + 0.5f * sinf((float) k * 1.7f));
-            float sY   = (biome == 1 ? 4250.0f : 3400.0f) + 950.0f * (0.5f + 0.5f * cosf((float) k * 2.9f));
-            float baseY = biome == 1 ? -520.0f : -1300.0f;
+            float sY   = (biome == 1 ? 4250.0f : 3150.0f) + 950.0f * (0.5f + 0.5f * cosf((float) k * 2.9f));
+            float baseY = lockHorizon ? (vista_skybox_horizon_y(scene, sky_center, dist) - 1250.0f) : -520.0f;
+            float ox = lockHorizon ? camX : 0.0f;
+            float oz = lockHorizon ? camZ : 0.0f;
             float v = 0.5f + 0.5f * sinf((float) k * 2.3f);
-            // Natural lush Castle-harmonized meadow grass (seamless transition from Castle Grounds perimeter!)
-            vista_push(foothills, &nFoot, cosf(a) * dist, baseY, sinf(a) * dist, sXZ, sY, a + 0.4f, 0.0f, 0.0f,
+            vista_push(foothills, &nFoot, ox + cosf(a) * dist, baseY, oz + sinf(a) * dist, sXZ, sY, a + 0.4f, 0.0f, 0.0f,
                        0.19f + 0.05f * v, 0.50f + 0.06f * v, 0.12f + 0.03f * v, 7,
                        0.34f, 0.30f, 0.22f, 0.0f);
         }
@@ -756,7 +792,6 @@ static void draw_world_beyond(const float sky_u[13][4]) {
             { 0.84f, 0.66f, 0.24f }, // Warm golden ochre
             { 0.28f, 0.60f, 0.36f }, // Sage green Toad cottage
         };
-        // Pick scenic foothills for Toad Town hamlets (3 cozy clusters in Castle Grounds, 2 in Biome 2)
         static const int villageHillsCastle[3] = { 1, 5, 11 };
         static const int villageHillsOther[2]  = { 2, 9 };
         const int *vHills = (biome == 1) ? villageHillsCastle : villageHillsOther;
@@ -774,15 +809,14 @@ static void draw_world_beyond(const float sky_u[13][4]) {
                 float wx, wy, wz;
                 foothill_point_world(hill, cOffX[h], cOffZ[h], &wx, &wy, &wz);
                 float sc = 470.0f + 65.0f * (float) ((c + h) % 3);
-                // Face gently toward the Castle valley center (0, 0)
-                float faceYaw = atan2f(-wx, -wz) + 0.35f * (float) (h - 1);
+                float faceYaw = atan2f((lockHorizon ? camX : 0.0f) - wx, (lockHorizon ? camZ : 0.0f) - wz) + 0.35f * (float) (h - 1);
                 const float *tc = toadCols[(c * 3 + h) % 4];
                 vista_push(houses, &nHouses, wx, wy - sc * 0.14f, wz, sc, sc, faceYaw, 0.0f, 0.0f,
                            tc[0], tc[1], tc[2], 1, 0.96f, 0.94f, 0.90f, (float) (c * 3 + h));
             }
         }
 
-        // 4. Graceful Peach's Castle Outpost Watchtowers (also grounded directly on foothill crests!)
+        // 4. Graceful Peach's Castle Outpost Watchtowers (grounded directly on foothill crests!)
         static const int towerHillsCastle[4] = { 3, 7, 9, 13 };
         static const int towerHillsOther[3]  = { 0, 5, 11 };
         const int *tHills = (biome == 1) ? towerHillsCastle : towerHillsOther;
@@ -797,7 +831,7 @@ static void draw_world_beyond(const float sky_u[13][4]) {
             foothill_point_world(hill, 0.02f, -0.02f, &wx, &wy, &wz);
             float sc = 560.0f + 85.0f * (float) (k & 1);
             bool redRoof = (k % 2 == 0);
-            float faceYaw = atan2f(-wx, -wz);
+            float faceYaw = atan2f((lockHorizon ? camX : 0.0f) - wx, (lockHorizon ? camZ : 0.0f) - wz);
             vista_push(towers, &nTowers, wx, wy - sc * 0.14f, wz, sc, sc * 1.18f, faceYaw, 0.0f, 0.0f,
                        redRoof ? 0.74f : 0.24f, redRoof ? 0.25f : 0.44f, redRoof ? 0.22f : 0.74f, 2,
                        0.94f, 0.80f, 0.32f, 0.0f);
@@ -812,34 +846,69 @@ static void draw_world_beyond(const float sky_u[13][4]) {
             for (int k = 0; k < nBal; k++) {
                 float a = t * (0.006f + 0.002f * k) * ((k & 1) ? -1.0f : 1.0f) + (float) k * 2.15f + 0.45f;
                 float dist = 25000.0f + 4200.0f * (float) k;
-                float by = 7400.0f + 1150.0f * (float) k - dropY;
+                float ox = lockHorizon ? camX : 0.0f;
+                float oz = lockHorizon ? camZ : 0.0f;
+                float baseBy = lockHorizon ? (vista_skybox_horizon_y(scene, sky_center, dist) + 5200.0f) : 7400.0f;
+                float by = baseBy + 1150.0f * (float) k - dropY;
                 float sc = (520.0f + 75.0f * (float) k) * (0.65f + 0.35f * balloonVis);
-                vista_push(balloons, &nBalloons, cosf(a) * dist, by, sinf(a) * dist, sc, sc, a,
+                vista_push(balloons, &nBalloons, ox + cosf(a) * dist, by, oz + sinf(a) * dist, sc, sc, a,
                            110.0f * balloonVis, (float) k * 2.3f,
                            balP[k][0], balP[k][1], balP[k][2], 5, balA[k][0], balA[k][1], balA[k][2], 0.0f);
             }
         }
+    } else if (biome == 6) {
+        // === BIOME 6 (TTM, THI): OCEAN ARCHIPELAGO RISING CLEANLY OUT OF THE EXACT SEA HORIZON ===
+        // Sparse, distant sculpted tropical/alpine Mushroom Kingdom sea islands anchored pixel-exact
+        // to the painted ocean horizon (l.p == 0) — leaves the sparkling sea wide open and NEVER floats!
+        static const float islAng[7]  = { 0.28f, 1.18f, 2.15f, 3.05f, 4.02f, 4.95f, 5.78f };
+        static const float islDist[7] = { 41000.0f, 47000.0f, 39000.0f, 51000.0f, 43000.0f, 49000.0f, 44000.0f };
+        static const float islW[7]    = { 11500.0f, 14500.0f, 9800.0f, 15800.0f, 12200.0f, 13800.0f, 10600.0f };
+        static const float islH[7]    = {  4600.0f,  6800.0f, 3900.0f,  7400.0f,  5200.0f,  6100.0f,  4300.0f };
+        for (int k = 0; k < 7; k++) {
+            float a = islAng[k];
+            float dist = islDist[k];
+            float horY = vista_skybox_horizon_y(scene, sky_center, dist);
+            float snowAmt = (islH[k] > 6400.0f) ? 0.80f : 0.0f;
+            float tone = 0.5f + 0.5f * sinf((float) k * 1.9f);
+            // Embedded gently into the sea horizon (-250u) + clipped cleanly at l.p == 0 in fs_vista.sc!
+            vista_push(mountains, &nMtn, camX + cosf(a) * dist, horY - 250.0f, camZ + sinf(a) * dist,
+                       islW[k], islH[k], a + 0.8f * k, 0.0f, 0.0f,
+                       0.20f + 0.06f * tone, 0.46f + 0.06f * tone, 0.22f + 0.05f * tone, 0,
+                       0.38f + 0.04f * tone, 0.37f + 0.04f * tone, 0.38f + 0.05f * tone, snowAmt);
+        }
+        // Two distant serene hot-air balloons drifting high above the open ocean in calm daytime
+        if (balloonVis > 0.02f) {
+            static const float bp[2][3] = { { 0.84f, 0.26f, 0.24f }, { 0.24f, 0.52f, 0.82f } };
+            const float dropY = (1.0f - balloonVis) * 5600.0f;
+            for (int k = 0; k < 2; k++) {
+                float a = t * 0.006f * (k == 0 ? 1.0f : -1.0f) + (float) k * 3.1f + 0.7f;
+                float dist = 30000.0f + 5000.0f * (float) k;
+                float horY = vista_skybox_horizon_y(scene, sky_center, dist);
+                float sc = 560.0f * (0.65f + 0.35f * balloonVis);
+                vista_push(balloons, &nBalloons, camX + cosf(a) * dist, horY + 5400.0f + 1200.0f * (float) k - dropY,
+                           camZ + sinf(a) * dist, sc, sc, a, 110.0f * balloonVis, (float) k * 2.1f,
+                           bp[k][0], bp[k][1], bp[k][2], 5, 0.95f, 0.94f, 0.90f, 0.0f);
+            }
+        }
     } else if (biome == 3) {
         // === BIOME 3 (WF, RR, TOTWC, WMOTR): FLOATING SKY KINGDOM ABOVE THE CLOUDS ===
-        // Craggy floating islands with mist-fading waterfalls, grounded sky-island cottages/towers,
-        // curved wooden Sky Airships & drifting Hot-Air Balloons!
+        // Gently tracks camera altitude so floating islands & wooden airships always frame Mario's sky!
+        const float skyRefY = camY * 0.75f;
         for (int k = 0; k < 12; k++) {
             float a = (float) k * (6.2831853f / 12.0f) + 0.16f * sinf((float) k * 3.0f);
             float dist = 18500.0f + 6800.0f * (float) (k % 3);
-            float iy = 800.0f + 1950.0f * (float) (k % 4) - 550.0f;
+            float iy = skyRefY + 400.0f + 1850.0f * (float) (k % 4) - 900.0f;
             float sc = 1550.0f + 580.0f * (float) (k % 3);
             float bobP = (float) k * 1.4f;
-            vista_push(islands, &nIslands, cosf(a) * dist, iy, sinf(a) * dist, sc, sc * 0.90f, a + 2.0f,
+            vista_push(islands, &nIslands, camX + cosf(a) * dist, iy, camZ + sinf(a) * dist, sc, sc * 0.90f, a + 2.0f,
                        95.0f, bobP,
                        0.24f, 0.56f, 0.20f, 3, 0.48f, 0.41f, 0.34f, 0.0f);
             if (k % 4 == 0) {
-                // Grounded watchtower perched cleanly on top of this floating island
-                vista_push(towers, &nTowers, cosf(a) * dist, iy + sc * 0.22f, sinf(a) * dist,
+                vista_push(towers, &nTowers, camX + cosf(a) * dist, iy + sc * 0.22f, camZ + sinf(a) * dist,
                            sc * 0.34f, sc * 0.44f, a + 3.14f, 95.0f, bobP,
                            0.76f, 0.26f, 0.24f, 2, 0.94f, 0.80f, 0.32f, 0.0f);
             } else if (k % 4 == 2) {
-                // Grounded cozy Toad cottage perched on top of this floating island
-                vista_push(houses, &nHouses, cosf(a) * dist, iy + sc * 0.23f, sinf(a) * dist,
+                vista_push(houses, &nHouses, camX + cosf(a) * dist, iy + sc * 0.23f, camZ + sinf(a) * dist,
                            sc * 0.32f, sc * 0.32f, a + 3.14f, 95.0f, bobP,
                            (k & 1) ? 0.78f : 0.22f, (k & 1) ? 0.22f : 0.48f, (k & 1) ? 0.20f : 0.78f, 1,
                            0.96f, 0.94f, 0.90f, (float) k);
@@ -849,7 +918,7 @@ static void draw_world_beyond(const float sky_u[13][4]) {
         for (int k = 0; k < 2; k++) {
             float a = t * (0.011f + 0.003f * k) * (k == 0 ? 1.0f : -1.0f) + (float) k * 3.14f + 0.8f;
             float dist = 21500.0f + 5600.0f * (float) k;
-            vista_push(ships, &nShips, cosf(a) * dist, 3000.0f + 1500.0f * (float) k, sinf(a) * dist,
+            vista_push(ships, &nShips, camX + cosf(a) * dist, skyRefY + 2200.0f + 1400.0f * (float) k, camZ + sinf(a) * dist,
                        1250.0f, 1250.0f, k == 0 ? -a : -a + 3.14159f, 105.0f, (float) k * 2.0f,
                        0.44f, 0.28f, 0.16f, 6, 0.80f, 0.24f, 0.22f, 0.0f);
         }
@@ -861,56 +930,62 @@ static void draw_world_beyond(const float sky_u[13][4]) {
                 float a = t * 0.008f * ((k & 1) ? -1.0f : 1.0f) + (float) k * 2.1f;
                 float dist = 19500.0f + 4200.0f * (float) k;
                 float sc = 540.0f * (0.65f + 0.35f * balloonVis);
-                vista_push(balloons, &nBalloons, cosf(a) * dist, 3400.0f + 950.0f * (float) k - dropY, sinf(a) * dist,
-                           sc, sc, a, 120.0f * balloonVis, (float) k * 1.8f,
+                vista_push(balloons, &nBalloons, camX + cosf(a) * dist, skyRefY + 2600.0f + 950.0f * (float) k - dropY,
+                           camZ + sinf(a) * dist, sc, sc, a, 120.0f * balloonVis, (float) k * 1.8f,
                            bp[k][0], bp[k][1], bp[k][2], 5, 0.95f, 0.94f, 0.90f, 0.0f);
             }
         }
     } else if (biome == 4) {
-        // === BIOME 4 (CCM, SL): SNOWY ALPINE PEAKS & GROUNDED SNOWY COTTAGES ===
+        // === BIOME 4 (CCM, SL): HORIZON-LOCKED SNOWY ALPINE PEAKS & GROUNDED WINTER COTTAGES ===
+        // Anchored to skybox horizon so Cool, Cool Mountain works seamlessly from y=-4700 up to y=+3500!
         for (int k = 0; k < 16; k++) {
             float a = (float) k * (6.2831853f / 16.0f) + 0.14f * sinf((float) k * 2.5f);
-            float dist = 29000.0f + 8500.0f * (float) (k % 3);
-            float sXZ  = 10500.0f + 3800.0f * (float) (k % 2);
-            float sY   = 6800.0f + 3600.0f * (0.5f + 0.5f * sinf((float) k * 2.9f));
-            vista_push(mountains, &nMtn, cosf(a) * dist, -2400.0f, sinf(a) * dist, sXZ, sY, a + 0.5f * k, 0.0f, 0.0f,
-                       0.34f, 0.44f, 0.58f, 0, 0.30f, 0.36f, 0.48f, 2.0f); // extra=2.0 -> deep alpine snow
+            float dist = 34000.0f + 8500.0f * (float) (k % 3);
+            float sXZ  = 11800.0f + 3800.0f * (float) (k % 2);
+            float sY   = 7400.0f + 3600.0f * (0.5f + 0.5f * sinf((float) k * 2.9f));
+            float horY = vista_skybox_horizon_y(scene, sky_center, dist);
+            vista_push(mountains, &nMtn, camX + cosf(a) * dist, horY - 1900.0f, camZ + sinf(a) * dist, sXZ, sY, a + 0.5f * k, 0.0f, 0.0f,
+                       0.34f, 0.44f, 0.58f, 0, 0.30f, 0.36f, 0.48f, 2.0f);
         }
         // Gentle snow-blanketed foothills with grounded warm-lit winter cottages
         for (int k = 0; k < 8; k++) {
             float a = (float) k * (6.2831853f / 8.0f) + 0.35f;
-            float dist = 19500.0f + 3000.0f * (float) (k & 1);
-            vista_push(foothills, &nFoot, cosf(a) * dist, -1800.0f, sinf(a) * dist, 7200.0f, 2800.0f, a, 0.0f, 0.0f,
+            float dist = 21500.0f + 3000.0f * (float) (k & 1);
+            float horY = vista_skybox_horizon_y(scene, sky_center, dist);
+            vista_push(foothills, &nFoot, camX + cosf(a) * dist, horY - 1400.0f, camZ + sinf(a) * dist, 7800.0f, 3000.0f, a, 0.0f, 0.0f,
                        0.72f, 0.80f, 0.88f, 7, 0.38f, 0.44f, 0.56f, 2.0f);
             if (k % 2 == 0) {
                 float wx, wy, wz;
                 foothill_point_world(&foothills[nFoot - 1], 0.0f, 0.0f, &wx, &wy, &wz);
                 float sc = 500.0f;
-                vista_push(houses, &nHouses, wx, wy - sc * 0.04f, wz, sc, sc, atan2f(-wx, -wz), 0.0f, 0.0f,
+                vista_push(houses, &nHouses, wx, wy - sc * 0.14f, wz, sc, sc, atan2f(camX - wx, camZ - wz), 0.0f, 0.0f,
                            0.24f, 0.46f, 0.76f, 1, 0.96f, 0.96f, 0.98f, (float) k);
             }
         }
     } else if (biome == 5) {
-        // === BIOME 5 (SSL): MONUMENTAL DESERT PYRAMIDS, SCULPTED SANDSTONE RIDGES & OBELISKS ===
+        // === BIOME 5 (SSL): HORIZON-LOCKED DESERT PYRAMIDS, SCULPTED SANDSTONE RIDGES & OBELISKS ===
         for (int k = 0; k < 14; k++) {
             float a = (float) k * (6.2831853f / 14.0f) + 0.1f;
-            float dist = 34000.0f + 6500.0f * (float) (k & 1);
-            vista_push(mountains, &nMtn, cosf(a) * dist, -1100.0f, sinf(a) * dist,
-                       11000.0f, 3800.0f + 1800.0f * (float) (k % 2), a, 0.0f, 0.0f,
+            float dist = 36000.0f + 6500.0f * (float) (k & 1);
+            float horY = vista_skybox_horizon_y(scene, sky_center, dist);
+            vista_push(mountains, &nMtn, camX + cosf(a) * dist, horY - 700.0f, camZ + sinf(a) * dist,
+                       11500.0f, 3800.0f + 1800.0f * (float) (k % 2), a, 0.0f, 0.0f,
                        0.76f, 0.58f, 0.34f, 0, 0.62f, 0.44f, 0.25f, 0.0f);
         }
         for (int k = 0; k < 9; k++) {
             float a = (float) k * (6.2831853f / 9.0f) + 0.25f;
-            float dist = 19500.0f + 6400.0f * (float) (k % 3);
+            float dist = 21500.0f + 6400.0f * (float) (k % 3);
             float sXZ  = 3400.0f + 1900.0f * (float) (k % 2);
             float sY   = 3200.0f + 2200.0f * (0.5f + 0.5f * cosf((float) k * 2.1f));
-            vista_push(pyramids, &nPyramids, cosf(a) * dist, -700.0f, sinf(a) * dist, sXZ, sY, a + 0.785f, 0.0f, 0.0f,
+            float horY = vista_skybox_horizon_y(scene, sky_center, dist);
+            vista_push(pyramids, &nPyramids, camX + cosf(a) * dist, horY - 350.0f, camZ + sinf(a) * dist, sXZ, sY, a + 0.785f, 0.0f, 0.0f,
                        0.80f, 0.62f, 0.36f, 4, 0.96f, 0.80f, 0.30f, 0.0f);
         }
         for (int k = 0; k < 5; k++) {
             float a = (float) k * (6.2831853f / 5.0f) + 0.65f;
-            float dist = 17800.0f + 2600.0f * (float) (k & 1);
-            vista_push(pyramids, &nPyramids, cosf(a) * dist, -550.0f, sinf(a) * dist,
+            float dist = 19500.0f + 2600.0f * (float) (k & 1);
+            float horY = vista_skybox_horizon_y(scene, sky_center, dist);
+            vista_push(pyramids, &nPyramids, camX + cosf(a) * dist, horY - 280.0f, camZ + sinf(a) * dist,
                        640.0f, 3800.0f + 800.0f * (float) (k % 2), a, 0.0f, 0.0f,
                        0.74f, 0.56f, 0.33f, 4, 0.96f, 0.82f, 0.32f, 0.0f);
         }

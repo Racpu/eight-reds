@@ -309,29 +309,32 @@ static void update_atmosphere_extras(const struct SceneDay *day) {
     if (!gSceneEffects.underwater && gCurrentArea != NULL) {
         switch (gCurrLevelNum) {
             case LEVEL_CASTLE_GROUNDS:
-                gSceneEffects.vista_biome = 1; // Mushroom Kingdom hills, Toad Town houses, towers, islands & balloons
+                gSceneEffects.vista_biome = 1; // Castle valley: sculpted mountains, hills, Toad Town, towers & calm-day balloons
                 break;
             case LEVEL_BOB:
-            case LEVEL_THI:
-            case LEVEL_JRB:
+                gSceneEffects.vista_biome = gCurrAreaIndex == 1 ? 2 : 0; // Inland Mushroom Kingdom hills, peaks, towers & balloons
+                break;
             case LEVEL_TTM:
-                gSceneEffects.vista_biome = gCurrAreaIndex <= 2 ? 2 : 0; // Mario hills, floating islands & distant towers
+                gSceneEffects.vista_biome = gCurrAreaIndex == 1 ? 6 : 0; // Ocean archipelago peaks right on the sea horizon (Area 1 only, not slide!)
+                break;
+            case LEVEL_THI:
+                gSceneEffects.vista_biome = (gCurrAreaIndex == 1 || gCurrAreaIndex == 2) ? 6 : 0; // Ocean archipelago peaks on the sea horizon
                 break;
             case LEVEL_WF:
             case LEVEL_RR:
             case LEVEL_TOTWC:
             case LEVEL_WMOTR:
-                gSceneEffects.vista_biome = 3; // Floating Sky Kingdom islands, towers, airship & balloons
+                gSceneEffects.vista_biome = 3; // Floating Sky Kingdom islands, towers, curved airships & balloons
                 break;
             case LEVEL_CCM:
             case LEVEL_SL:
-                gSceneEffects.vista_biome = gCurrAreaIndex == 1 ? 4 : 0; // Snowy Mario peaks, ice spires & cozy chalets
+                gSceneEffects.vista_biome = gCurrAreaIndex == 1 ? 4 : 0; // Horizon-locked snowy alpine peaks & cozy winter cottages
                 break;
             case LEVEL_SSL:
-                gSceneEffects.vista_biome = gCurrAreaIndex == 1 ? 5 : 0; // Monumental desert pyramids, obelisks & arches
+                gSceneEffects.vista_biome = gCurrAreaIndex == 1 ? 5 : 0; // Horizon-locked desert pyramids, obelisks & sandstone ridges
                 break;
             default:
-                gSceneEffects.vista_biome = 0;
+                gSceneEffects.vista_biome = 0; // Clean original atmosphere (e.g. JRB misty bay, indoor/cave/lava/haunted levels)
                 break;
         }
     } else {
