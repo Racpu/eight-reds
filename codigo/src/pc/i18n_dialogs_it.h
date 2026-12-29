@@ -3,43 +3,43 @@ static const char *const sDialogs_IT[170] = {
     [0] =
         "Wow! Sei finito dritto in\n"
         "mezzo alla battaglia!\n"
-        "Troverai le Stelle di\n"
-        "Potere rubate da Bowser\n"
-        "all'interno dei mondi\n"
-        "nei quadri.\n"
-        "Per prima cosa parla con\n"
-        "la Bob-omba amica (premi\n"
-        "[B] per parlare). Vedrai\n"
-        "che ti aiuterà, proprio\n"
-        "come i suoi compagni\n"
-        "nelle altre zone.\n"
-        "Per leggere i cartelli,\n"
-        "fermati davanti e premi\n"
-        "[B]. Premi [A] o [B] per\n"
-        "andare avanti. Puoi anche\n"
-        "parlare con altri stando\n"
-        "di fronte e premendo [B].",
+        "Troverai le Power Stars\n"
+        "rubate da Bowser\n"
+        "all'interno dei mondi nei\n"
+        "quadri. Per prima cosa\n"
+        "parla con la Bob-omb\n"
+        "amica (premi [B] per\n"
+        "parlare). Vedrai che ti\n"
+        "aiuterà, proprio come i\n"
+        "suoi compagni nelle altre\n"
+        "zone. Per leggere i\n"
+        "cartelli, fermati davanti\n"
+        "e premi [B]. Premi [A] o [B]\n"
+        "per andare avanti. Puoi\n"
+        "anche parlare con altri\n"
+        "stando di fronte e\n"
+        "premendo [B].",
 
     [1] =
         "Attento! Se vai in giro\n"
         "da queste parti, rischi\n"
         "di farti travolgere da\n"
-        "una bomba d'acqua!\n"
-        "Quelle Bob-ombe nemiche\n"
-        "adorano combattere e\n"
-        "trovano sempre nuovi\n"
-        "modi per attaccare.\n"
-        "Questo prato è diventato\n"
-        "un campo di battaglia da\n"
-        "quando Re Bob-omba ha\n"
-        "preso la Stella.\n"
-        "Puoi recuperare la Stella\n"
-        "per noi? Attraversa il\n"
-        "ponte e sali a sinistra\n"
-        "per trovare Re Bob-omba.\n"
+        "una bomba d'acqua! Quelle\n"
+        "Bob-ombs nemiche adorano\n"
+        "combattere e trovano\n"
+        "sempre nuovi modi per\n"
+        "attaccare. Questo prato è\n"
+        "diventato un campo di\n"
+        "battaglia da quando Big\n"
+        "Bob-omb ha preso la\n"
+        "Stella. Puoi recuperare\n"
+        "la Stella per noi?\n"
+        "Attraversa il ponte e\n"
+        "sali a sinistra per\n"
+        "trovare Big Bob-omb.\n"
         "Torna pure a trovarmi\n"
         "dopo aver recuperato la\n"
-        "Stella di Potere!",
+        "Power Star!",
 
     [2] =
         "Ehi, tu! Più avanti c'è\n"
@@ -49,19 +49,18 @@ static const char *const sDialogs_IT[170] = {
         "Attraversa i due ponti\n"
         "più avanti, poi fai\n"
         "attenzione alle bombe\n"
-        "d'acqua che cadono.\n"
-        "Re Bob-omba in cima alla\n"
+        "d'acqua che cadono. Big\n"
+        "Bob-omb in cima alla\n"
         "montagna è potentissimo:\n"
-        "non farti afferrare\n"
-        "da lui!\n"
-        "Noi siamo Bob-ombe amiche\n"
-        "e stiamo dalla tua parte.\n"
-        "Puoi parlarci quando\n"
-        "vuoi!",
+        "non farti afferrare da\n"
+        "lui! Noi siamo Bob-ombs\n"
+        "amiche e stiamo dalla tua\n"
+        "parte. Puoi parlarci\n"
+        "quando vuoi!",
 
     [3] =
-        "Grazie, Mario! Ora Re\n"
-        "Bob-omba non è altro che\n"
+        "Grazie, Mario! Ora Big\n"
+        "Bob-omb non è altro che\n"
         "un vecchio petardo! Ma la\n"
         "battaglia per il castello\n"
         "è appena cominciata.\n"
@@ -69,36 +68,35 @@ static const char *const sDialogs_IT[170] = {
         "le altre Stelle. Se ne\n"
         "recuperi di più, potrai\n"
         "aprire nuove porte verso\n"
-        "nuovi mondi!\n"
-        "Le mie Bob-ombe amiche ti\n"
+        "nuovi mondi! Le mie\n"
+        "Bob-ombs amiche ti\n"
         "aspettano. Parlaci pure:\n"
         "prepareranno i cannoni\n"
         "per te.",
 
     [4] =
-        "Siamo Bob-ombe pacifiche,\n"
-        "quindi non usiamo mai\n"
-        "i cannoni.\n"
-        "Ma se vuoi volare via,\n"
-        "per noi va benissimo.\n"
-        "Fai pure!\n"
+        "Siamo Bob-ombs pacifiche,\n"
+        "quindi non usiamo mai i\n"
+        "cannoni. Ma se vuoi\n"
+        "volare via, per noi va\n"
+        "benissimo. Fai pure!\n"
         "Prepareremo tutti i\n"
         "cannoni di questo livello\n"
         "per te. Buon viaggio!",
 
     [5] =
         "Ehi, Mario! È vero che\n"
-        "hai sconfitto Re\n"
-        "Bob-omba? Forte!\n"
-        "Devi essere molto forte.\n"
-        "E anche veloce. Ma quanto\n"
+        "hai sconfitto Big\n"
+        "Bob-omb? Forte! Devi\n"
+        "essere molto forte. E\n"
+        "anche veloce. Ma quanto\n"
         "sei veloce davvero?\n"
         "Abbastanza da battere me,\n"
-        "Koopa il Veloce? Non\n"
+        "Koopa the Quick? Non\n"
         "credo proprio. Provaci!\n"
         "Che ne dici di una gara\n"
         "fino in cima al monte,\n"
-        "dove stava Re Bob-omba?\n"
+        "dove stava Big Bob-omb?\n"
         "Allora? Quando dico\n"
         "\"Via!\", parte la gara!\n"
         "\n"
@@ -124,16 +122,14 @@ static const char *const sDialogs_IT[170] = {
     [8] =
         "ATTENTO AL CATEGNACCIO\n"
         "Pericolo estremo!\n"
-        "Avvicinati e premi [C]^\n"
-        "per guardarlo meglio.\n"
-        "Fa paura, eh?\n"
-        "Vedi la Moneta Rossa in\n"
-        "cima al palo?\n"
+        "Avvicinati e premi [C]^ per\n"
+        "guardarlo meglio. Fa\n"
+        "paura, eh? Vedi la Red\n"
+        "Coin in cima al palo?\n"
         "\n"
         "Quando ne raccogli otto,\n"
-        "apparirà una Stella di\n"
-        "Potere nel prato oltre\n"
-        "il ponte.",
+        "apparirà una Power Star\n"
+        "nel prato oltre il ponte.",
 
     [9] =
         "Quanto tempo! Accidenti,\n"
@@ -154,10 +150,9 @@ static const char *const sDialogs_IT[170] = {
 
     [10] =
         "Premuto l'Interruttore\n"
-        "del Cappello Alato! Con\n"
-        "questo Cappello puoi\n"
-        "volare nel cielo.\n"
-        "Ora i Cappelli Alati\n"
+        "del Wing Cap! Con questo\n"
+        "Cap puoi volare nel\n"
+        "cielo. Ora i Wing Caps\n"
         "usciranno da tutti i\n"
         "blocchi rossi.\n"
         "\n"
@@ -167,10 +162,9 @@ static const char *const sDialogs_IT[170] = {
 
     [11] =
         "Premuto l'Interruttore\n"
-        "del Cappello di Metallo!\n"
-        "Questo Cappello rende\n"
-        "Mario invincibile.\n"
-        "Ora i Cappelli di Metallo\n"
+        "del Metal Cap! Questo Cap\n"
+        "rende Mario invincibile.\n"
+        "Ora i Metal Caps\n"
         "usciranno da tutti i\n"
         "blocchi verdi.\n"
         "\n"
@@ -180,12 +174,10 @@ static const char *const sDialogs_IT[170] = {
 
     [12] =
         "Premuto l'Interruttore\n"
-        "del Cappello Invisibile!\n"
-        "Questo Cappello fa\n"
-        "sparire Mario.\n"
-        "Ora i Cappelli Invisibili\n"
-        "usciranno da tutti i\n"
-        "blocchi blu.\n"
+        "del Vanish Cap! Questo\n"
+        "Cap fa sparire Mario. Ora\n"
+        "i Vanish Caps usciranno\n"
+        "da tutti i blocchi blu.\n"
         "\n"
         "Vuoi salvare?\n"
         "\n"
@@ -223,30 +215,29 @@ static const char *const sDialogs_IT[170] = {
         "Spazza via i nemici!",
 
     [17] =
-        "Sono Re Bob-omba, signore\n"
+        "Sono Big Bob-omb, signore\n"
         "di ogni esplosivo e re\n"
         "dei grandi botti in tutto\n"
-        "il mondo!\n"
-        "Come osi scalare la mia\n"
-        "montagna? Con quale\n"
-        "diritto metti piede sulla\n"
-        "mia vetta imperiale?\n"
-        "Avrai anche eluso le mie\n"
-        "guardie, ma non sfuggirai\n"
-        "alla mia presa...\n"
+        "il mondo! Come osi\n"
+        "scalare la mia montagna?\n"
+        "Con quale diritto metti\n"
+        "piede sulla mia vetta\n"
+        "imperiale? Avrai anche\n"
+        "eluso le mie guardie, ma\n"
+        "non sfuggirai alla mia\n"
+        "presa...\n"
         "\n"
         "...e non mi strapperai\n"
-        "mai la Stella di Potere.\n"
-        "Ti sfido ufficialmente,\n"
-        "Mario!\n"
-        "Se vuoi la Stella che\n"
-        "custodisco, dovrai\n"
+        "mai la Power Star. Ti\n"
+        "sfido ufficialmente,\n"
+        "Mario! Se vuoi la Stella\n"
+        "che custodisco, dovrai\n"
         "dimostrare il tuo valore\n"
-        "in battaglia.\n"
-        "Riuscirai a sollevarmi da\n"
-        "dietro e scagliarmi su\n"
-        "questo suolo reale?\n"
-        "Non credo proprio!",
+        "in battaglia. Riuscirai a\n"
+        "sollevarmi da dietro e\n"
+        "scagliarmi su questo\n"
+        "suolo reale? Non credo\n"
+        "proprio!",
 
     [18] =
         "Sto dormendo perché...\n"
@@ -259,12 +250,10 @@ static const char *const sDialogs_IT[170] = {
         "nel corridoio!",
 
     [20] =
-        "Caro Mario:\n"
-        "vieni al castello.\n"
-        "Ho preparato una\n"
-        "torta per te.\n"
-        "Con affetto--\n"
-        "Principessa Peach",
+        "Caro Mario: vieni al\n"
+        "castello. Ho preparato\n"
+        "una torta per te. Con\n"
+        "affetto-- Princess Peach",
 
     [21] =
         "Benvenuto.\n"
@@ -321,8 +310,8 @@ static const char *const sDialogs_IT[170] = {
         "Bwa ha ha!",
 
     [30] =
-        "Salve! Qui i Fratelli\n"
-        "Lakitu in diretta per un\n"
+        "Salve! Qui i Lakitu Bros.\n"
+        "in diretta per un\n"
         "aggiornamento su Mario.\n"
         "Sta per imparare una\n"
         "tecnica per avvicinarsi\n"
@@ -338,12 +327,11 @@ static const char *const sDialogs_IT[170] = {
         "[C]> e [C]< per guardarti\n"
         "intorno. Premi [C]| per\n"
         "osservare l'azione da\n"
-        "lontano.\n"
-        "Quando la telecamera non\n"
-        "può muoversi oltre,\n"
-        "sentirai un segnale.\n"
-        "Dai Fratelli Lakitu\n"
-        "è tutto!",
+        "lontano. Quando la\n"
+        "telecamera non può\n"
+        "muoversi oltre, sentirai\n"
+        "un segnale. Dai Lakitu\n"
+        "Bros. è tutto!",
 
     [31] =
         "Non ci credo! Mi hai\n"
@@ -357,15 +345,14 @@ static const char *const sDialogs_IT[170] = {
         "Complimenti, Mario!",
 
     [32] =
-        "Se prendi il Cappello\n"
-        "Alato, puoi volare!\n"
-        "Indossalo e fai un Salto\n"
-        "Triplo--tre salti di\n"
-        "fila--per decollare.\n"
-        "Puoi volare ancora più in\n"
-        "alto se ti spari da un\n"
-        "cannone con il Cappello\n"
-        "Alato!\n"
+        "Se prendi il Wing Cap,\n"
+        "puoi volare! Indossalo e\n"
+        "fai un Salto Triplo--tre\n"
+        "salti di fila--per\n"
+        "decollare. Puoi volare\n"
+        "ancora più in alto se ti\n"
+        "spari da un cannone con\n"
+        "il Wing Cap!\n"
         "\n"
         "Usa i pulsanti [C] per\n"
         "guardarti intorno in volo\n"
@@ -373,11 +360,11 @@ static const char *const sDialogs_IT[170] = {
 
     [33] =
         "Ciao! Hai raggiunto il\n"
-        "castello di Principessa\n"
+        "castello di Princess\n"
         "Toadstool da un tubo.\n"
         "Usare il controller è un\n"
-        "gioco da ragazzi. Premi\n"
-        "[A] per saltare e [B] per\n"
+        "gioco da ragazzi. Premi [A]\n"
+        "per saltare e [B] per\n"
         "attaccare. Usa [B] anche\n"
         "per leggere i cartelli.\n"
         "Usa il Control Stick al\n"
@@ -387,19 +374,18 @@ static const char *const sDialogs_IT[170] = {
 
     [34] =
         "Buon pomeriggio. Qui i\n"
-        "Fratelli Lakitu, in\n"
-        "diretta proprio davanti\n"
-        "al castello della\n"
-        "Principessa.\n"
+        "Lakitu Bros., in diretta\n"
+        "proprio davanti al\n"
+        "castello della Princess.\n"
         "\n"
         "Mario è appena arrivato\n"
         "sulla scena e filmeremo\n"
         "tutto dal vivo mentre\n"
         "entra nel castello a\n"
-        "caccia delle Stelle di\n"
-        "Potere scomparse.\n"
-        "Da bravi cameraman,\n"
-        "useremo l'inquadratura\n"
+        "caccia delle Power Stars\n"
+        "scomparse. Da bravi\n"
+        "cameraman, useremo\n"
+        "l'inquadratura\n"
         "consigliata, ma puoi\n"
         "cambiare angolazione con\n"
         "i pulsanti [C].\n"
@@ -416,9 +402,8 @@ static const char *const sDialogs_IT[170] = {
         "lungo la strada ti\n"
         "ricorderanno i comandi.\n"
         "\n"
-        "Per ora, in diretta,\n"
-        "è tutto dai Fratelli\n"
-        "Lakitu.",
+        "Per ora, in diretta, è\n"
+        "tutto dai Lakitu Bros..",
 
     [35] =
         "Ci sono quattro pulsanti\n"
@@ -473,7 +458,7 @@ static const char *const sDialogs_IT[170] = {
     [39] =
         "Vietato l'accesso ai\n"
         "visitatori, per decreto\n"
-        "di Re Bob-omba\n"
+        "di Big Bob-omb\n"
         "\n"
         "Non cederò mai le mie\n"
         "Stelle: nel loro bagliore\n"
@@ -490,7 +475,7 @@ static const char *const sDialogs_IT[170] = {
         "leggi bene i nomi delle\n"
         "Stelle all'inizio del\n"
         "livello.\n"
-        "//--Re Bob-omba",
+        "//--Big Bob-omb",
 
     [40] =
         "Attenzione!\n"
@@ -502,7 +487,7 @@ static const char *const sDialogs_IT[170] = {
         "Ah ah ah!\n"
         "\n"
         "Ecco cosa succede a\n"
-        "sfidare Koopa il Veloce.\n"
+        "sfidare Koopa the Quick.\n"
         "\n"
         "Più fortuna la prossima!",
 
@@ -752,46 +737,42 @@ static const char *const sDialogs_IT[170] = {
         "dall'acqua.",
 
     [61] =
-        "BRRR! Pericolo gelo!\n"
-        "Non nuotare qui.\n"
-        "Dico sul serio.\n"
-        "/--Il Pinguino",
+        "BRRR! Pericolo gelo! Non\n"
+        "nuotare qui. Dico sul\n"
+        "serio. /--Il Penguin",
 
     [62] =
         "Nascosto nel blocco verde\n"
         "c'è lo straordinario\n"
-        "Cappello di Metallo.\n"
-        "Indossandolo non prendi\n"
-        "fuoco e gli attacchi\n"
-        "nemici non ti feriscono.\n"
-        "Non ti serve nemmeno\n"
-        "respirare quando lo\n"
-        "indossi.\n"
-        "L'unico problema:\n"
-        "è troppo pesante per\n"
-        "nuotare.",
+        "Metal Cap. Indossandolo\n"
+        "non prendi fuoco e gli\n"
+        "attacchi nemici non ti\n"
+        "feriscono. Non ti serve\n"
+        "nemmeno respirare quando\n"
+        "lo indossi. L'unico\n"
+        "problema: è troppo\n"
+        "pesante per nuotare.",
 
     [63] =
-        "Il Cappello Invisibile è\n"
-        "nel blocco blu. Mr. I.\n"
+        "Il Vanish Cap è nel\n"
+        "blocco blu. Mr. I.\n"
         "resterà di stucco, perché\n"
         "indossandolo diventerai\n"
-        "invisibile!\n"
-        "Anche il Grande Boo si\n"
-        "farà ingannare--e potrai\n"
-        "passare nei muri segreti.",
+        "invisibile! Anche il Big\n"
+        "Boo si farà ingannare--e\n"
+        "potrai passare nei muri\n"
+        "segreti.",
 
     [64] =
-        "Indossando il Cappello\n"
-        "Alato del blocco rosso,\n"
-        "fai un Salto Triplo per\n"
-        "librarti in alto nel\n"
-        "cielo.\n"
-        "Usa il Control Stick per\n"
-        "guidare Mario: tira giù\n"
-        "per salire, spingi avanti\n"
-        "per scendere e premi [Z]\n"
-        "per atterrare.",
+        "Indossando il Wing Cap\n"
+        "del blocco rosso, fai un\n"
+        "Salto Triplo per librarti\n"
+        "in alto nel cielo. Usa il\n"
+        "Control Stick per guidare\n"
+        "Mario: tira giù per\n"
+        "salire, spingi avanti per\n"
+        "scendere e premi [Z] per\n"
+        "atterrare.",
 
     [65] =
         "Lezioni di nuoto!\n"
@@ -850,15 +831,15 @@ static const char *const sDialogs_IT[170] = {
         "tue mani.",
 
     [67] =
-        "Sfortuna, Mario!\n"
-        "Principessa Toadstool non\n"
-        "è qui... Gwa ha ha!!\n"
-        "Avanti--prova pure ad\n"
-        "afferrarmi per la coda!\n"
-        "Non riuscirai mai a far\n"
-        "roteare ME! Un pappamolle\n"
-        "come te non mi butterà\n"
-        "fuori di qui! Mai! Ah!",
+        "Sfortuna, Mario! Princess\n"
+        "Toadstool non è qui...\n"
+        "Gwa ha ha!! Avanti--prova\n"
+        "pure ad afferrarmi per la\n"
+        "coda! Non riuscirai mai a\n"
+        "far roteare ME! Un\n"
+        "pappamolle come te non mi\n"
+        "butterà fuori di qui!\n"
+        "Mai! Ah!",
 
     [68] =
         "È la Terra della Lava!\n"
@@ -923,9 +904,9 @@ static const char *const sDialogs_IT[170] = {
     [72] =
         "Venti forti più avanti!\n"
         "Tieni ben saldo il tuo\n"
-        "Cappello. Se vola via,\n"
-        "dovrai ritrovarlo su\n"
-        "questa montagna.",
+        "Cap. Se vola via, dovrai\n"
+        "ritrovarlo su questa\n"
+        "montagna.",
 
     [73] =
         "Aarrgh! Ahoy, mozzo! Ho\n"
@@ -986,11 +967,10 @@ static const char *const sDialogs_IT[170] = {
         "Segreta, Mario! Ti sarà\n"
         "d'aiuto nell'impresa. Ti\n"
         "prego, Mario, devi\n"
-        "aiutarci!\n"
-        "Recupera tutte le Stelle\n"
-        "di Potere del castello e\n"
-        "liberaci da questa\n"
-        "orribile prigione!\n"
+        "aiutarci! Recupera tutte\n"
+        "le Power Stars del\n"
+        "castello e liberaci da\n"
+        "questa orribile prigione!\n"
         "Ti prego!",
 
     [76] =
@@ -1017,15 +997,15 @@ static const char *const sDialogs_IT[170] = {
         "schiacciare i pilastri.",
 
     [78] =
-        "Rompi il Blocco Monete\n"
-        "Blu con lo Schianto a\n"
-        "Terra premendo [Z].\n"
-        "Una Moneta Blu vale\n"
-        "cinque Monete Gialle.\n"
-        "Ma devi fare in fretta!\n"
-        "Le monete spariranno se\n"
-        "non sei rapido a\n"
-        "raccoglierle! Peccato.",
+        "Rompi il Blocco Blue\n"
+        "Coins con lo Schianto a\n"
+        "Terra premendo [Z]. Una\n"
+        "Blue Coin vale cinque\n"
+        "Monete Gialle. Ma devi\n"
+        "fare in fretta! Le monete\n"
+        "spariranno se non sei\n"
+        "rapido a raccoglierle!\n"
+        "Peccato.",
 
     [79] =
         "Ahiuu! Lasciami andare!\n"
@@ -1053,26 +1033,24 @@ static const char *const sDialogs_IT[170] = {
         "con cui entrano.",
 
     [82] =
-        "Attento al tuo Cappello!\n"
-        "Se lo perdi, subirai\n"
-        "danni più facilmente.\n"
+        "Attento al tuo Cap! Se lo\n"
+        "perdi, subirai danni più\n"
+        "facilmente.\n"
         "\n"
-        "Se perdi il Cappello,\n"
-        "dovrai cercarlo nel\n"
-        "livello in cui l'hai\n"
-        "perso.\n"
-        "Oh cielo, si mette male\n"
-        "per Peach. È ancora\n"
+        "Se perdi il Cap, dovrai\n"
+        "cercarlo nel livello in\n"
+        "cui l'hai perso. Oh\n"
+        "cielo, si mette male per\n"
+        "Peach. È ancora\n"
         "intrappolata da qualche\n"
-        "parte nei muri.\n"
-        "Ti prego, Mario, aiutala!\n"
-        "Lo sapevi che ci sono\n"
-        "mondi nemici anche\n"
-        "dentro i muri?\n"
-        "Già, è vero. Lì ci sono\n"
-        "anche le guardie di\n"
-        "Bowser. Oh, tieni questo:\n"
-        "l'ho tenuto per te.",
+        "parte nei muri. Ti prego,\n"
+        "Mario, aiutala! Lo sapevi\n"
+        "che ci sono mondi nemici\n"
+        "anche dentro i muri? Già,\n"
+        "è vero. Lì ci sono anche\n"
+        "le guardie di Bowser. Oh,\n"
+        "tieni questo: l'ho tenuto\n"
+        "per te.",
 
     [83] =
         "C'è qualcosa di strano\n"
@@ -1172,9 +1150,8 @@ static const char *const sDialogs_IT[170] = {
         "I tuoi amici sono tutti\n"
         "intrappolati nei muri...\n"
         "\n"
-        "E non rivedrai mai più\n"
-        "la Principessa!\n"
-        "Bwa ha ha ha!",
+        "E non rivedrai mai più la\n"
+        "Princess! Bwa ha ha ha!",
 
     [94] =
         "Prendi una bella rincorsa\n"
@@ -1232,14 +1209,13 @@ static const char *const sDialogs_IT[170] = {
 
     [101] =
         "Ackk! Lascia... andare...\n"
-        "Mi... soffochi...\n"
-        "Coff... sono innocente!\n"
-        "Questo Cappello? Va bene,\n"
-        "prendilo. È un bel\n"
-        "Cappello, ma te lo rendo.\n"
-        "Però secondo me sta molto\n"
-        "meglio a me che a te!\n"
-        "Eeeee! Kii kiii!",
+        "Mi... soffochi... Coff...\n"
+        "sono innocente! Questo\n"
+        "Cap? Va bene, prendilo. È\n"
+        "un bel Cap, ma te lo\n"
+        "rendo. Però secondo me\n"
+        "sta molto meglio a me che\n"
+        "a te! Eeeee! Kii kiii!",
 
     [102] =
         "Pssst! I Boo sono molto\n"
@@ -1262,7 +1238,7 @@ static const char *const sDialogs_IT[170] = {
         "La stella d'ombra davanti\n"
         "a te è un \"Segno Stella\".\n"
         "Quando raccogli tutte le\n"
-        "8 Monete Rosse, la Stella\n"
+        "8 Red Coins, la Stella\n"
         "apparirà proprio qui.",
 
     [105] =
@@ -1293,10 +1269,9 @@ static const char *const sDialogs_IT[170] = {
 
     [108] =
         "Boooooo-m! Ecco arrivare\n"
-        "il re degli scherzi,\n"
-        "il terrore dei cieli,\n"
-        "il Grande Boo!\n"
-        "Ka ha ha ha...",
+        "il re degli scherzi, il\n"
+        "terrore dei cieli, il Big\n"
+        "Boo! Ka ha ha ha...",
 
     [109] =
         "Ooooo Nooooo!\n"
@@ -1342,11 +1317,11 @@ static const char *const sDialogs_IT[170] = {
 
     [113] =
         "Nei blocchi rossi, verdi\n"
-        "e blu ci sono Cappelli\n"
+        "e blu ci sono Caps\n"
         "speciali. Premi gli\n"
         "interruttori nei livelli\n"
         "nascosti per attivare i\n"
-        "Blocchi Cappello.",
+        "Blocchi Cap.",
 
     [114] =
         "Mi fa una rabbia! Noi\n"
@@ -1374,17 +1349,17 @@ static const char *const sDialogs_IT[170] = {
         "Cooosa.... Cooosa?\n"
         "Possibile che un tappo\n"
         "come te abbia fermato il\n"
-        "re delle Bob-ombe????\n"
+        "re delle Bob-ombs????\n"
         "\n"
         "Sarai abbastanza veloce\n"
         "per atterrare me, ma\n"
         "dovrai accelerare se vuoi\n"
-        "prendere Re Bowser per la\n"
-        "coda.\n"
-        "Direi che le mie truppe\n"
-        "avrebbero da imparare da\n"
-        "te! Ecco la tua Stella,\n"
-        "come promesso, Mario.\n"
+        "prendere King Bowser per\n"
+        "la coda. Direi che le mie\n"
+        "truppe avrebbero da\n"
+        "imparare da te! Ecco la\n"
+        "tua Stella, come\n"
+        "promesso, Mario.\n"
         "\n"
         "Se vuoi rivedermi,\n"
         "seleziona questa Stella\n"
@@ -1437,7 +1412,7 @@ static const char *const sDialogs_IT[170] = {
         "forma smagliante.\n"
         "\n"
         "Ora, se vuoi rivedere la\n"
-        "tua preziosa Principessa,\n"
+        "tua preziosa Princess,\n"
         "vieni in cima alla torre.\n"
         "\n"
         "Ti aspetto!\n"
@@ -1505,30 +1480,30 @@ static const char *const sDialogs_IT[170] = {
         "ring!",
 
     [129] =
-        "Benvenuto nel Livello\n"
-        "del Cappello Invisibile!\n"
-        "Tutti i blocchi blu\n"
-        "diverranno solidi quando\n"
-        "premerai l'Interruttore.\n"
-        "Col Cappello Invisibile\n"
-        "sparirai, potrai eludere\n"
-        "i nemici e attraversare\n"
-        "molte cose. Provalo!",
+        "Benvenuto nel Livello del\n"
+        "Vanish Cap! Tutti i\n"
+        "blocchi blu diverranno\n"
+        "solidi quando premerai\n"
+        "l'Interruttore. Col\n"
+        "Vanish Cap sparirai,\n"
+        "potrai eludere i nemici e\n"
+        "attraversare molte cose.\n"
+        "Provalo!",
 
     [130] =
-        "Benvenuto nel Livello\n"
-        "del Cappello di Metallo!\n"
-        "Appena premi l'Interrut.,\n"
-        "tutti i blocchi verdi\n"
+        "Benvenuto nel Livello del\n"
+        "Metal Cap! Appena premi\n"
+        "l'Interrut., tutti i\n"
+        "blocchi verdi\n"
         "diventeranno solidi.\n"
         "Quando trasformi il corpo\n"
-        "in metallo col Cappello,\n"
-        "puoi camminare anche\n"
+        "in metallo col Cap, puoi\n"
+        "camminare anche\n"
         "sott'acqua! Prova!",
 
     [131] =
         "Benvenuto nel Livello del\n"
-        "Cappello Alato! Premi\n"
+        "Wing Cap! Premi\n"
         "l'interruttore rosso in\n"
         "cima alla torre, dentro\n"
         "l'anello arcobaleno.\n"
@@ -1537,8 +1512,8 @@ static const char *const sDialogs_IT[170] = {
         "trovi diverranno solidi.\n"
         "\n"
         "\n"
-        "Prova il Cappello Alato!\n"
-        "Fai il Salto Triplo per\n"
+        "Prova il Wing Cap! Fai il\n"
+        "Salto Triplo per\n"
         "decollare e premi [Z] per\n"
         "atterrare.\n"
         "\n"
@@ -1559,7 +1534,7 @@ static const char *const sDialogs_IT[170] = {
 
     [133] =
         "Che sollievo vederti! La\n"
-        "Principessa... e io... e\n"
+        "Princess... e io... e\n"
         "tutti gli altri... siamo\n"
         "intrappolati nei muri del\n"
         "castello.\n"
@@ -1579,14 +1554,14 @@ static const char *const sDialogs_IT[170] = {
         "Ci sono quattro stanze al\n"
         "primo piano. Inizia da\n"
         "quella col quadro della\n"
-        "Bob-omba: è l'unica che\n"
+        "Bob-omb: è l'unica che\n"
         "Bowser non ha sigillato.\n"
         "\n"
         "Quando raccogli otto\n"
-        "Stelle di Potere, potrai\n"
+        "Power Stars, potrai\n"
         "aprire la porta con la\n"
         "grande stella. Di certo\n"
-        "la Principessa è lì!",
+        "la Princess è lì!",
 
     [134] =
         "I nomi delle Stelle sono\n"
@@ -1614,8 +1589,8 @@ static const char *const sDialogs_IT[170] = {
         "ogni livello, ma alcune\n"
         "non le troverai finché\n"
         "non premi gli\n"
-        "Interruttori Cappello.\n"
-        "Le Stelle che hai trovato\n"
+        "Interruttori Cap. Le\n"
+        "Stelle che hai trovato\n"
         "appaiono sulla schermata\n"
         "iniziale del livello.\n"
         "\n"
@@ -1644,9 +1619,9 @@ static const char *const sDialogs_IT[170] = {
         "ben cinque.\n"
         "\n"
         "\n"
-        "Per far uscire le Monete\n"
-        "Blu, fai lo Schianto sui\n"
-        "Blocchi Monete Blu.\n"
+        "Per far uscire le Blue\n"
+        "Coins, fai lo Schianto\n"
+        "sui Blocchi Blue Coins.\n"
         "\n"
         "\n"
         "\n"
@@ -1690,25 +1665,24 @@ static const char *const sDialogs_IT[170] = {
 
     [141] =
         "Hai recuperato una delle\n"
-        "Stelle di Potere rubate!\n"
-        "Ora puoi aprire alcune\n"
-        "porte sigillate del\n"
-        "castello.\n"
+        "Power Stars rubate! Ora\n"
+        "puoi aprire alcune porte\n"
+        "sigillate del castello.\n"
         "Prova la stanza della\n"
-        "Principessa al piano di\n"
+        "Princess al piano di\n"
         "sopra e la stanza col\n"
         "quadro della Fortezza di\n"
-        "Womp al primo piano.\n"
-        "Le truppe di Bowser sono\n"
+        "Womp al primo piano. Le\n"
+        "truppe di Bowser sono\n"
         "ancora forti: non cedere.\n"
         "Salvaci, Mario! Continua\n"
         "a cercare le Stelle!",
 
     [142] =
-        "Hai recuperato tre Stelle\n"
-        "di Potere! Ora puoi\n"
-        "aprire tutte le porte con\n"
-        "un 3 sulla stella.\n"
+        "Hai recuperato tre Power\n"
+        "Stars! Ora puoi aprire\n"
+        "tutte le porte con un 3\n"
+        "sulla stella.\n"
         "\n"
         "Puoi entrare e uscire dai\n"
         "livelli aperti quando\n"
@@ -1717,25 +1691,24 @@ static const char *const sDialogs_IT[170] = {
         "quindi fai attenzione!",
 
     [143] =
-        "Hai recuperato otto\n"
-        "Stelle di Potere! Ora\n"
-        "puoi aprire la porta con\n"
-        "la grande Stella! Bowser\n"
-        "è lì avanti... senti la\n"
-        "Principessa chiamare?",
+        "Hai recuperato otto Power\n"
+        "Stars! Ora puoi aprire la\n"
+        "porta con la grande\n"
+        "Stella! Bowser è lì\n"
+        "avanti... senti la\n"
+        "Princess chiamare?",
 
     [144] =
-        "Hai recuperato 30 Stelle\n"
-        "di Potere! Ora puoi\n"
-        "aprire la porta con la\n"
-        "grande Stella! Prima di\n"
-        "andare avanti, come te la\n"
-        "cavi col resto?\n"
-        "Hai abbassato le due\n"
-        "colonne? Non hai perso il\n"
-        "Cappello, vero? In caso,\n"
-        "dovrai saltare sul condor\n"
-        "per riprendertelo!\n"
+        "Hai recuperato 30 Power\n"
+        "Stars! Ora puoi aprire la\n"
+        "porta con la grande\n"
+        "Stella! Prima di andare\n"
+        "avanti, come te la cavi\n"
+        "col resto? Hai abbassato\n"
+        "le due colonne? Non hai\n"
+        "perso il Cap, vero? In\n"
+        "caso, dovrai saltare sul\n"
+        "condor per riprendertelo!\n"
         "\n"
         "Si dice che Bowser sia\n"
         "fuggito dal mare verso i\n"
@@ -1744,24 +1717,23 @@ static const char *const sDialogs_IT[170] = {
         "spalle al muro?",
 
     [145] =
-        "Hai recuperato 50 Stelle\n"
-        "di Potere! Ora puoi\n"
-        "aprire la Porta Stella al\n"
-        "terzo piano. Bowser è\n"
-        "proprio lì, lo sai.\n"
+        "Hai recuperato 50 Power\n"
+        "Stars! Ora puoi aprire la\n"
+        "Porta Stella al terzo\n"
+        "piano. Bowser è proprio\n"
+        "lì, lo sai.\n"
         "\n"
         "Oh! Hai trovato tutti gli\n"
-        "Interruttori Cappello,\n"
-        "vero? Rosso, verde e blu?\n"
-        "I Cappelli dei blocchi\n"
-        "colorati sono di grande\n"
-        "aiuto.\n"
+        "Interruttori Cap, vero?\n"
+        "Rosso, verde e blu? I\n"
+        "Caps dei blocchi colorati\n"
+        "sono di grande aiuto.\n"
         "Sbrigati ora. Il terzo\n"
         "piano ti aspetta.",
 
     [146] =
-        "Hai trovato 70 Stelle di\n"
-        "Potere! Il mistero delle\n"
+        "Hai trovato 70 Power\n"
+        "Stars! Il mistero delle\n"
         "scale infinite è risolto\n"
         "grazie a te--e Bowser è\n"
         "furioso! Ora, via verso\n"
@@ -1769,8 +1741,8 @@ static const char *const sDialogs_IT[170] = {
 
     [147] =
         "Stai usando i Blocchi\n"
-        "Cappello? Dovresti\n"
-        "proprio farlo, sai.\n"
+        "Cap? Dovresti proprio\n"
+        "farlo, sai.\n"
         "\n"
         "\n"
         "Per renderli solidi e\n"
@@ -1781,12 +1753,12 @@ static const char *const sDialogs_IT[170] = {
         "Troverai i livelli\n"
         "nascosti solo dopo aver\n"
         "recuperato un po' di\n"
-        "Stelle di Potere.\n"
+        "Power Stars.\n"
         "\n"
-        "I Blocchi Cappello sono\n"
-        "utili! Rosso: Cappello\n"
-        "Alato, verde: di Metallo,\n"
-        "blu: Invisibile.",
+        "I Blocchi Cap sono utili!\n"
+        "Rosso: Wing Cap, verde:\n"
+        "di Metallo, blu:\n"
+        "Invisibile.",
 
     [148] =
         "Monte del Pupazzo avanti.\n"
@@ -1804,15 +1776,14 @@ static const char *const sDialogs_IT[170] = {
 
     [149] =
         "Benvenuto sullo scivolo\n"
-        "segreto di Principessa\n"
-        "Toadstool!\n"
-        "C'è una Stella nascosta\n"
-        "che Bowser non è riuscito\n"
-        "a trovare.\n"
+        "segreto di Princess\n"
+        "Toadstool! C'è una Stella\n"
+        "nascosta che Bowser non è\n"
+        "riuscito a trovare.\n"
         "Mentre scivoli, spingi\n"
         "avanti per accelerare e\n"
-        "tira giù per frenare.\n"
-        "Se scendi davvero veloce,\n"
+        "tira giù per frenare. Se\n"
+        "scendi davvero veloce,\n"
         "vincerai la Stella!",
 
     [150] =
@@ -1864,14 +1835,13 @@ static const char *const sDialogs_IT[170] = {
         "via con un soffio!",
 
     [154] =
-        "Attento al tuo Cappello!\n"
-        "Se lo perdi, subirai più\n"
-        "danni. Se lo smarrisci,\n"
-        "cercalo nel livello dove\n"
-        "l'hai perso.\n"
-        "A proposito di smarriti,\n"
-        "la Principessa è ancora\n"
-        "bloccata nei muri.\n"
+        "Attento al tuo Cap! Se lo\n"
+        "perdi, subirai più danni.\n"
+        "Se lo smarrisci, cercalo\n"
+        "nel livello dove l'hai\n"
+        "perso. A proposito di\n"
+        "smarriti, la Princess è\n"
+        "ancora bloccata nei muri.\n"
         "Ti prego, aiutala, Mario!\n"
         "\n"
         "Lo sai che ci sono mondi\n"
@@ -1946,26 +1916,24 @@ static const char *const sDialogs_IT[170] = {
         "premi [A] o [B].",
 
     [161] =
-        "Mario!!!\n"
-        "Sei davvero tu???\n"
-        "È passato tanto tempo\n"
-        "dall'ultima avventura!\n"
-        "Mi avevano detto che ti\n"
-        "avrei visto aspettando\n"
-        "qui, ma avevo quasi perso\n"
-        "le speranze!\n"
+        "Mario!!! Sei davvero\n"
+        "tu??? È passato tanto\n"
+        "tempo dall'ultima\n"
+        "avventura! Mi avevano\n"
+        "detto che ti avrei visto\n"
+        "aspettando qui, ma avevo\n"
+        "quasi perso le speranze!\n"
         "È vero? Hai davvero\n"
         "sconfitto Bowser e\n"
         "restituito le Stelle al\n"
-        "castello?\n"
-        "E salvato la Principessa?\n"
-        "Sapevo che ce l'avresti\n"
-        "fatta! Ho un messaggio\n"
-        "speciale per te.\n"
-        "\"Grazie per aver giocato\n"
-        "a Super Mario 64! È la\n"
-        "fine del gioco, ma non\n"
-        "del divertimento.\n"
+        "castello? E salvato la\n"
+        "Princess? Sapevo che ce\n"
+        "l'avresti fatta! Ho un\n"
+        "messaggio speciale per\n"
+        "te. \"Grazie per aver\n"
+        "giocato a Super Mario 64!\n"
+        "È la fine del gioco, ma\n"
+        "non del divertimento.\n"
         "Vogliamo che continui a\n"
         "giocare, così abbiamo un\n"
         "piccolo regalo per te.\n"
@@ -1996,8 +1964,8 @@ static const char *const sDialogs_IT[170] = {
         "\n"
         "Le mie truppe... inutili!\n"
         "Hanno ceduto tutte le\n"
-        "Stelle di Potere! Cosa?!\n"
-        "Sono 120 in tutto???\n"
+        "Power Stars! Cosa?! Sono\n"
+        "120 in tutto???\n"
         "\n"
         "Incredibile! Ce n'erano\n"
         "alcune nel castello che\n"
@@ -2039,11 +2007,11 @@ static const char *const sDialogs_IT[170] = {
         "Torno subito.\n"
         "Sono fuori ad allenarmi,\n"
         "quindi ripassa più tardi.\n"
-        "//--Koopa il Veloce",
+        "//--Koopa the Quick",
 
     [167] =
         "Il castello della\n"
-        "Principessa Toadstool è\n"
+        "Princess Toadstool è\n"
         "proprio qui davanti.\n"
         "\n"
         "Premi [A] per saltare,\n"
@@ -2069,4 +2037,5 @@ static const char *const sDialogs_IT[170] = {
         "grotta senza permesso\n"
         "andrà incontro a un\n"
         "disastro sicuro.",
+
 };

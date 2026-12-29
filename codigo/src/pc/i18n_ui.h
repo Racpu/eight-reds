@@ -9,12 +9,12 @@ struct UiTranslation {
 static const struct UiTranslation sUiTable[] = {
     // Language selector itself
     { "Language", { "Idioma", "Idioma", "Langue", "Lingua", "Sprache" } },
-    { "Menus, course names and dialogs", {
-        "Menus, nomes dos níveis e diálogos",
-        "Menús, nombres de niveles y diálogos",
-        "Menus, noms des niveaux et dialogues",
-        "Menu, nomi dei livelli e dialoghi",
-        "Menüs, Levelnamen und Dialoge"
+    { "Menus and dialogs", {
+        "Menus e diálogos",
+        "Menús y diálogos",
+        "Menus et dialogues",
+        "Menu e dialoghi",
+        "Menüs und Dialoge"
     } },
 
     // Main menu & page titles
@@ -129,9 +129,9 @@ static const struct UiTranslation sUiTable[] = {
     { "Sharp 4x", { "Nítido 4x", "Nítido 4x", "Net 4x", "Nitido 4x", "Scharf 4x" } },
     { "Sharp 8x", { "Nítido 8x", "Nítido 8x", "Net 8x", "Nitido 8x", "Scharf 8x" } },
     { "Sharp 16x", { "Nítido 16x", "Nítido 16x", "Net 16x", "Nitido 16x", "Scharf 16x" } },
-    { "Wing", { "Asas", "Alada", "Ailée", "Alato", "Flügel" } },
-    { "Metal", { "Metal", "Metal", "Métal", "Metallo", "Metall" } },
-    { "Vanish", { "Invisível", "Invisible", "Invisible", "Invisibile", "Tarn" } },
+    { "Wing", { "Wing Cap", "Wing Cap", "Wing Cap", "Wing Cap", "Wing Cap" } },
+    { "Metal", { "Metal Cap", "Metal Cap", "Metal Cap", "Metal Cap", "Metal Cap" } },
+    { "Vanish", { "Vanish Cap", "Vanish Cap", "Vanish Cap", "Vanish Cap", "Vanish Cap" } },
     { "Old OpenGL", { "OpenGL antigo", "OpenGL antiguo", "Ancien OpenGL", "Vecchio OpenGL", "Altes OpenGL" } },
     { "Realistic", { "Realista", "Realista", "Réaliste", "Realistico", "Realistisch" } },
     { "original", { "original", "original", "original", "originale", "Original" } },
@@ -208,10 +208,22 @@ static const struct UiTranslation sUiTable[] = {
     { "Run and swim much faster", { "Corre e nada muito mais depressa", "Corre y nada mucho más rápido", "Courir et nager bien plus vite", "Corri e nuota molto più veloce", "Viel schneller rennen und schwimmen" } },
     { "Super jump", { "Super salto", "Supersalto", "Super saut", "Super salto", "Super-Sprung" } },
     { "Higher jumps on every leap", { "Saltos mais altos em cada pulo", "Saltos más altos en cada brinco", "Sauts plus hauts à chaque bond", "Salti più alti a ogni balzo", "Höhere Sprünge bei jedem Satz" } },
-    { "Force cap", { "Forçar boné", "Forzar gorra", "Forcer casquette", "Forza cappello", "Kappe erzwingen" } },
-    { "Wear Wing, Metal or Vanish cap anywhere", { "Usa o boné Alado, Metal ou Invisível sempre", "Usa gorra Alada, Metal o Invisible siempre", "Porter casquette Ailée, Métal ou Invisible", "Indossa cappello Alato, Metallo o Invisibile", "Flügel-, Metall- oder Tarnkappe überall" } },
-    { "Infinite cap timer", { "Boné infinito", "Gorra infinita", "Casquette infinie", "Cappello infinito", "Kappe unendlich" } },
-    { "Active cap power never runs out", { "O poder do boné ativo nunca acaba", "El poder de la gorra nunca se agota", "Le pouvoir de la casquette ne finit jamais", "Il potere del cappello non scade mai", "Aktive Kappenkraft läuft nie ab" } },
+    { "Force cap", { "Escolher Cap", "Elegir Cap", "Choisir Cap", "Scegli Cap", "Cap erzwingen" } },
+    { "Wear Wing, Metal or Vanish cap anywhere", {
+        "Usa Wing, Metal ou Vanish Cap em qualquer lado",
+        "Usa Wing, Metal o Vanish Cap en cualquier sitio",
+        "Porte Wing, Metal ou Vanish Cap partout",
+        "Indossa Wing, Metal o Vanish Cap ovunque",
+        "Trage Wing-, Metal- oder Vanish Cap überall"
+    } },
+    { "Infinite cap timer", { "Cap infinito", "Cap infinito", "Cap infinie", "Cap infinito", "Cap unendlich" } },
+    { "Active cap power never runs out", {
+        "O poder do Cap ativo nunca acaba",
+        "El poder del Cap activo nunca se agota",
+        "Le pouvoir de la Cap ne s'épuise jamais",
+        "Il potere del Cap attivo non scade mai",
+        "Aktive Cap-Kraft läuft nie ab"
+    } },
     { "Unlock castle doors", { "Abrir portas do castelo", "Abrir puertas del castillo", "Ouvrir portes du château", "Apri porte del castello", "Schlosstüren öffnen" } },
     { "Open star and key doors without editing your save", {
         "Abre portas de estrelas e chaves sem alterar o save",
@@ -236,8 +248,14 @@ static const struct UiTranslation sUiTable[] = {
     { "Head, coin and star in 3D on screen", { "Cabeça, moeda e estrela em 3D no ecrã", "Cabeza, moneda y estrella en 3D en pantalla", "Tête, pièce et étoile en 3D à l'écran", "Testa, moneta e stella in 3D su schermo", "Kopf, Münze und Stern in 3D am Bildschirm" } },
     { "Auto-hide HUD", { "Ocultar HUD", "Ocultar HUD", "Masquer le HUD", "Nascondi HUD", "HUD ausblenden" } },
     { "Hides counters when nothing changes", { "Esconde contadores quando nada muda", "Oculta contadores cuando nada cambia", "Masque les compteurs quand rien ne change", "Nasconde i contatori se nulla cambia", "Blendet Anzeigen bei Ruhe aus" } },
-    { "Red coins HUD", { "Moedas vermelhas HUD", "Monedas rojas HUD", "Pièces rouges HUD", "Monete rosse HUD", "Rote Münzen HUD" } },
-    { "Shows collected red coins during a course", { "Mostra moedas vermelhas apanhadas no nível", "Muestra monedas rojas cogidas en el nivel", "Affiche les pièces rouges du niveau", "Mostra le monete rosse raccolte", "Zeigt gesammelte rote Münzen im Level" } },
+    { "Red coins HUD", { "Red Coins HUD", "Red Coins HUD", "Red Coins HUD", "Red Coins HUD", "Red Coins HUD" } },
+    { "Shows collected red coins during a course", {
+        "Mostra as Red Coins apanhadas no nível",
+        "Muestra las Red Coins cogidas en el nivel",
+        "Affiche les Red Coins obtenues dans le niveau",
+        "Mostra le Red Coins raccolte nel livello",
+        "Zeigt gesammelte Red Coins im Level"
+    } },
     { "Speedrun timer", { "Cronómetro speedrun", "Cronómetro speedrun", "Chrono speedrun", "Timer speedrun", "Speedrun-Timer" } },
     { "Shows a live timer during play", { "Mostra um cronómetro ao vivo ao jogar", "Muestra un cronómetro al jugar", "Affiche un chronomètre en jeu", "Mostra un cronometro durante il gioco", "Zeigt eine Live-Stoppuhr beim Spielen" } },
     { "Menu at start", { "Menu ao iniciar", "Menú al iniciar", "Menu au démarrage", "Menu all'avvio", "Startmenü zeigen" } },
@@ -258,10 +276,10 @@ static const struct UiTranslation sUiTable[] = {
     { "And slide marks, on soft ground", { "E marcas de deslize em solo macio", "Y marcas de deslizamiento en suelo blando", "Et traces de glisse sur sol mou", "E segni di scivolata su terreno morbido", "Und Rutschspuren auf weichem Boden" } },
     { "Puddles and mud", { "Poças e lama", "Charcos y barro", "Flaques et boue", "Pozzanghere e fango", "Pfützen und Matsch" } },
     { "When it rains, and the mud stays after", { "Quando chove, e a lama fica depois", "Cuando llueve, y el barro queda después", "Quand il pleut, et la boue reste après", "Quando piove, e il fango resta dopo", "Bei Regen, und Matsch bleibt danach" } },
-    { "Stars and coins", { "Estrelas e moedas", "Estrellas y monedas", "Étoiles et pièces", "Stelle e monete", "Sterne und Münzen" } },
+    { "Stars and coins", { "Power Stars e moedas", "Power Stars y monedas", "Power Stars et pièces", "Power Stars e monete", "Power Stars und Münzen" } },
     { "Brighter colors, light and sparkles", { "Cores mais vivas, luz e brilhos", "Colores más vivos, luz y destellos", "Couleurs vives, lumière et éclats", "Colori vivi, luce e scintille", "Kräftigere Farben, Licht und Glanz" } },
     { "Player and weather", { "Jogador e clima", "Jugador y clima", "Joueur et météo", "Giocatore e meteo", "Spieler und Wetter" } },
-    { "Gets wet or snowy, and the cap moves", { "Fica molhado ou com neve e o boné mexe", "Se moja o llena de nieve y la gorra se mueve", "Mouillé ou enneigé, et la casquette bouge", "Si bagna o inneva e il cappello si muove", "Wird nass/verschneit und Kappe bewegt sich" } },
+    { "Gets wet or snowy, and the cap moves", { "Fica molhado ou com neve e o Cap mexe", "Se moja o llena de nieve y el Cap se mueve", "Mouillé ou enneigé, et la Cap bouge", "Si bagna o inneva e il Cap si muove", "Wird nass/verschneit und Cap bewegt sich" } },
     { "Realistic water", { "Água realista", "Agua realista", "Eau réaliste", "Acqua realistica", "Realistisches Wasser" } },
     { "Waves, reflections and depth", { "Ondas, reflexos e profundidade", "Olas, reflejos y profundidad", "Vagues, reflets et profondeur", "Onde, riflessi e profondità", "Wellen, Spiegelungen und Tiefe" } },
     { "Rain", { "Chuva", "Lluvia", "Pluie", "Pioggia", "Regen" } },

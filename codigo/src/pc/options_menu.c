@@ -253,7 +253,7 @@ static const struct {
 #ifdef ENABLE_BGFX
     { PAGE_MAIN, "Visuals", OPTION_MODE, NULL, NULL, 2, "" },
 #endif
-    { PAGE_MAIN, "Language", OPTION_LIST, &configLanguage, sLanguages, NUM_LANGUAGES, "Menus, course names and dialogs" },
+    { PAGE_MAIN, "Language", OPTION_LIST, &configLanguage, sLanguages, NUM_LANGUAGES, "Menus and dialogs" },
 #ifdef ENABLE_BGFX
     { PAGE_GRAPHICS, "Quality", OPTION_QUALITY, NULL, NULL, 4, "Changes several options at once" },
 #endif

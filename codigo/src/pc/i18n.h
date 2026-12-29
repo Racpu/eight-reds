@@ -39,13 +39,21 @@ const uint8_t *i18n_act_name(int index);
 const uint8_t *i18n_extra_text(int index);
 const uint8_t *i18n_dialog_text(int dialogId);
 
-// Extended European glyph support for VERSION_US font (byte codes 0xA0..0xCF):
-// Populates gDialogCharWidths[0xA0..0xCF] from the base US widths.
+// Extended European glyph support for VERSION_US font (byte codes 0x70..0x87 and 0xA0..0xBB):
+// Populates gDialogCharWidths for all 52 extended European glyphs.
 void i18n_init_char_widths(uint8_t widths[256]);
 
+// One transform layer drawing a native main_font_lut glyph (automatically uses HD pack or Classic font!)
+struct I18nGlyphLayer {
+    uint8_t glyph;
+    float tx, ty;
+    float sx, sy;
+    float rotDeg;
+};
+
 // Looks up an extended character (0x70..0x87, 0xA0..0xBB).
-// Returns true if handled; sets *baseGlyph (0xFF if standalone custom texture), *baseTex, *markTex, *dx/*dy.
-bool i18n_ext_char_info(uint8_t c, uint8_t *baseGlyph, const uint8_t **baseTex, const uint8_t **markTex, float *dx, float *dy);
+// Returns number of native font layers to draw (0 if not an extended character, 1..3 if handled).
+int i18n_ext_char_layers(uint8_t c, struct I18nGlyphLayer out[3]);
 
 // Safe fallback glyph in SM64's 8x8 uppercase menu_font_lut for extended byte codes
 uint8_t i18n_menu_fallback_glyph(uint8_t c);

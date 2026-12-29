@@ -1116,7 +1116,7 @@ index 8c7de52..cb9d731 100644
 +            }
 +#endif
 diff --git a/src/game/ingame_menu.c b/src/game/ingame_menu.c
-index 6bf1673..ff5e8f1 100644
+index 6bf1673..690d678 100644
 --- a/src/game/ingame_menu.c
 +++ b/src/game/ingame_menu.c
 @@ -24,0 +25,5 @@
@@ -1174,31 +1174,38 @@ index 6bf1673..ff5e8f1 100644
 +        sInterpolatedDialogZoomPos = NULL;
 +    }
 +}
-@@ -240,0 +293,33 @@ void render_generic_char(u8 c) {
+@@ -240,0 +293,40 @@ void render_generic_char(u8 c) {
 +
 +#if !defined(TARGET_N64) && defined(VERSION_US)
 +    {
-+        uint8_t baseGlyph = 0xFF;
-+        const uint8_t *baseTex = NULL;
-+        const uint8_t *markTex = NULL;
-+        float dx = 0.0f, dy = 0.0f;
++        struct I18nGlyphLayer layers[3];
++        int nLayers;
 +        ensure_i18n_char_widths();
-+        if (i18n_ext_char_info(c, &baseGlyph, &baseTex, &markTex, &dx, &dy)) {
-+            const void *tex = (baseTex != NULL) ? (const void *) baseTex
-+                                                : segmented_to_virtual(fontLUT[baseGlyph]);
-+            if (tex != NULL) {
++        nLayers = i18n_ext_char_layers(c, layers);
++        if (nLayers > 0) {
++            for (int li = 0; li < nLayers; li++) {
++                const struct I18nGlyphLayer *L = &layers[li];
++                if (fontLUT[L->glyph] == NULL) {
++                    continue;
++                }
++                void *tex = segmented_to_virtual(fontLUT[L->glyph]);
++                bool xform = (L->tx != 0.0f || L->ty != 0.0f || L->sx != 1.0f || L->sy != 1.0f || L->rotDeg != 0.0f);
++                if (xform) {
++                    create_dl_translation_matrix(MENU_MTX_PUSH, L->tx, L->ty, 0.0f);
++                    if (L->rotDeg != 0.0f) {
++                        create_dl_rotation_matrix(MENU_MTX_NOPUSH, L->rotDeg, 0.0f, 0.0f, 1.0f);
++                    }
++                    if (L->sx != 1.0f || L->sy != 1.0f) {
++                        create_dl_scale_matrix(MENU_MTX_NOPUSH, L->sx, L->sy, 1.0f);
++                    }
++                }
 +                gDPPipeSync(gDisplayListHead++);
 +                gDPSetTextureImage(gDisplayListHead++, G_IM_FMT_IA, G_IM_SIZ_16b, 1,
-+                                   VIRTUAL_TO_PHYSICAL((void *) tex));
++                                   VIRTUAL_TO_PHYSICAL(tex));
 +                gSPDisplayList(gDisplayListHead++, dl_ia_text_tex_settings);
-+            }
-+            if (markTex != NULL) {
-+                create_dl_translation_matrix(MENU_MTX_PUSH, dx, dy, 0.0f);
-+                gDPPipeSync(gDisplayListHead++);
-+                gDPSetTextureImage(gDisplayListHead++, G_IM_FMT_IA, G_IM_SIZ_16b, 1,
-+                                   VIRTUAL_TO_PHYSICAL((void *) markTex));
-+                gSPDisplayList(gDisplayListHead++, dl_ia_text_tex_settings);
-+                gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);
++                if (xform) {
++                    gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);
++                }
 +            }
 +            return;
 +        }
@@ -1208,12 +1215,12 @@ index 6bf1673..ff5e8f1 100644
 +    if (fontLUT[c] == NULL) {
 +        return;
 +    }
-@@ -377,0 +463,4 @@ void print_generic_string(s16 x, s16 y, const u8 *str) {
+@@ -377,0 +470,4 @@ void print_generic_string(s16 x, s16 y, const u8 *str) {
 +#ifndef TARGET_N64
 +    ensure_i18n_char_widths();
 +#endif
 +
-@@ -649,5 +738,14 @@ void print_menu_generic_string(s16 x, s16 y, const u8 *str) {
+@@ -649,5 +745,14 @@ void print_menu_generic_string(s16 x, s16 y, const u8 *str) {
 -                gDPSetTextureImage(gDisplayListHead++, G_IM_FMT_IA, G_IM_SIZ_8b, 1, fontLUT[str[strPos]]);
 -                gDPLoadSync(gDisplayListHead++);
 -                gDPLoadBlock(gDisplayListHead++, G_TX_LOADTILE, 0, 0, 8 * 8 - 1, CALC_DXT(8, G_IM_SIZ_8b_BYTES));
@@ -1233,20 +1240,20 @@ index 6bf1673..ff5e8f1 100644
 +                    gSPTextureRectangle(gDisplayListHead++, curX << 2, curY << 2, (curX + 8) << 2,
 +                                        (curY + 8) << 2, G_TX_RENDERTILE, 0, 0, 1 << 10, 1 << 10);
 +                }
-@@ -669 +767 @@ void print_menu_generic_string(s16 x, s16 y, const u8 *str) {
+@@ -669 +774 @@ void print_menu_generic_string(s16 x, s16 y, const u8 *str) {
 -                curX += gDialogCharWidths[str[strPos]];
 +                curX += gDialogCharWidths[ch];
-@@ -670,0 +769 @@ void print_menu_generic_string(s16 x, s16 y, const u8 *str) {
+@@ -670,0 +776 @@ void print_menu_generic_string(s16 x, s16 y, const u8 *str) {
 +            }
-@@ -767,0 +867,3 @@ s16 get_str_x_pos_from_center(s16 centerPos, u8 *str, UNUSED f32 scale) {
+@@ -767,0 +874,3 @@ s16 get_str_x_pos_from_center(s16 centerPos, u8 *str, UNUSED f32 scale) {
 +#ifndef TARGET_N64
 +    ensure_i18n_char_widths();
 +#endif
-@@ -804,0 +907,3 @@ s16 get_string_width(u8 *str) {
+@@ -804,0 +914,3 @@ s16 get_string_width(u8 *str) {
 +#ifndef TARGET_N64
 +    ensure_i18n_char_widths();
 +#endif
-@@ -947,0 +1053,8 @@ void render_dialog_box_type(struct DialogEntry *dialog, s8 linesPerBox) {
+@@ -947,0 +1060,8 @@ void render_dialog_box_type(struct DialogEntry *dialog, s8 linesPerBox) {
 +                sInterpolatedDialogRotationPos = reserve_display_list(2);
 +                if (gDialogBoxState == DIALOG_STATE_OPENING) {
 +                    sInterpolatedDialogScale = gDialogBoxScale - 2 / 2;
@@ -1255,14 +1262,14 @@ index 6bf1673..ff5e8f1 100644
 +                    sInterpolatedDialogScale = gDialogBoxScale + 2 / 2;
 +                    sInterpolatedDialogRotation = gDialogBoxOpenTimer + 7.5f / 2;
 +                }
-@@ -955,0 +1069,6 @@ void render_dialog_box_type(struct DialogEntry *dialog, s8 linesPerBox) {
+@@ -955,0 +1076,6 @@ void render_dialog_box_type(struct DialogEntry *dialog, s8 linesPerBox) {
 +                sInterpolatedDialogZoomPos = reserve_display_list(2);
 +                if (gDialogBoxState == DIALOG_STATE_OPENING) {
 +                    sInterpolatedDialogScale = gDialogBoxScale - 2 / 2;
 +                } else {
 +                    sInterpolatedDialogScale = gDialogBoxScale + 2 / 2;
 +                }
-@@ -1203,0 +1323,9 @@ void handle_dialog_text_and_pages(s8 colorMode, struct DialogEntry *dialog, s8 l
+@@ -1203,0 +1330,9 @@ void handle_dialog_text_and_pages(s8 colorMode, struct DialogEntry *dialog, s8 l
 +#ifndef TARGET_N64
 +    {
 +        const u8 *locStr = i18n_dialog_text(gDialogID);
@@ -1272,10 +1279,10 @@ index 6bf1673..ff5e8f1 100644
 +        }
 +    }
 +#endif
-@@ -1237,0 +1366,2 @@ void handle_dialog_text_and_pages(s8 colorMode, struct DialogEntry *dialog, s8 l
+@@ -1237,0 +1373,2 @@ void handle_dialog_text_and_pages(s8 colorMode, struct DialogEntry *dialog, s8 l
 +        sInterpolatedDialogOffset = gDialogScrollOffsetY + dialog->linesPerBox;
 +        sInterpolatedDialogOffsetPos = gDisplayListHead;
-@@ -1955,0 +2086,21 @@ void do_cutscene_handler(void) {
+@@ -1955,0 +2093,21 @@ void do_cutscene_handler(void) {
 +#ifndef TARGET_N64
 +    {
 +        static const char *const sEndCutsceneKeys[9] = {
@@ -1297,9 +1304,9 @@ index 6bf1673..ff5e8f1 100644
 +        print_generic_string(x, 240 - gCutsceneMsgYOffset, cutsceneStr);
 +    }
 +#else
-@@ -1957,0 +2109 @@ void do_cutscene_handler(void) {
+@@ -1957,0 +2116 @@ void do_cutscene_handler(void) {
 +#endif
-@@ -2027,0 +2180,8 @@ void print_peach_letter_message(void) {
+@@ -2027,0 +2187,8 @@ void print_peach_letter_message(void) {
 +#ifndef TARGET_N64
 +    {
 +        const u8 *locStr = i18n_dialog_text(gDialogID);
@@ -1308,17 +1315,17 @@ index 6bf1673..ff5e8f1 100644
 +        }
 +    }
 +#endif
-@@ -2165 +2325 @@ void render_pause_red_coins(void) {
+@@ -2165 +2332 @@ void render_pause_red_coins(void) {
 -        print_animated_red_coin(GFX_DIMENSIONS_FROM_RIGHT_EDGE(30) - x * 20, 16);
 +        print_animated_red_coin(72 + x * 18, 105);
-@@ -2255,0 +2416,4 @@ void render_pause_my_score_coins(void) {
+@@ -2255,0 +2423,4 @@ void render_pause_my_score_coins(void) {
 +#ifndef TARGET_N64
 +        const u8 *myScoreStr = (configLanguage != LANG_EN) ? i18n_sm64_str("MY SCORE") : textMyScore;
 +        print_generic_string(MYSCORE_X, 121, myScoreStr);
 +#else
-@@ -2256,0 +2421 @@ void render_pause_my_score_coins(void) {
+@@ -2256,0 +2428 @@ void render_pause_my_score_coins(void) {
 +#endif
-@@ -2259,0 +2425,8 @@ void render_pause_my_score_coins(void) {
+@@ -2259,0 +2432,8 @@ void render_pause_my_score_coins(void) {
 +#ifndef TARGET_N64
 +    {
 +        const u8 *locCourse = i18n_course_name(courseIndex);
@@ -1327,7 +1334,7 @@ index 6bf1673..ff5e8f1 100644
 +        }
 +    }
 +#endif
-@@ -2263,0 +2437,7 @@ void render_pause_my_score_coins(void) {
+@@ -2263,0 +2444,7 @@ void render_pause_my_score_coins(void) {
 +#elif !defined(TARGET_N64)
 +        {
 +            const u8 *courseLbl = (configLanguage != LANG_EN) ? i18n_sm64_str("COURSE") : textCourse;
@@ -1335,17 +1342,17 @@ index 6bf1673..ff5e8f1 100644
 +            int_to_str(gCurrCourseNum, strCourseNum);
 +            print_generic_string(63 + get_string_width((u8 *) courseLbl) + 4, 157, strCourseNum);
 +        }
-@@ -2266 +2445,0 @@ void render_pause_my_score_coins(void) {
+@@ -2266 +2452,0 @@ void render_pause_my_score_coins(void) {
 -#endif
-@@ -2267,0 +2447,2 @@ void render_pause_my_score_coins(void) {
+@@ -2267,0 +2454,2 @@ void render_pause_my_score_coins(void) {
 +        print_generic_string(CRS_NUM_X1, 157, strCourseNum);
 +#endif
-@@ -2268,0 +2450 @@ void render_pause_my_score_coins(void) {
+@@ -2268,0 +2457 @@ void render_pause_my_score_coins(void) {
 +        int_to_str(gCurrCourseNum, strCourseNum);
-@@ -2270,2 +2451,0 @@ void render_pause_my_score_coins(void) {
+@@ -2270,2 +2458,0 @@ void render_pause_my_score_coins(void) {
 -#else
 -        print_generic_string(CRS_NUM_X1, 157, strCourseNum);
-@@ -2274,0 +2455,8 @@ void render_pause_my_score_coins(void) {
+@@ -2274,0 +2462,8 @@ void render_pause_my_score_coins(void) {
 +#ifndef TARGET_N64
 +        {
 +            const u8 *locAct = i18n_act_name((gCurrCourseNum - 1) * 6 + gDialogCourseActNum - 1);
@@ -1354,7 +1361,7 @@ index 6bf1673..ff5e8f1 100644
 +            }
 +        }
 +#endif
-@@ -2336,0 +2525,7 @@ void render_pause_camera_options(s16 x, s16 y, s8 *index, s16 xIndex) {
+@@ -2336,0 +2532,7 @@ void render_pause_camera_options(s16 x, s16 y, s8 *index, s16 xIndex) {
 +#if !defined(TARGET_N64) && !defined(VERSION_EU)
 +    print_generic_string(x + TXT1_X, y - 13,
 +                         (configLanguage != LANG_EN) ? i18n_sm64_str("(NORMAL)(UP-CLOSE)") : textNormalUpClose);
@@ -1362,9 +1369,9 @@ index 6bf1673..ff5e8f1 100644
 +    print_generic_string(x + TXT2_X, y - 13,
 +                         (configLanguage != LANG_EN) ? i18n_sm64_str("(NORMAL)(FIXED)") : textNormalFixed);
 +#else
-@@ -2339,0 +2535 @@ void render_pause_camera_options(s16 x, s16 y, s8 *index, s16 xIndex) {
+@@ -2339,0 +2542 @@ void render_pause_camera_options(s16 x, s16 y, s8 *index, s16 xIndex) {
 +#endif
-@@ -2395,0 +2592,8 @@ void render_pause_course_options(s16 x, s16 y, s8 *index, s16 yIndex) {
+@@ -2395,0 +2599,8 @@ void render_pause_course_options(s16 x, s16 y, s8 *index, s16 yIndex) {
 +#if !defined(TARGET_N64) && !defined(VERSION_EU)
 +    print_generic_string(x + 10, y - 2, (configLanguage != LANG_EN) ? i18n_sm64_str("CONTINUE") : textContinue);
 +    print_generic_string(x + 10, y - 17, (configLanguage != LANG_EN) ? i18n_sm64_str("EXIT COURSE") : textExitCourse);
@@ -1373,9 +1380,9 @@ index 6bf1673..ff5e8f1 100644
 +        print_generic_string(x + 10, y - 33,
 +                             (configLanguage != LANG_EN) ? i18n_sm64_str("SET CAMERA ANGLE WITH R") : textCameraAngleR);
 +#else
-@@ -2400,0 +2605 @@ void render_pause_course_options(s16 x, s16 y, s8 *index, s16 yIndex) {
+@@ -2400,0 +2612 @@ void render_pause_course_options(s16 x, s16 y, s8 *index, s16 yIndex) {
 +#endif
-@@ -2568,0 +2774,8 @@ void render_pause_castle_main_strings(s16 x, s16 y) {
+@@ -2568,0 +2781,8 @@ void render_pause_castle_main_strings(s16 x, s16 y) {
 +#ifndef TARGET_N64
 +        {
 +            const u8 *locCourse = i18n_course_name(gDialogLineNum);
@@ -1384,7 +1391,7 @@ index 6bf1673..ff5e8f1 100644
 +            }
 +        }
 +#endif
-@@ -2581,0 +2795,8 @@ void render_pause_castle_main_strings(s16 x, s16 y) {
+@@ -2581,0 +2802,8 @@ void render_pause_castle_main_strings(s16 x, s16 y) {
 +#ifndef TARGET_N64
 +        {
 +            const u8 *locCourse = i18n_course_name(COURSE_MAX);
@@ -1393,7 +1400,7 @@ index 6bf1673..ff5e8f1 100644
 +            }
 +        }
 +#endif
-@@ -2629,0 +2851,18 @@ s16 render_pause_courses_and_castle(void) {
+@@ -2629,0 +2858,18 @@ s16 render_pause_courses_and_castle(void) {
 +#ifndef TARGET_N64
 +            if (photo_mode_consume_menu_request()) {
 +                level_set_transition(0, NULL);
@@ -1412,10 +1419,10 @@ index 6bf1673..ff5e8f1 100644
 +                return MENU_OPT_TITLE;
 +            }
 +#endif
-@@ -2634 +2873 @@ s16 render_pause_courses_and_castle(void) {
+@@ -2634 +2880 @@ s16 render_pause_courses_and_castle(void) {
 -                render_pause_course_options(99, 93, &gDialogLineNum, 15);
 +                render_pause_course_options(99, 82, &gDialogLineNum, 15);
-@@ -2659,0 +2899,18 @@ s16 render_pause_courses_and_castle(void) {
+@@ -2659,0 +2906,18 @@ s16 render_pause_courses_and_castle(void) {
 +#ifndef TARGET_N64
 +            if (photo_mode_consume_menu_request()) {
 +                level_set_transition(0, NULL);
@@ -1434,7 +1441,7 @@ index 6bf1673..ff5e8f1 100644
 +                return MENU_OPT_TITLE;
 +            }
 +#endif
-@@ -2863,0 +3121,8 @@ void render_course_complete_lvl_info_and_hud_str(void) {
+@@ -2863,0 +3128,8 @@ void render_course_complete_lvl_info_and_hud_str(void) {
 +#ifndef TARGET_N64
 +            {
 +                const u8 *locAct = i18n_act_name((gLastCompletedCourseNum - 1) * 6 + gLastCompletedStarNum - 1);
@@ -1443,7 +1450,7 @@ index 6bf1673..ff5e8f1 100644
 +                }
 +            }
 +#endif
-@@ -2867,0 +3133,12 @@ void render_course_complete_lvl_info_and_hud_str(void) {
+@@ -2867,0 +3140,12 @@ void render_course_complete_lvl_info_and_hud_str(void) {
 +#if !defined(TARGET_N64) && !defined(VERSION_EU)
 +        {
 +            const u8 *courseLbl = (configLanguage != LANG_EN) ? i18n_sm64_str("COURSE") : textCourse;
@@ -1456,9 +1463,9 @@ index 6bf1673..ff5e8f1 100644
 +            print_generic_string(numX - 2, 167, strCourseNum);
 +        }
 +#else
-@@ -2873,0 +3151 @@ void render_course_complete_lvl_info_and_hud_str(void) {
+@@ -2873,0 +3158 @@ void render_course_complete_lvl_info_and_hud_str(void) {
 +#endif
-@@ -2876,0 +3155,8 @@ void render_course_complete_lvl_info_and_hud_str(void) {
+@@ -2876,0 +3162,8 @@ void render_course_complete_lvl_info_and_hud_str(void) {
 +#ifndef TARGET_N64
 +        {
 +            const u8 *locCourse = i18n_course_name(gLastCompletedCourseNum - 1);
@@ -1467,7 +1474,7 @@ index 6bf1673..ff5e8f1 100644
 +            }
 +        }
 +#endif
-@@ -2897,0 +3184,8 @@ void render_course_complete_lvl_info_and_hud_str(void) {
+@@ -2897,0 +3191,8 @@ void render_course_complete_lvl_info_and_hud_str(void) {
 +#ifndef TARGET_N64
 +        {
 +            const u8 *locExtra = i18n_extra_text(0);
@@ -1476,7 +1483,7 @@ index 6bf1673..ff5e8f1 100644
 +            }
 +        }
 +#endif
-@@ -2975,0 +3270,8 @@ void render_save_confirmation(s16 x, s16 y, s8 *index, s16 sp6e)
+@@ -2975,0 +3277,8 @@ void render_save_confirmation(s16 x, s16 y, s8 *index, s16 sp6e)
 +#if !defined(TARGET_N64) && !defined(VERSION_EU)
 +    print_generic_string(TXT_SAVEOPTIONS_X, y + TXT_SAVECONT_Y,
 +                         (configLanguage != LANG_EN) ? i18n_sm64_str("SAVE & CONTINUE") : textSaveAndContinue);
@@ -1485,7 +1492,7 @@ index 6bf1673..ff5e8f1 100644
 +    print_generic_string(TXT_SAVEOPTIONS_X, y - TXT_CONTNOSAVE_Y,
 +                         (configLanguage != LANG_EN) ? i18n_sm64_str("CONTINUE, DON'T SAVE") : textContinueWithoutSave);
 +#else
-@@ -2978,0 +3281 @@ void render_save_confirmation(s16 x, s16 y, s8 *index, s16 sp6e)
+@@ -2978,0 +3288 @@ void render_save_confirmation(s16 x, s16 y, s8 *index, s16 sp6e)
 +#endif
 diff --git a/src/game/interaction.c b/src/game/interaction.c
 index 0d00061..71f01f9 100644
