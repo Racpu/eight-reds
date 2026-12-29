@@ -53,9 +53,9 @@ static const struct LevelWeather sLevelWeather[] = {
     // Stormy sea and haunted night
     { LEVEL_JRB,              1, WEATHER_RAIN,   100, 0,  TRUE,  12.0f, { 118, 136, 150 }, 9000 },
     { LEVEL_BBH,              1, WEATHER_RAIN,   70,  8,  TRUE,  8.0f,  { 34, 38, 62 },    9000 },
-    // Snow
-    { LEVEL_CCM,              1, WEATHER_SNOW,   70,  0,  TRUE,  7.0f,  { 206, 218, 232 }, 13000 },
-    { LEVEL_SL,               1, WEATHER_SNOW,   100, 0,  TRUE,  15.0f, { 210, 222, 236 }, 10000 },
+    // Snow: dynamic alpine cycles (clear crisp sunshine, light snowfall & mountain flurries)
+    { LEVEL_CCM,              1, WEATHER_SNOW,   75,  0,  FALSE, 7.0f,  { 206, 218, 232 }, 13000 },
+    { LEVEL_SL,               1, WEATHER_SNOW,   100, 0,  FALSE, 14.0f, { 210, 222, 236 }, 11000 },
     // Desert: hot and dry, with a light wind
     { LEVEL_SSL,              1, WEATHER_SAND,   55,  0,  TRUE,  11.0f, { 224, 188, 132 }, 11000 },
     // Volcano
@@ -171,7 +171,7 @@ static f32 clamp01(f32 x) {
 static const struct { f32 calm, strong; } sRange[] = {
     [WEATHER_NONE] = { 0.0f, 0.0f },
     [WEATHER_RAIN] = { 0.0f, 1.0f },
-    [WEATHER_SNOW] = { 0.2f, 1.0f },   // From a few flakes to a blizzard
+    [WEATHER_SNOW] = { 0.0f, 1.0f },   // From clear alpine skies to gentle snow & winter flurries
     [WEATHER_SAND] = { 0.10f, 0.50f }, // Never a sandstorm
     [WEATHER_EMBERS] = { 0.4f, 1.0f },
     [WEATHER_SKY] = { 0.35f, 1.0f },
@@ -213,6 +213,11 @@ static f32 target_intensity(const struct LevelWeather *w) {
         }
         return clamp01((strength - 0.45f) / 0.4f); // Dry about half of the time
     }
+    if (w->kind == WEATHER_SNOW) {
+        // Dynamic alpine weather: clear crisp sunny/starry periods (~35-42%), gentle snow, and snowy flurries
+        f32 clearCutoff = (w->level == LEVEL_CCM) ? 0.42f : 0.34f;
+        return clamp01((strength - clearCutoff) / 0.48f);
+    }
     return sRange[w->kind].calm + (sRange[w->kind].strong - sRange[w->kind].calm) * strength;
 }
 
@@ -240,10 +245,13 @@ static void update_clouds(const struct LevelWeather *w) {
             }
         }
     } else if (w != NULL && w->kind == WEATHER_SNOW) {
-        target = clamp01(sIntensity * 1.2f - 0.2f) * 0.9f;
+        f32 coming = configWeather == WEATHER_AUTO && target_intensity(w) > 0.05f ? 0.55f : 0.0f;
+        target = MAX(clamp01(sIntensity * 1.35f), coming) * 0.85f;
         if (configClouds && configWeather != WEATHER_OFF) {
+            // Cycles naturally between crystal-clear cloudless alpine skies, soft clouds & snowy overcast
             f32 skyNoise = slow_noise(sTime / (30.0f * 90.0f), (u32) w->level + 73u);
-            coverTarget = MAX(clamp01((skyNoise - 0.25f) / 0.55f), clamp01(sIntensity * 1.3f));
+            coverTarget = clamp01((skyNoise - 0.36f) / 0.48f);
+            coverTarget = MAX(coverTarget, MAX(coming, clamp01(sIntensity * 1.4f)));
         }
     } else if (w != NULL && w->kind == WEATHER_SAND) {
         if (configClouds && configWeather != WEATHER_OFF) {
@@ -345,23 +353,19 @@ static void update_flowers(const struct LevelWeather *w) {
     }
 }
 
+void weather_reset_new_session(void) {
+    sSunnyStartFrames = 30 * 60 * 4;
+    sIntensity = 0.0f;
+    sPuddles = sMud = 0.0f;
+}
+
 void weather_update_scene_effects(void) {
-    static bool sWasInGame = false;
     if (sTime == 0) {
         // Vary the later weather cycle each time the game starts, while sSunnyStartFrames guarantees a sunny Castle start!
         sTime = 1 + ((u32) time(NULL) * 7919u) % (30 * 3600 * 6);
     }
     if (gMarioObject == NULL) {
-        gSceneEffects.valid = FALSE; // Title screen or file select
-        if (sWasInGame) {
-            // Returning to Title Screen / File Select resets Castle startup back to bright sunny weather
-            sSunnyStartFrames = 30 * 60 * 4;
-            sIntensity = 0.0f;
-            sPuddles = sMud = 0.0f;
-            sWasInGame = false;
-        }
-    } else {
-        sWasInGame = true;
+        gSceneEffects.valid = FALSE; // Title screen, file select or star select
     }
     if (gMarioObject != NULL) {
         vec3f_copy(gSceneEffects.player, gMarioObject->header.gfx.pos);
@@ -372,9 +376,10 @@ void weather_update_scene_effects(void) {
     update_clouds(w);
     update_flowers(w);
     f32 rain = (w != NULL && w->kind == WEATHER_RAIN) ? sIntensity * sOutside : 0.0f;
-    // Heavy snow, sand and rain hide what is far away
+    // Heavy snow, sand and rain hide what is far away (clamped >= 0 so clear alpine days stay crisp without negative haze)
     f32 thick = w == NULL ? 0.0f : w->kind == WEATHER_RAIN ? rain
-                : w->kind == WEATHER_SNOW || w->kind == WEATHER_SAND ? 1.5f * sIntensity - 0.6f : 0.0f;
+                : w->kind == WEATHER_SNOW ? clamp01(1.45f * sIntensity - 0.30f)
+                : w->kind == WEATHER_SAND ? clamp01(1.5f * sIntensity - 0.50f) : 0.0f;
 
     gSceneEffects.wetness = clamp01(rain * 1.3f);
     {
@@ -723,7 +728,7 @@ Gfx *weather_render(Vec3f camPos, Vec3f camFocus) {
 
     if (!paused) {
         sTime++;
-        if (gCurrLevelNum == LEVEL_CASTLE_GROUNDS && sSunnyStartFrames > 0) {
+        if (gMarioObject != NULL && sSunnyStartFrames > 0) {
             sSunnyStartFrames--;
         }
     }

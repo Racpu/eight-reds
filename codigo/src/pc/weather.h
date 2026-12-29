@@ -11,6 +11,8 @@ s32 weather_replaces_original_snow(void);
 Gfx *weather_render(Vec3f camPos, Vec3f camFocus);
 // Sets the haze and light of the current level
 void weather_update_scene_effects(void);
+// Resets initial sunny Castle startup window when starting a new session from File Select
+void weather_reset_new_session(void);
 // What falls on someone who stands there (0 to 1, and nothing under a roof) and the wind, in units per update
 struct WeatherHere {
     f32 rain, snow;

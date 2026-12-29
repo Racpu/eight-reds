@@ -117,10 +117,17 @@ static bool has_day_and_night(void) {
     }
     switch (gCurrLevelNum) {
         case LEVEL_CASTLE_GROUNDS:
+        case LEVEL_RR:
+        case LEVEL_TOTWC:
+        case LEVEL_WMOTR:
             return true;
         case LEVEL_BOB:
         case LEVEL_WF:
-        case LEVEL_TTM: // The others are the slide
+        case LEVEL_JRB:
+        case LEVEL_CCM: // Area 2 is the indoor slide
+        case LEVEL_SL:  // Area 2 is the igloo
+        case LEVEL_SSL: // Area 2 is inside the pyramid
+        case LEVEL_TTM: // Area 2 is the slide
             return gCurrAreaIndex == 1;
         case LEVEL_THI: // Huge and tiny. The third one is the cave.
             return gCurrAreaIndex == 1 || gCurrAreaIndex == 2;
@@ -450,20 +457,22 @@ void daytime_get_clock_hm(s32 *outHour, s32 *outMin) {
     }
 }
 
+void daytime_reset_new_session(void) {
+    sTime = TIME_START;
+}
+
 void daytime_update(void) {
     struct SceneDay *day = &gSceneEffects.day;
     // The story begins and ends by day
     bool story = gCurrCreditsEntry != NULL || (gMarioState != NULL && gMarioState->action == ACT_INTRO_CUTSCENE);
 
-    // Reset time of day back to bright morning whenever returning to Title Screen / File Select
-    if (gMarioObject == NULL || gCurrentArea == NULL) {
-        sTime = TIME_START;
-    }
     if (gSceneEffects.bird_scare_sound) {
         gSceneEffects.bird_scare_sound = false;
         play_sound(SOUND_GENERAL_BIRDS_FLY_AWAY, gGlobalSoundSource);
     }
-    if (gMenuMode == MENU_MODE_NONE && !story && gCurrentArea != NULL) {
+    // Keep the global world clock ticking continuously across ALL levels (including inside the Castle!)
+    // so time never resets when entering/leaving doors, paintings or Star Select.
+    if (gMenuMode == MENU_MODE_NONE && !story && gMarioObject != NULL && gCurrentArea != NULL) {
         sTime += 1.0f / DAY_LENGTH;
         if (sTime >= 1.0f) {
             sTime -= 1.0f;

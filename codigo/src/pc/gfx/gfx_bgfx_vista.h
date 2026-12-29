@@ -1075,8 +1075,9 @@ static void draw_world_beyond(const float sky_u[13][4]) {
         u[6][3] = 0.0f;
     }
 
-    // Hot-air balloons only fly in calm daytime / golden-hour skies (descend & hide in rain, snow & night!)
-    float badWeather  = fminf(1.0f, storm * 1.15f + u[5][0] * 0.85f + snows * 1.25f);
+    // Hot-air balloons & horizon flocks only fly in calm daytime / golden-hour skies (hide in rain, snowfalls & night!)
+    const float snowFall = (scene->particles.weather == SCENE_WEATHER_SNOW) ? fminf(fmaxf(scene->particles.amount, 0.0f), 1.0f) : 0.0f;
+    float badWeather  = fminf(1.0f, storm * 1.15f + u[5][0] * 0.85f + snowFall * 1.20f);
     float weatherHide = fminf(fmaxf((badWeather - 0.14f) / 0.34f, 0.0f), 1.0f);
     float nightHide   = fminf(fmaxf((night - 0.08f) / 0.36f, 0.0f), 1.0f);
     float balloonVis  = (1.0f - weatherHide) * (1.0f - nightHide);
@@ -2446,9 +2447,10 @@ static void draw_wildlife(void) {
     const float storm = configClouds ? fminf(fmaxf(scene->clouds, 0.0f), 1.0f) : 0.0f;
     const float wetness = fminf(fmaxf(scene->wetness, 0.0f), 1.0f);
     const float snows = scene->snow > 0.0f ? 1.0f : 0.0f;
+    const float snowFall = (scene->particles.weather == SCENE_WEATHER_SNOW) ? fminf(fmaxf(scene->particles.amount, 0.0f), 1.0f) : 0.0f;
     const float warm = day->active ? (day->own_haze * (1.0f - night)) : 0.0f;
 
-    float badWeather = storm * 1.05f + wetness * 0.85f + snows * 1.15f;
+    float badWeather = storm * 1.05f + wetness * 0.85f + snowFall * 1.15f;
     if (lvl == 12) {
         badWeather = fmaxf(0.0f, badWeather - 0.35f);
     }

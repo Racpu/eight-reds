@@ -393,7 +393,10 @@ vec4 day_sky(vec2 at, vec3 behind)
 			dark = rain_clouds(l, lit);
 		}
 		float distant = 1.0 - smoothstep(0.10, 0.42, l.up);
-		vec3 rain = mix(vec3(0.90, 0.97, 1.10) * dark * mix(BRIGHT, BRIGHT * 0.85, NIGHT), HAZE * 0.72, 0.6 * distant);
+		vec3 rain_col = vec3(0.90, 0.97, 1.10) * dark * mix(BRIGHT, BRIGHT * 0.85, NIGHT);
+		vec3 snow_col = (vec3(0.68, 0.72, 0.82) + vec3_splat(0.42 * (dark - 0.35))) * mix(BRIGHT, BRIGHT * 0.62, NIGHT);
+		snow_col = mix(snow_col, CLOUD.rgb * (0.72 + 0.34 * dark), WARM * 0.65);
+		vec3 rain = mix(mix(rain_col, snow_col, SNOWS), HAZE * mix(0.72, 0.92, SNOWS), 0.6 * distant);
 		vec3 color = mix(white, rain, smoothstep(0.05, 0.75, STORM));
 		cover *= mix(1.0 - 0.45 * distant, 1.0, STORM) * (PICTURE > 0.0 ? edge : 1.0);
 		c = mix(c, color, cover * mix(1.0, 0.86, NIGHT * clear));
@@ -413,7 +416,7 @@ vec4 day_sky(vec2 at, vec3 behind)
 	{
 		// Below, the picture stays and only changes its color
 		vec3 below = ADDED + clear * above * (shining + moonlight) * smoothstep(0.0, 0.05, l.p + 0.05);
-		if (l.p < 0.0 && clear > 0.0)
+		if (l.p < 0.0 && clear > 0.0 && CLOUD_SEA < 0.1)
 		{
 			// The light of the sun or the moon on the sea
 			float waves = water_noise(sea + vec2_splat(SKY_TIME * 0.25)).x + 0.7 * water_noise(sea.yx * 2.3 - vec2_splat(SKY_TIME * 0.4 - 7.0)).x;

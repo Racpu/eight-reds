@@ -9,5 +9,7 @@ void daytime_tint_haze(void);
 void daytime_update_atmosphere(void);
 // Returns current 24-hour game clock (hour 0..23, minute 0..59) for outdoor HUD display
 void daytime_get_clock_hm(s32 *outHour, s32 *outMin);
+// Resets world time back to bright morning when starting a new session from File Select
+void daytime_reset_new_session(void);
 
 #endif

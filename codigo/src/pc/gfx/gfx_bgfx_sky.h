@@ -52,8 +52,11 @@ static void gfx_bgfx_draw_sky(int background) {
         || background >= (int) (sizeof(looks) / sizeof(looks[0])) || !looks[background].used) {
         return;
     }
-    const enum SkyKind kind = background == 6 ? SKY_BLACK_TREES : !day->active ? SKY_USUAL : background == 0 ? SKY_ABOVE_SEA
-        : background == 3 && (day->own_haze > 0.0f || (configClouds && scene->clouds > 0.0f)) ? SKY_AMONG_CLOUDS : SKY_USUAL;
+    const enum SkyKind kind = background == 6 ? SKY_BLACK_TREES
+        : !day->active ? SKY_USUAL
+        : (background == 0 || background == 4 || background == 5) ? SKY_ABOVE_SEA
+        : (background == 3 || background == 8) && (day->own_haze > 0.0f || (configClouds && scene->clouds > 0.0f)) ? SKY_AMONG_CLOUDS
+        : SKY_USUAL;
     const float back = scene->particles.halfway ? 0.5f : 0.0f; // This is the frame between two updates
     float u[SKY_VECTORS][4] = { { 0 } };
 
@@ -61,7 +64,7 @@ static void gfx_bgfx_draw_sky(int background) {
     const float pitch = asinf(fminf(fmaxf(-scene->axes[1][2], -1.0f), 1.0f)) * 57.29578f;
     u[0][0] = (fminf(fmaxf(4.0f * pitch + 600.0f, 240.0f), 960.0f) - 600.0f) / 120.0f;
     u[0][1] = configClouds ? scene->clouds : 0.0f;
-    u[0][2] = scene->snow > 0.0f;
+    u[0][2] = (scene->snow > 0.0f || background == 4) ? 1.0f : 0.0f;
     u[0][3] = scene->particles.time;
     memcpy(u[1], looks[background].top, sizeof(looks[0].top));
     memcpy(u[2], looks[background].horizon, sizeof(u[2]));
@@ -90,10 +93,10 @@ static void gfx_bgfx_draw_sky(int background) {
         u[8][3] = day->own_haze * (1.0f - day->night);
         memcpy(u[9], day->moon, sizeof(day->moon));
     }
-    // Cloud sea (+1) below sky stages, OR true 3D ocean vista (-1) on ocean-skybox levels (eliminates 2D skybox pitch drift!)
+    // Cloud sea (+1) below sky stages, 3D ocean vista (-1) on ocean-skybox levels, land/snow/desert (+0.25) with no sea ripples
     const bool vista_enhanced = (configTrees || configHaze || configClouds);
     const bool vista_ocean_3d = vista_enhanced && background == 0 && (scene->vista_biome == 1 || scene->vista_biome == 2 || scene->vista_biome == 6);
-    u[10][3] = (background == 3 || background == 8) ? 1.0f : (vista_ocean_3d ? -1.0f : 0.0f);
+    u[10][3] = (background == 3 || background == 8) ? 1.0f : (vista_ocean_3d ? -1.0f : ((background == 4 || background == 5) ? 0.25f : 0.0f));
     // Natural rainbow after rain showers (while puddles glisten and sun returns) or during light sunshowers
     if (scene->open_sky && scene->snow <= 0.0f && configRain && configWeather != 1 && day->night < 0.38f) {
         const float day_vis = fmaxf(0.0f, 1.0f - day->night / 0.38f);
