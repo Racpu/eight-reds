@@ -11,7 +11,7 @@ $input v_world, v_direction, v_facing, v_leaf, v_light
 // [3]: haze_col.rgb    + snows (0..1)
 // [4]: sun_disc.xyz    + bright (solar disc direction + sky brightness)
 // [5]: wetness, cloud_cover, sky_time, biome
-// [6]: sky_center (CENTER in sky.sh), clip_lp, shoreline_mist, ocean_mode
+// [6]: (has_3d_sea ? seaY : sky_center), clip_lp, shoreline_mist, has_3d_sea
 // [7]: exact fs_final.sc level haze color (rgb) + level haze_density (a)
 uniform vec4 u_vista[8];
 
@@ -52,17 +52,17 @@ void main()
 	float biome_id   = u_vista[5].w;
 	float winter_env = max(snows, (biome_id > 3.5 && biome_id < 4.5) ? 0.85 : 0.0);
 
-	float sky_center = u_vista[6].x;
+	float sea_or_ctr = u_vista[6].x;
 	float clip_lp    = u_vista[6].y;
 	float shore_mist = u_vista[6].z;
-	float ocean_mode = u_vista[6].w;
+	float has_3d_sea = u_vista[6].w;
 	vec3 v_cam       = seen(world - CAMERA);
-	float sky_lp     = sky_center + v_cam.y / (max(v_cam.z, 1.0) * TAN_HALF_FOV);
-	// Cleanly clip sea-archipelago & horizon-locked landmarks strictly below the feathered transition band
-	if (sky_lp < clip_lp)
+	float sky_lp     = sea_or_ctr + v_cam.y / (max(v_cam.z, 1.0) * TAN_HALF_FOV);
+	if (has_3d_sea < 0.5 && sky_lp < clip_lp)
 	{
 		discard;
 	}
+	float above_sea  = world.y - sea_or_ctr;
 
 	vec3 ray = normalize(world - CAMERA);
 	vec3 view_dir = -ray;
@@ -104,15 +104,19 @@ void main()
 		float tree_line = (1.0 - smoothstep(0.24, tree_top, elev + organic_warp)) * smoothstep(0.22, 0.60, n.y + (fbm_fine - 0.5) * 0.18);
 		albedo = mix(cliff_col, forest_col, saturate(tree_line));
 
-		// On ocean-skybox levels (Castle/BOB Wing Cap, TTM, THI), add warm sandy/rocky coast & delicate surf right at sea level!
-		if (ocean_mode > 0.5)
+		// True 3D world-space sandy/rocky coast, wet tidal rim & gentle surf right where mountains meet y=seaY!
+		if (has_3d_sea > 0.5)
 		{
-			float coast_sand = (1.0 - smoothstep(0.002, 0.024, sky_lp)) * smoothstep(-0.004, 0.006, sky_lp);
-			vec3 sand_col = mix(vec3(0.76, 0.70, 0.54), vec3(0.62, 0.60, 0.56), fbm_detail);
-			albedo = mix(albedo, sand_col, coast_sand * 0.48);
-			float surf_wave = 0.5 + 0.5 * sin(world.x * 0.0022 + world.z * 0.0019 + sky_time * 1.4 + fbm_fine * 4.0);
-			float surf = (1.0 - smoothstep(0.0, 0.010, abs(sky_lp - 0.003))) * (0.35 + 0.65 * surf_wave);
-			albedo = mix(albedo, vec3(0.92, 0.96, 1.0), surf * 0.54);
+			float coast_sand = 1.0 - smoothstep(40.0, 420.0, above_sea);
+			vec3 sand_col = mix(vec3(0.74, 0.68, 0.52), vec3(0.54, 0.52, 0.48), fbm_detail);
+			albedo = mix(albedo, sand_col, coast_sand * 0.52);
+			// Wet darker rock rim right where waves lap the shoreline
+			float wet_rim = 1.0 - smoothstep(10.0, 140.0, above_sea);
+			albedo *= (1.0 - 0.24 * wet_rim);
+			// Gentle animated white coastal surf foam right along world.y == seaY
+			float surf_wave = 0.5 + 0.5 * sin(world.x * 0.0022 + world.z * 0.0019 + sky_time * 1.5 + fbm_fine * 5.0);
+			float surf = (1.0 - smoothstep(0.0, 130.0, max(above_sea, 0.0))) * (0.40 + 0.60 * surf_wave);
+			albedo = mix(albedo, vec3(0.92, 0.96, 1.0), surf * 0.62);
 		}
 
 		// Organic wind-blown snow on upper crests & ledges
@@ -141,15 +145,17 @@ void main()
 		// Subtle warm earth/stone peeking on steeper hillsides
 		float steep = 1.0 - smoothstep(0.52, 0.82, n.y);
 		albedo = mix(albedo, accent * (0.82 + 0.30 * fbm_detail), steep * 0.32);
-		// On ocean-skybox levels (e.g. BOB Wing Cap flight), give foothills a natural shoreline & gentle surf at sea level!
-		if (ocean_mode > 0.5)
+		// True 3D world-space sandy coast & surf right where rolling hills meet the 3D ocean!
+		if (has_3d_sea > 0.5)
 		{
-			float coast_sand = (1.0 - smoothstep(0.002, 0.026, sky_lp)) * smoothstep(-0.004, 0.006, sky_lp);
-			vec3 sand_col = mix(vec3(0.74, 0.68, 0.52), vec3(0.58, 0.56, 0.50), fbm_detail);
-			albedo = mix(albedo, sand_col, coast_sand * 0.52);
-			float surf_wave = 0.5 + 0.5 * sin(world.x * 0.0024 + world.z * 0.0020 + sky_time * 1.4 + fbm_fine * 4.0);
-			float surf = (1.0 - smoothstep(0.0, 0.010, abs(sky_lp - 0.003))) * (0.35 + 0.65 * surf_wave);
-			albedo = mix(albedo, vec3(0.92, 0.96, 1.0), surf * 0.54);
+			float coast_sand = 1.0 - smoothstep(40.0, 380.0, above_sea);
+			vec3 sand_col = mix(vec3(0.72, 0.66, 0.50), vec3(0.54, 0.52, 0.46), fbm_detail);
+			albedo = mix(albedo, sand_col, coast_sand * 0.54);
+			float wet_rim = 1.0 - smoothstep(10.0, 130.0, above_sea);
+			albedo *= (1.0 - 0.24 * wet_rim);
+			float surf_wave = 0.5 + 0.5 * sin(world.x * 0.0024 + world.z * 0.0020 + sky_time * 1.5 + fbm_fine * 5.0);
+			float surf = (1.0 - smoothstep(0.0, 120.0, max(above_sea, 0.0))) * (0.40 + 0.60 * surf_wave);
+			albedo = mix(albedo, vec3(0.92, 0.96, 1.0), surf * 0.60);
 		}
 		// Frost & snow blanket in winter biomes or snowy weather
 		float winter = max(saturate(extra - 0.5), snows * 0.85);
@@ -441,6 +447,58 @@ void main()
 			albedo = vec3(0.46, 0.31, 0.18);
 		}
 	}
+	else if (kind == 11)
+	{
+		// === REAL 3D DISTANT HORIZON OCEAN (100% pitch-locked to mountains & full weather/day-night shading!) ===
+		vec2 w1 = water_noise(world.xz * 0.00055 + vec2(sky_time * 0.14, sky_time * 0.09)).yz;
+		vec2 w2 = water_noise(world.xz * 0.00145 - vec2(sky_time * 0.22, -sky_time * 0.16)).yz;
+		float wave_damp = 1.0 - smoothstep(18000.0, 72000.0, dist);
+		vec3 wn = normalize(vec3((w1.x + 0.55 * w2.x) * 0.09 * wave_damp, 1.0, (w1.y + 0.55 * w2.y) * 0.09 * wave_damp));
+		float fresnel = 0.08 + 0.88 * pow(1.0 - saturate(dot(wn, view_dir)), 4.2);
+
+		// Compute exact matching sky reflection color (sunny blue / golden sunset / stormy slate / starry night!)
+		vec3 sea_sky = mix(sky_horizon, sky_top, 0.24);
+		vec2 ray_xz = normalize(ray.xz + vec2_splat(1e-4));
+		vec2 sun_xz = normalize(sun_disc.xz + vec2_splat(1e-4));
+		float sun_side = dot(ray_xz, sun_xz);
+		sea_sky = mix(sea_sky, mix(sea_sky, sky_top * 1.25 + vec3_splat(0.08), 0.62 * (1.0 - smoothstep(-0.9, 0.35, sun_side))), warm);
+		vec3 storm_sea_sky = mix(haze_col * 0.58, haze_col * 0.82, snows) * mix(bright, bright * 0.52, night);
+		vec3 refl_sky = mix(sea_sky, storm_sea_sky, saturate(storm * 0.90));
+
+		// Deep water body color adapts naturally to sun, storm, sunset & midnight!
+		vec3 deep_day   = vec3(0.025, 0.21, 0.54);
+		vec3 deep_storm = mix(vec3(0.05, 0.11, 0.18), vec3(0.03, 0.06, 0.10), night) * mix(bright, 0.7, night);
+		vec3 deep_night = vec3(0.012, 0.038, 0.11);
+		vec3 deep_col   = mix(mix(deep_day, deep_night, night), deep_storm, storm * 0.88);
+		// Subtle sunlit wave crest luminance
+		float crest = saturate(0.5 + 0.5 * (w1.x - w2.y));
+		deep_col += vec3(0.02, 0.07, 0.11) * crest * (1.0 - storm * 0.75) * (1.0 - night * 0.85) * wave_damp;
+
+		vec3 sea_col = mix(deep_col, refl_sky * mix(0.92, 0.72, storm), fresnel * 0.78);
+
+		// Sparkling Sun & Moon glitter path shimmering across the animated 3D waves!
+		vec3 rdir = reflect(-view_dir, wn);
+		float glint_dir = saturate(dot(rdir, key_dir));
+		float sparkle = pow(glint_dir, mix(90.0, 48.0, warm)) * (0.45 + 0.55 * crest) * (1.0 - 0.88 * storm);
+		vec3 glint_col = mix(vec3(1.0, 0.94, 0.78), vec3(1.0, 0.66, 0.30), warm);
+		glint_col = mix(glint_col, vec3(0.66, 0.78, 1.0), night);
+		sea_col += glint_col * sparkle * mix(0.75, 0.42, night) * (0.35 + 0.65 * SHADE);
+
+		// Match playable level haze & dissolve seamlessly into the distant sky horizon!
+		vec3 level_haze_col = u_vista[7].rgb;
+		float level_haze_dens = u_vista[7].a;
+		if (level_haze_dens > 0.0)
+		{
+			float h_amt = dist * level_haze_dens;
+			float lvl_haze = 0.76 * (1.0 - exp(-h_amt * sqrt(h_amt)));
+			sea_col = mix(sea_col, level_haze_col, lvl_haze * 0.72);
+		}
+		float rim_fade = smoothstep(52000.0, 96000.0, dist);
+		float rain_veil = saturate(storm * 0.45 * smoothstep(14000.0, 62000.0, dist));
+		sea_col = mix(sea_col, refl_sky, saturate(max(rim_fade, rain_veil)));
+		gl_FragColor = vec4(saturate(sea_col), 1.0);
+		return;
+	}
 	else
 	{
 		// === SKY-ONLY CURVED WOODEN MARIO AIRSHIP ===
@@ -563,25 +621,11 @@ void main()
 	// Translucent waterfalls fade softly in heavy storm fog as well so they stay deeply atmospheric
 	float final_alpha = (kind == 8) ? (out_alpha * (1.0 - 0.38 * storm)) : 1.0;
 
-	// Seamless shoreline & horizon alpha feathering (ZERO sharp horizontal cut on ANY mountain, hill or pyramid!)
+	// Soft desert / snow horizon alpha feathering when 3D ocean is not active
 	bool is_terrain = (kind == 0 || kind == 7 || kind == 4);
-	if (is_terrain && clip_lp > -5.0)
+	if (is_terrain && has_3d_sea < 0.5 && clip_lp > -5.0 && sky_lp < clip_lp + 0.08)
 	{
-		if (ocean_mode > 0.5 && sky_lp < 0.008)
-		{
-			// Ocean waterline: smooth translucent rippled reflection melting directly into the painted blue sea!
-			float sub = saturate((0.008 - sky_lp) / (0.008 - clip_lp));
-			float ripple = 0.5 + 0.5 * sin(sky_lp * 290.0 - sky_time * 3.4 + fbm_fine * 8.0);
-			vec3 sea_tint = mix(vec3(0.04, 0.28, 0.72), atmo_col * 0.58, saturate(storm * 0.65 + night * 0.85));
-			final_col = mix(final_col * mix(1.0, 0.80, smoothstep(0.0, 0.22, sub)), sea_tint, smoothstep(0.0, 0.85, sub) * 0.78);
-			float rip_mod = mix(1.0, mix(0.58, 0.98, ripple), smoothstep(0.0, 0.22, sub));
-			final_alpha = (1.0 - smoothstep(0.0, 1.0, sub)) * rip_mod * (1.0 - 0.35 * sub);
-		}
-		else if (ocean_mode < 0.5 && sky_lp < clip_lp + 0.08)
-		{
-			// Desert / snow horizon feather: dissolve smoothly into the horizon mist instead of cutting sharply
-			final_alpha = smoothstep(clip_lp, clip_lp + 0.08, sky_lp);
-		}
+		final_alpha = smoothstep(clip_lp, clip_lp + 0.08, sky_lp);
 	}
 
 	gl_FragColor = vec4(saturate(final_col), final_alpha);

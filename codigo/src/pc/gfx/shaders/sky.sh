@@ -143,14 +143,16 @@ vec4 cloud_sea_below(SkyLook l, vec3 sun_dir, vec3 horizon_col, float night, flo
 vec4 usual_sky(vec2 at, vec3 top, vec4 horizon, vec4 cloud)
 {
 	SkyLook l = look_at_sky(at);
+	bool use_3d_ocean = (CLOUD_SEA < -0.5);
 	float hidden = STORM * (1.0 - 0.8 * SNOWS);
-	float edge = smoothstep(LOW * (1.0 - hidden), mix(HIGH, 0.16, hidden), l.p);
+	float edge = use_3d_ocean ? 1.0 : smoothstep(LOW * (1.0 - hidden), mix(HIGH, 0.16, hidden), l.p);
 	float toward = saturate(dot(l.d, SUN));
 	vec4 result = vec4_splat(0.0);
 	BRANCH
 	if (edge > 0.0)
 	{
-		vec3 c = mix(horizon.rgb, top, smoothstep(0.0, 1.0, saturate(l.p / 4.0 + 0.05)));
+		float sky_h = use_3d_ocean ? saturate(max(l.d.y, 0.0) * 1.45 + 0.04) : saturate(l.p / 4.0 + 0.05);
+		vec3 c = mix(horizon.rgb, top, smoothstep(0.0, 1.0, sky_h));
 		float clear = 1.0 - STORM;
 		c += clear * vec3(1.0, 0.95, 0.82) * (smoothstep(0.9990, 0.9996, toward) + 0.55 * pow(toward, 420.0) + 0.16 * pow(toward, 24.0));
 		c = min(c, vec3_splat(1.0));
@@ -324,12 +326,13 @@ vec4 day_sky(vec2 at, vec3 behind)
 
 	float hidden = STORM;
 	float clear = 1.0 - STORM;
-	float edge = smoothstep(LOW * (1.0 - hidden), mix(HIGH, 0.16, hidden), l.p);
-	vec3 to_sun = beside(l, DISC);
-	vec3 to_moon = beside(l, MOON);
+	bool use_3d_ocean = (CLOUD_SEA < -0.5);
+	float edge = use_3d_ocean ? 1.0 : smoothstep(LOW * (1.0 - hidden), mix(HIGH, 0.16, hidden), l.p);
+	vec3 to_sun = use_3d_ocean ? l.d : beside(l, DISC);
+	vec3 to_moon = use_3d_ocean ? l.d : beside(l, MOON);
 	float sun = saturate(dot(to_sun, DISC));
 	float moon = saturate(dot(to_moon, MOON));
-	float above = smoothstep(-0.004, 0.004, l.p);
+	float above = use_3d_ocean ? smoothstep(-0.01, 0.02, l.d.y) : smoothstep(-0.004, 0.004, l.p);
 
 	// Lights in the sky, behind the clouds
 	vec3 sun_color = mix(vec3(1.0, 0.95, 0.82), vec3(1.0, 0.78, 0.42), WARM);
@@ -344,15 +347,15 @@ vec4 day_sky(vec2 at, vec3 behind)
 	}
 	vec3 moonlight = vec3(0.55, 0.68, 1.0) * (0.28 * pow(moon, 260.0) + 0.13 * pow(moon, 22.0)) * NIGHT * smoothstep(-0.12, 0.10, MOON.y);
 
-	float height = saturate(l.p / 4.0 + 0.05);
+	float height = use_3d_ocean ? saturate(max(l.d.y, 0.0) * 1.45 + 0.04) : saturate(l.p / 4.0 + 0.05);
 	vec3 c = mix(HORIZON.rgb, TOP, smoothstep(0.0, mix(1.0, 0.75, WARM), height));
 	// The sunset is on one side
 	float side = dot(level, normalize(DISC.xz));
 	c = mix(c, mix(c, TOP * 1.25 + vec3_splat(0.10), 0.65 * (1.0 - smoothstep(-0.9, 0.35, side))), WARM);
 	BRANCH
-	if (NIGHT * clear > 0.0 && l.p > 0.05)
+	if (NIGHT * clear > 0.0 && (use_3d_ocean ? (l.d.y > 0.01) : (l.p > 0.05)))
 	{
-		float sky_vis = NIGHT * clear * smoothstep(0.05, 0.5, l.p) * (1.0 - m.a);
+		float sky_vis = NIGHT * clear * (use_3d_ocean ? smoothstep(0.01, 0.22, l.d.y) : smoothstep(0.05, 0.5, l.p)) * (1.0 - m.a);
 		c += sky_vis * (stars(l.d, SKY_TIME, pixel) + milky_way(l.d) + shooting_star(l.d, SKY_TIME, pixel));
 	}
 	c += clear * (shining + moonlight);
@@ -406,7 +409,7 @@ vec4 day_sky(vec2 at, vec3 behind)
 	}
 
 	vec4 result = vec4(saturate(c), 1.0);
-	if (PICTURE <= 0.0)
+	if (PICTURE <= 0.0 && !use_3d_ocean)
 	{
 		// Below, the picture stays and only changes its color
 		vec3 below = ADDED + clear * above * (shining + moonlight) * smoothstep(0.0, 0.05, l.p + 0.05);

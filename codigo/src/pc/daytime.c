@@ -305,25 +305,30 @@ static void collect_local_lamps(struct SceneDay *day, s32 startSlot, f32 nightBo
 }
 
 static void update_atmosphere_extras(const struct SceneDay *day) {
-    // 3D "World Beyond" distant scenery biome & current level landmark context
+    // 3D "World Beyond" distant scenery biome, current level context & true 3D sea level
     gSceneEffects.vista_level = 0;
+    gSceneEffects.vista_sea_y = -1200.0f;
     if (!gSceneEffects.underwater && gCurrentArea != NULL) {
         switch (gCurrLevelNum) {
             case LEVEL_CASTLE_GROUNDS:
                 gSceneEffects.vista_biome = 1;
                 gSceneEffects.vista_level = 1;
+                gSceneEffects.vista_sea_y = -1050.0f;
                 break;
             case LEVEL_BOB:
                 gSceneEffects.vista_biome = gCurrAreaIndex == 1 ? 2 : 0;
                 gSceneEffects.vista_level = gCurrAreaIndex == 1 ? 2 : 0;
+                gSceneEffects.vista_sea_y = -480.0f;
                 break;
             case LEVEL_TTM:
                 gSceneEffects.vista_biome = gCurrAreaIndex == 1 ? 6 : 0;
                 gSceneEffects.vista_level = gCurrAreaIndex == 1 ? 4 : 0;
+                gSceneEffects.vista_sea_y = -4650.0f;
                 break;
             case LEVEL_THI:
                 gSceneEffects.vista_biome = (gCurrAreaIndex == 1 || gCurrAreaIndex == 2) ? 6 : 0;
                 gSceneEffects.vista_level = (gCurrAreaIndex == 1 || gCurrAreaIndex == 2) ? 5 : 0;
+                gSceneEffects.vista_sea_y = (gCurrAreaIndex == 2) ? -1020.0f : -3180.0f;
                 break;
             case LEVEL_WF:
                 gSceneEffects.vista_biome = 3;
