@@ -1108,7 +1108,7 @@ index 5c3b2ca..c302d1e 100644
 @@ -83,0 +89 @@ void select_gfx_pool(void);
 +Gfx *reserve_display_list(u32 count);
 diff --git a/src/game/hud.c b/src/game/hud.c
-index 8c7de52..a7bd557 100644
+index 8c7de52..cd20594 100644
 --- a/src/game/hud.c
 +++ b/src/game/hud.c
 @@ -15,0 +16,15 @@
@@ -1493,11 +1493,11 @@ index 8c7de52..a7bd557 100644
 +    s32 icon = choose_weather_hud_icon(&isNight, &isSunset);
 +    bool showClock = gSceneEffects.day.active;
 +
-+    // Compact sleek pill tucked cleanly in the top-right corner (right under the Star counter)
-+    s16 pillW = showClock ? 44 : 17;
-+    s16 pillH = 15;
++    // Minimalist BotW-style discreet pill nestled cleanly ABOVE the Star counter in the top-right corner
++    s16 pillW = showClock ? 32 : 12;
++    s16 pillH = 10;
 +    s16 x0 = (s16) GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(pillW + 14);
-+    s16 y0 = (gHudDisplay.flags & HUD_DISPLAY_FLAG_TIMER) ? 166 : 190;
++    s16 y0 = 227;
 +
 +    // Reset viewport scissor & ortho projection cleanly so previous/subsequent HUD draws never interfere
 +    gDPSetScissor(gDisplayListHead++, G_SC_NON_INTERLACE, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
@@ -1507,19 +1507,19 @@ index 8c7de52..a7bd557 100644
 +    gDPSetTexturePersp(gDisplayListHead++, G_TP_NONE);
 +    gSPClearGeometryMode(gDisplayListHead++, G_LIGHTING | G_CULL_BOTH | G_ZBUFFER | G_FOG | G_TEXTURE_GEN | G_TEXTURE_GEN_LINEAR);
 +
-+    // Subtle dark glass pill with faint outer rim highlight
-+    draw_hud_rounded_pill(x0 - 1, y0 - 1, pillW + 2, pillH + 2, 220, 235, 255, 58);
-+    draw_hud_rounded_pill(x0, y0, pillW, pillH, 12, 18, 30, 142);
++    // Ultra-discreet smoky translucent glass pill with whisper-thin rim (BotW aesthetic)
++    draw_hud_rounded_pill(x0 - 1, y0 - 1, pillW + 2, pillH + 2, 235, 240, 248, 28);
++    draw_hud_rounded_pill(x0, y0, pillW, pillH, 10, 14, 22, 88);
 +
-+    // 32x32 RGBA32 supersampled weather icon rendered crisply as a compact 11x11 ortho quad
++    // 32x32 RGBA32 supersampled weather icon rendered cleanly as a tiny crisp 8x8 ortho quad
 +    Vtx *iv = alloc_display_list(4 * sizeof(*iv));
 +    if (iv != NULL) {
-+        s16 ix = x0 + 3;
-+        s16 iy = y0 + 2;
-+        make_vertex(iv, 0, ix,      iy,      -1, 0,      31 << 5, 255, 255, 255, 255);
-+        make_vertex(iv, 1, ix + 11, iy,      -1, 31 << 5, 31 << 5, 255, 255, 255, 255);
-+        make_vertex(iv, 2, ix + 11, iy + 11, -1, 31 << 5, 0,       255, 255, 255, 255);
-+        make_vertex(iv, 3, ix,      iy + 11, -1, 0,      0,       255, 255, 255, 255);
++        s16 ix = x0 + 2;
++        s16 iy = y0 + 1;
++        make_vertex(iv, 0, ix,     iy,     -1, 0,      31 << 5, 255, 255, 255, 255);
++        make_vertex(iv, 1, ix + 8, iy,     -1, 31 << 5, 31 << 5, 255, 255, 255, 255);
++        make_vertex(iv, 2, ix + 8, iy + 8, -1, 31 << 5, 0,       255, 255, 255, 255);
++        make_vertex(iv, 3, ix,     iy + 8, -1, 0,      0,       255, 255, 255, 255);
 +
 +        gDPPipeSync(gDisplayListHead++);
 +        gDPSetCycleType(gDisplayListHead++, G_CYC_1CYCLE);
@@ -1544,18 +1544,18 @@ index 8c7de52..a7bd557 100644
 +        snprintf(ascii, sizeof(ascii), "%02d:%02d", hour, minute);
 +        i18n_encode_utf8(ascii, encoded, sizeof(encoded), false);
 +
-+        const f32 scale = 0.58f;
-+        f32 tx = (f32) (x0 + 16) / scale;
-+        f32 ty = (f32) (y0 + 3.0f) / scale;
-+        u8 tr = isNight ? 212 : 255;
-+        u8 tg = isSunset ? 232 : (isNight ? 228 : 255);
-+        u8 tb = isSunset ? 185 : 255;
++        const f32 scale = 0.44f;
++        f32 tx = (f32) (x0 + 12) / scale;
++        f32 ty = (f32) (y0 + 1.5f) / scale;
++        u8 tr = isNight ? 208 : 248;
++        u8 tg = isSunset ? 224 : (isNight ? 224 : 245);
++        u8 tb = isSunset ? 176 : (isNight ? 248 : 232);
 +
 +        create_dl_scale_matrix(MENU_MTX_PUSH, scale, scale, 1.0f);
 +        gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
-+        gDPSetEnvColor(gDisplayListHead++, 0, 0, 0, 175);
++        gDPSetEnvColor(gDisplayListHead++, 0, 0, 0, 145);
 +        print_generic_string((s16) (tx + 1.0f), (s16) (ty - 1.0f), encoded);
-+        gDPSetEnvColor(gDisplayListHead++, tr, tg, tb, 245);
++        gDPSetEnvColor(gDisplayListHead++, tr, tg, tb, 232);
 +        print_generic_string((s16) tx, (s16) ty, encoded);
 +        gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
 +        gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);
