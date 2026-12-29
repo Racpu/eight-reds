@@ -37,6 +37,14 @@ void main()
 	{
 		lp.z += sin(TIME_NOW * 3.6 + lp.x * 14.0 + pos.x * 0.001) * 0.025 * max(lp.x, 0.0);
 	}
+	// Gentle natural wind drift on the falling lower spray of translucent waterfalls (kind == 8)
+	else if (kind > 7.5 && kind < 8.5)
+	{
+		float fall = saturate((0.14 - lp.y) / 2.55);
+		float sway = fall * fall * (0.08 + 0.14 * WIND);
+		lp.x += sin(TIME_NOW * 1.45 + lp.y * 2.2 + bob_phase) * sway;
+		lp.z += cos(TIME_NOW * 1.10 + lp.y * 1.8 + bob_phase) * sway * 0.55;
+	}
 
 	vec3 scaled = vec3(lp.x * scale_xz, lp.y * scale_y, lp.z * scale_xz);
 	vec3 rot_p = vec3(scaled.x * cy + scaled.z * sy, scaled.y, -scaled.x * sy + scaled.z * cy);

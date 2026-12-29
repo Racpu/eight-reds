@@ -305,36 +305,50 @@ static void collect_local_lamps(struct SceneDay *day, s32 startSlot, f32 nightBo
 }
 
 static void update_atmosphere_extras(const struct SceneDay *day) {
-    // 3D "World Beyond" Mushroom Kingdom distant scenery biome
+    // 3D "World Beyond" distant scenery biome & current level landmark context
+    gSceneEffects.vista_level = 0;
     if (!gSceneEffects.underwater && gCurrentArea != NULL) {
         switch (gCurrLevelNum) {
             case LEVEL_CASTLE_GROUNDS:
-                gSceneEffects.vista_biome = 1; // Castle valley: sculpted mountains, hills, Toad Town, towers & calm-day balloons
+                gSceneEffects.vista_biome = 1;
+                gSceneEffects.vista_level = 1;
                 break;
             case LEVEL_BOB:
-                gSceneEffects.vista_biome = gCurrAreaIndex == 1 ? 2 : 0; // Inland Mushroom Kingdom hills, peaks, towers & balloons
+                gSceneEffects.vista_biome = gCurrAreaIndex == 1 ? 2 : 0;
+                gSceneEffects.vista_level = gCurrAreaIndex == 1 ? 2 : 0;
                 break;
             case LEVEL_TTM:
-                gSceneEffects.vista_biome = gCurrAreaIndex == 1 ? 6 : 0; // Ocean archipelago peaks right on the sea horizon (Area 1 only, not slide!)
+                gSceneEffects.vista_biome = gCurrAreaIndex == 1 ? 6 : 0;
+                gSceneEffects.vista_level = gCurrAreaIndex == 1 ? 4 : 0;
                 break;
             case LEVEL_THI:
-                gSceneEffects.vista_biome = (gCurrAreaIndex == 1 || gCurrAreaIndex == 2) ? 6 : 0; // Ocean archipelago peaks on the sea horizon
+                gSceneEffects.vista_biome = (gCurrAreaIndex == 1 || gCurrAreaIndex == 2) ? 6 : 0;
+                gSceneEffects.vista_level = (gCurrAreaIndex == 1 || gCurrAreaIndex == 2) ? 5 : 0;
                 break;
             case LEVEL_WF:
+                gSceneEffects.vista_biome = 3;
+                gSceneEffects.vista_level = 3;
+                break;
             case LEVEL_RR:
             case LEVEL_TOTWC:
             case LEVEL_WMOTR:
-                gSceneEffects.vista_biome = 3; // Floating Sky Kingdom islands, towers, curved airships & balloons
+                gSceneEffects.vista_biome = 3;
+                gSceneEffects.vista_level = 8;
                 break;
             case LEVEL_CCM:
+                gSceneEffects.vista_biome = gCurrAreaIndex == 1 ? 4 : 0;
+                gSceneEffects.vista_level = gCurrAreaIndex == 1 ? 6 : 0;
+                break;
             case LEVEL_SL:
-                gSceneEffects.vista_biome = gCurrAreaIndex == 1 ? 4 : 0; // Horizon-locked snowy alpine peaks & cozy winter cottages
+                gSceneEffects.vista_biome = gCurrAreaIndex == 1 ? 4 : 0;
+                gSceneEffects.vista_level = gCurrAreaIndex == 1 ? 7 : 0;
                 break;
             case LEVEL_SSL:
-                gSceneEffects.vista_biome = gCurrAreaIndex == 1 ? 5 : 0; // Horizon-locked desert pyramids, obelisks & sandstone ridges
+                gSceneEffects.vista_biome = gCurrAreaIndex == 1 ? 5 : 0;
+                gSceneEffects.vista_level = gCurrAreaIndex == 1 ? 9 : 0;
                 break;
             default:
-                gSceneEffects.vista_biome = 0; // Clean original atmosphere (e.g. JRB misty bay, indoor/cave/lava/haunted levels)
+                gSceneEffects.vista_biome = 0;
                 break;
         }
     } else {

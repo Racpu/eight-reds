@@ -84,6 +84,7 @@ void main()
 	vec3 emissive_col = vec3(1.0, 0.80, 0.40);
 	float spec = 0.0;
 	float mist_override = 0.0;
+	float out_alpha = 1.0;
 
 	if (kind == 0)
 	{
@@ -254,20 +255,131 @@ void main()
 		{
 			albedo = primary * vec3(0.88, 0.98, 0.84) * mix(0.72, 1.16, hemi);
 		}
-		else if (part == 3)
+		else
 		{
 			albedo = vec3(0.42, 0.27, 0.16);
 		}
-		else if (part == 6)
+	}
+	else if (kind == 8)
+	{
+		// === PASS 2: TRUE ALPHA-BLENDED PARABOLIC WATERFALL & BILLOWING SPRAY MIST PLUME ===
+		float strength = extra;
+		if (part == 0)
 		{
-			// Animated frothy waterfall that tapers & dissolves smoothly into mist near its bottom!
-			float flow = 0.5 + 0.5 * sin(lp.y * 19.0 + sky_time * 6.0 + lp.x * 11.0);
-			float foam = smoothstep(0.38, 0.88, flow);
-			albedo = mix(vec3(0.42, 0.76, 0.94), vec3(0.94, 0.98, 1.0), foam * 0.72);
-			emissive = 0.12 * (1.0 - 0.70 * night) * (1.0 - 0.60 * storm);
-			emissive_col = vec3(0.78, 0.92, 1.0);
-			// Dissolve smoothly into atmospheric sky mist along the lower half of the fall!
-			mist_override = smoothstep(-0.35, -1.35, lp.y);
+			// Primary gravity-arc tumbling water curtain with multi-speed foam filaments
+			float f = saturate((0.14 - lp.y) / 2.55);
+			float hw = 0.15 + 0.15 * pow(f, 0.85);
+			float u = abs(lp.x) / max(hw, 0.05);
+			float flow1 = vista_fbm(vec2(lp.x * 9.0, lp.y * 2.6 + sky_time * 3.6));
+			float flow2 = vista_fbm(vec2(lp.x * 18.0 + 4.3, lp.y * 5.4 + sky_time * 6.4));
+			float streaks = saturate(flow1 * 0.60 + flow2 * 0.40);
+			float lip_foam = smoothstep(0.18, 0.0, f);
+			float foam = saturate(smoothstep(0.30, 0.78, streaks) * 0.82 + lip_foam * 0.65);
+			// Soft organic edge tendrils & smooth bottom dissolution into airborne mist!
+			float edge_fade = 1.0 - smoothstep(0.46, 0.98, u + (flow1 - 0.5) * 0.34);
+			float top_fade  = smoothstep(0.0, 0.045, f);
+			float bot_fade  = 1.0 - smoothstep(0.42, 0.98, f + (flow2 - 0.5) * 0.24);
+			out_alpha = saturate(edge_fade * top_fade * bot_fade * (0.48 + 0.44 * foam) * strength);
+			albedo = mix(primary, accent, foam);
+			emissive = (0.08 + 0.08 * foam) * (1.0 - 0.70 * night) * (1.0 - 0.55 * storm);
+			emissive_col = mix(vec3(0.84, 0.93, 1.0), vec3(1.0, 0.86, 0.68), warm);
+		}
+		else if (part == 1)
+		{
+			// Secondary translucent spray veil billowing around the cascade
+			float f = saturate((-0.18 - lp.y) / 2.45);
+			float hw = 0.22 + 0.34 * pow(f, 0.85);
+			float u = abs(lp.x) / max(hw, 0.06);
+			float wisp = vista_fbm(vec2(lp.x * 4.8 + sky_time * 0.22, lp.y * 2.1 + sky_time * 2.2));
+			float edge_fade = 1.0 - smoothstep(0.25, 0.95, u + (wisp - 0.5) * 0.35);
+			float vert_fade = smoothstep(0.0, 0.22, f) * (1.0 - smoothstep(0.50, 0.98, f));
+			out_alpha = saturate(edge_fade * vert_fade * smoothstep(0.26, 0.76, wisp) * 0.38 * strength);
+			albedo = mix(primary * 0.92, accent, 0.68);
+			mist_override = 0.32;
+		}
+		else
+		{
+			// Lower billowing mist plume where falling water atomizes into the clouds
+			float f = saturate((-1.15 - lp.y) / 1.55);
+			float hw = 0.38 + 0.34 * pow(f, 0.85);
+			float u = abs(lp.x) / max(hw, 0.08);
+			float cloud = vista_fbm(vec2(lp.x * 3.4 - sky_time * 0.18, lp.y * 2.4 + sky_time * 1.15));
+			float rad = length(vec2(u, (f - 0.45) * 1.65));
+			float mask = (1.0 - smoothstep(0.25, 0.96, rad + (cloud - 0.5) * 0.32));
+			out_alpha = saturate(mask * smoothstep(0.28, 0.78, cloud) * 0.34 * strength);
+			albedo = accent;
+			mist_override = 0.45;
+		}
+		if (out_alpha < 0.01)
+		{
+			discard;
+		}
+	}
+	else if (kind == 9)
+	{
+		// === DISTANT LEVEL 2 LANDMARK: STEPPED STONE SKY FORTRESS ===
+		if (part == 0)
+		{
+			// Stratified craggy floating cliff rock
+			float strata = 0.82 + 0.18 * sin(lp.y * 22.0 + fbm_macro * 4.5);
+			albedo = accent * strata * mix(0.64, 1.05, saturate(lp.y + 1.15)) * (0.86 + 0.22 * fbm_fine);
+		}
+		else if (part == 1)
+		{
+			// Mossy green fortress plateau turf
+			albedo = vec3(0.22, 0.50, 0.18) * mix(0.84, 1.14, hemi * 0.7 + fbm_detail * 0.3);
+		}
+		else if (part == 2)
+		{
+			// Weathered dressed grey fortress stone blocks & battlements
+			float blocks = 0.90 + 0.10 * sin(lp.y * 36.0) * cos((lp.x + lp.z) * 24.0);
+			vec3 moss = vec3(0.32, 0.42, 0.28);
+			albedo = mix(moss, primary * blocks * (0.92 + 0.10 * fbm_fine), smoothstep(0.18, 0.42, lp.y));
+		}
+		else if (part == 3)
+		{
+			albedo = vec3(0.46, 0.30, 0.18);
+		}
+		else if (part == 4)
+		{
+			// Warm glowing fortress watchtower slit windows at dusk/rain/night
+			float glow = saturate(0.08 + 1.15 * night + 0.72 * dusk + 0.65 * storm);
+			albedo = mix(vec3(0.28, 0.38, 0.48), vec3(1.0, 0.80, 0.38), glow);
+			emissive = glow * mix(1.0, 1.40, night);
+			emissive_col = vec3(1.0, 0.74, 0.32);
+		}
+		else
+		{
+			albedo = vec3(0.20, 0.48, 0.18) * mix(0.76, 1.14, hemi);
+		}
+	}
+	else if (kind == 10)
+	{
+		// === DISTANT ROYAL CASTLE SILHOUETTE (seen across the valley from Level 1!) ===
+		if (part == 0)
+		{
+			float courses = 0.92 + 0.08 * sin(lp.y * 32.0) * cos((lp.x + lp.z) * 18.0);
+			vec3 turf_blend = vec3(0.20, 0.48, 0.14) * (0.88 + 0.18 * fbm_detail);
+			vec3 stone = vec3(0.88, 0.88, 0.91) * courses * (0.94 + 0.06 * fbm_fine);
+			albedo = mix(turf_blend, stone, smoothstep(-0.14, 0.04, lp.y));
+		}
+		else if (part == 1)
+		{
+			float shingles = 0.90 + 0.10 * sin(lp.y * 40.0);
+			albedo = primary * shingles;
+			spec = 0.10;
+		}
+		else if (part == 2)
+		{
+			albedo = accent;
+			spec = 0.32;
+		}
+		else
+		{
+			float glow = saturate(0.10 + 1.18 * night + 0.76 * dusk + 0.68 * storm);
+			albedo = mix(vec3(0.36, 0.50, 0.66), vec3(1.0, 0.84, 0.44), glow);
+			emissive = glow * mix(1.05, 1.45, night);
+			emissive_col = vec3(1.0, 0.78, 0.36);
 		}
 	}
 	else if (kind == 4)
@@ -407,5 +519,7 @@ void main()
 	final_fog *= (1.0 - 0.72 * saturate(emissive));
 
 	vec3 final_col = mix(lit_col, atmo_col, final_fog);
-	gl_FragColor = vec4(saturate(final_col), 1.0);
+	// Translucent waterfalls fade softly in heavy storm fog as well so they stay deeply atmospheric
+	float final_alpha = (kind == 8) ? (out_alpha * (1.0 - 0.38 * storm)) : 1.0;
+	gl_FragColor = vec4(saturate(final_col), final_alpha);
 }
