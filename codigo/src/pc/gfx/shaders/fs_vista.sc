@@ -117,7 +117,35 @@ void main()
 		float hemi_w = 0.5 + 0.5 * n.y;
 		float rim_w = pow(1.0 - saturate(abs(dot(n, view_w))), 2.6);
 
-		if (kind == 12)
+		if (kind == 12 && variant == 5)
+		{
+			// === SLEEK OVERHEAD MIGRATORY V-FLOCK BIRD (swept gull wings, crisp two-tone plumage!) ===
+			vec3 col_f = primary;
+			if (part == 0)
+			{
+				col_f = mix(primary, mix(primary, vec3(0.98, 0.96, 0.92), 0.25), smoothstep(0.15, -0.55, n.y));
+			}
+			else if (part == 1)
+			{
+				col_f = vec3(0.95, 0.74, 0.24);
+			}
+			else if (part == 2)
+			{
+				col_f = mix(primary, accent, 0.65);
+			}
+			else
+			{
+				float span_f = saturate(abs(lp.x) / 2.16);
+				col_f = mix(primary, accent, smoothstep(0.42, 0.88, span_f));
+			}
+			vec3 amb_f = mix(vec3(0.46, 0.48, 0.54), vec3(0.72, 0.76, 0.84), hemi_w) * mix(0.68, 0.82, storm);
+			float dir_f = 0.72 * wrap_w * (0.50 + 0.50 * SHADE) * (1.0 - 0.62 * storm);
+			vec3 lit_f = col_f * (amb_f + vec3_splat(dir_f));
+			lit_f += col_f * rim_w * mix(0.16, 0.28, warm) * (1.0 - 0.75 * storm);
+			gl_FragColor = vec4(saturate(lit_f), 0.0);
+			return;
+		}
+		else if (kind == 12)
 		{
 			// === SUPER MARIO ODYSSEY STYLE PLUMP MACAW / SONGBIRD SHADING ===
 			// Matches the vibrant plump scarlet/blue/yellow Odyssey birds: white/yellow face mask,
@@ -758,10 +786,11 @@ void main()
 	}
 	else if (kind == 16)
 	{
-		// === DISTANT HORIZON BIRD FLOCKS (sweeping V-formations across far mountains, valleys & sea!) ===
-		float w_dist = length(lp - vec3(sign(lp.x) * 0.34, 0.42, 0.04));
-		float span_t = saturate(w_dist / 1.28);
-		albedo = (part == 3) ? mix(primary, accent, smoothstep(0.35, 0.88, span_t)) : primary;
+		// === DISTANT HORIZON MIGRATORY BIRD FLOCKS (sleek swept-wing V-formations across far mountains & sea!) ===
+		float span_t = saturate(abs(lp.x) / 2.16);
+		albedo = (part == 3) ? mix(primary, accent, smoothstep(0.40, 0.88, span_t))
+		       : (part == 1) ? vec3(0.95, 0.74, 0.26)
+		       : (part == 2) ? mix(primary, accent, 0.55) : primary;
 		spec = 0.10;
 	}
 	else

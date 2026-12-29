@@ -54,15 +54,40 @@ void main()
 		// === REAL DYNAMIC SHADOW PASS (kind 14.0/15.0) & FAR HORIZON BIRD FLOCKS (kind 16.0) ===
 		// Rendered at silky 60 FPS with rigid shoulder-pivot wings & real 3D pitch!
 		bool is_horizon_bird = (kind > 15.5);
+		bool is_flock_bird = is_horizon_bird || (kind > 12.45 && kind < 12.55);
 		bool is_shadow = (!is_horizon_bird && kind > 13.5);
-		bool is_bat = is_shadow ? (kind > 14.5) : (!is_horizon_bird && kind > 12.5);
+		bool is_bat = is_shadow ? (kind > 14.5) : (!is_horizon_bird && kind > 12.55);
 		float scale = scale_xz;
 		float pitch = scale_y;       // i_data1.x: true 3D body pitch angle in radians (+up climb/flare, -down peck/dive!)
 		float bank = bob_amp;        // i_data1.z: aerodynamic roll angle into turns (rad)
 		float wing_ang = bob_phase;  // i_data1.w: smooth 60 FPS wing flap angle (rad)
 		float fold = saturate(i_data3.w); // 0.0 = wide open wings, 1.0 = neatly folded against plump sides!
 
-		if (!is_bat)
+		if (is_flock_bird)
+		{
+			// === SLEEK SWEPT-WING MIGRATORY FLOCK BIRD (overhead & horizon V-formations!) ===
+			// Always keeps crisp swept-back crescent wings pointing unmistakably FORWARD along velocity!
+			if (part > 2.5 && part < 3.5)
+			{
+				float side = (lp.x >= 0.0) ? 1.0 : -1.0;
+				vec3 piv = vec3(side * 0.16, 0.08, 0.04);
+				vec3 w = lp - piv;
+				float span = saturate(abs(w.x) / 2.00);
+				// Graceful gull-wing articulation: smooth flexible tip bend, zero forward sweep
+				float flap_a = wing_ang * (0.70 + 0.44 * span) * side;
+				float cz = cos(flap_a);
+				float sz = sin(flap_a);
+				vec3 wr = vec3(w.x * cz - w.y * sz, w.x * sz + w.y * cz, w.z);
+				vec3 nr = vec3(ln.x * cz - ln.y * sz, ln.x * sz + ln.y * cz, ln.z);
+				lp = piv + wr;
+				ln = normalize(nr + vec3(0.0, 1e-5, 0.0));
+			}
+			else
+			{
+				lp.y -= sin(wing_ang) * 0.035;
+			}
+		}
+		else if (!is_bat)
 		{
 			if (part > 3.5 && part < 4.5)
 			{
@@ -78,8 +103,8 @@ void main()
 				vec3 w = lp - piv;
 				float span = saturate(abs(w.x) / 1.32);
 
-				// Real birds bend their elbow & wrist when folding wings; distant horizon birds get a sleeker gliding wingspan
-				w.x *= is_horizon_bird ? 1.12 : mix(1.0, 0.48, fold);
+				// Real birds bend their elbow & wrist when folding wings so the folded wing fits neatly along the flank!
+				w.x *= mix(1.0, 0.48, fold);
 				w.z *= mix(1.0, 0.72, fold);
 
 				// 1. Open-flight flapping rotation around local +Z shoulder hinge (deep powerful strokes!)

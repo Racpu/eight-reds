@@ -20,7 +20,8 @@ enum VistaMeshId {
     VISTA_MESH_CASTLE,        // Distant Peach's Castle landmark (visible across the valley from Level 1)
     VISTA_MESH_SPIRAL_PEAK,   // Distant Level 1 terraced spiral mountain (visible from Level 2)
     VISTA_MESH_SEA,           // True 3D distant ocean plane (100% pitch-locked to mountains & islands!)
-    VISTA_MESH_BIRD,          // Living 3D animated bird (doves, seagulls, songbirds, hawks)
+    VISTA_MESH_BIRD,          // Living 3D animated Odyssey bird (perched/ground songbirds & macaws)
+    VISTA_MESH_FLOCK_BIRD,    // Sleek swept-wing migratory 3D bird (overhead & horizon V-formations!)
     VISTA_MESH_BAT,           // Living 3D animated nocturnal bat (night skies, BBH, Courtyard)
     VISTA_MESH_PUFF,          // Soft volumetric wing-wash dust / snow / mist puff
     VISTA_MESH_FEATHER,       // Tiny fluttering plumage feather on bird takeoff
@@ -883,6 +884,42 @@ static void init_vista(enum Renderer renderer) {
         sVista.meshes[VISTA_MESH_BIRD] = finish_vista_mesh(&b);
     }
 
+    // 14B. MESH_FLOCK_BIRD: Sleek Aerodynamic Soaring Bird for Overhead & Horizon V-Formations!
+    //      Outstretched forward neck & pointed beak (+Z = +1.42), compact short tail fan (-Z = -0.92),
+    //      and long swept-back crescent gull wings (span +-2.16) — unmistakably points FORWARD at any distance!
+    {
+        b.nv = b.ni = 0;
+        // Part 0: Streamlined aerodynamic torso flowing into an outstretched forward neck & sleek head
+        const float fz[10]  = { -0.62f, -0.40f, -0.14f,  0.14f,  0.38f,  0.60f,  0.78f,  0.92f,  1.02f,  1.08f };
+        const float frx[10] = {  0.07f,  0.16f,  0.22f,  0.24f,  0.19f,  0.13f,  0.12f,  0.13f,  0.09f,  0.001f };
+        const float fry[10] = {  0.06f,  0.14f,  0.19f,  0.20f,  0.16f,  0.11f,  0.11f,  0.12f,  0.08f,  0.001f };
+        const float fyc[10] = {  0.02f,  0.03f,  0.04f,  0.05f,  0.07f,  0.10f,  0.13f,  0.15f,  0.14f,  0.13f };
+        vb_add_z_loft(&b, fz, frx, fry, fyc, 10, 12, 0.0f);
+        // Part 1: Sleek straight forward beak (+Z = +1.00 .. +1.42)
+        const float bkz[4]  = {  0.98f,  1.14f,  1.28f,  1.42f };
+        const float bkr[4]  = {  0.068f, 0.048f, 0.026f, 0.001f };
+        const float bky[4]  = {  0.13f,  0.125f, 0.115f, 0.10f };
+        vb_add_z_loft(&b, bkz, bkr, bkr, bky, 4, 8, 1.0f);
+        // Part 2: Compact flat fan tail (shorter than neck+beak so it NEVER reads backwards!)
+        const float tlz[4]  = { -0.52f, -0.68f, -0.82f, -0.92f };
+        const float tlx[4]  = {  0.12f,  0.20f,  0.24f,  0.16f };
+        const float tly[4]  = {  0.032f, 0.024f, 0.018f, 0.010f };
+        const float tlc[4]  = {  0.02f,  0.025f, 0.03f,  0.03f };
+        vb_add_z_loft(&b, tlz, tlx, tly, tlc, 4, 8, 2.0f);
+        // Part 3: Long graceful swept-back crescent gull wings (broad leading edge -> swept-back pointed tips!)
+        static const struct WingStation fw[7] = {
+            { 0.16f,  0.34f, -0.26f,  0.08f, 0.072f },
+            { 0.52f,  0.38f, -0.24f,  0.12f, 0.060f },
+            { 0.92f,  0.32f, -0.24f,  0.14f, 0.048f },
+            { 1.32f,  0.14f, -0.34f,  0.10f, 0.036f },
+            { 1.68f, -0.08f, -0.46f,  0.04f, 0.024f },
+            { 1.96f, -0.30f, -0.56f, -0.01f, 0.014f },
+            { 2.16f, -0.48f, -0.60f, -0.04f, 0.007f },
+        };
+        vb_add_wing_pair(&b, fw, 7, 3.0f);
+        sVista.meshes[VISTA_MESH_FLOCK_BIRD] = finish_vista_mesh(&b);
+    }
+
     // 15. MESH_BAT: Sculpted 3D nocturnal bat (compact furry body, pointed ears & scalloped leathery wings!)
     {
         b.nv = b.ni = 0;
@@ -996,11 +1033,11 @@ static void submit_vista_translucent(enum VistaMeshId id, const struct VistaInst
         BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_BLEND_ALPHA | BGFX_STATE_MSAA);
 }
 
-static void wildlife_push_vflock(struct VistaInstance *list, int *count, int nBirds, float kindCode,
-                                 float t, float cx, float cy, float cz, float rx, float rz,
-                                 float speed, float phase, float weave, float yAmp,
-                                 float scale, float flapFreq, float glideRatio, float spacing,
-                                 float pr, float pg, float pb, float ar, float ag, float ab);
+static void wildlife_push_crossing_vflock(struct VistaInstance *list, int *count, int maxOut, int nBirds, float kindCode,
+                                          float t, float midX, float midY, float midZ, float headingRad,
+                                          float halfSpan, float cruiseSpd, float phaseFrac,
+                                          float scale, float flapFreq, float glideRatio, float spacing,
+                                          float pr, float pg, float pb, float ar, float ag, float ab);
 
 // Draws the true 3D "World Beyond" distant scenery in two passes (opaque landmarks + translucent
 // alpha-blended waterfalls & spray mist), using the exact live sky/weather uniforms from sky.sh!
@@ -1395,58 +1432,52 @@ static void draw_world_beyond(const float sky_u[13][4]) {
         }
     }
 
-    // Distant Horizon Bird Flocks: sweeping world-anchored V-formations gliding smoothly across valleys & ocean!
+    // Distant Horizon Bird Flocks: straight, steady, swept-wing migratory V-formations gliding across all 4 horizon skies!
     if (balloonVis > 0.02f && biome >= 1 && biome <= 6) {
         const float ht = sTime;
         const float liftH = (1.0f - balloonVis) * 3200.0f;
         const float scH = 0.45f + 0.55f * balloonVis;
-        // Fixed world-space center & altitude (never tracks camera movement so flocks NEVER drift sideways!)
         const float baseY = (biome == 6) ? (seaY + 4200.0f)
                           : (biome == 3) ? 3800.0f
                           : (biome == 4) ? 3600.0f
                           : (biome == 5) ? 3300.0f
-                          : 4300.0f;
-        const float ctrX = 0.0f;
-        const float ctrZ = 0.0f;
+                          : 4200.0f;
 
-        // Biome-matched crisp silhouettes & sunlit wing colors that read clearly against blue skies & golden sunsets
-        float p1[3] = { 0.88f, 0.24f, 0.18f }, a1[3] = { 0.14f, 0.22f, 0.36f }; // Scarlet/dark-tipped valley flock
-        float p2[3] = { 0.94f, 0.95f, 0.98f }, a2[3] = { 0.20f, 0.26f, 0.36f }; // Bright white/slate soaring flock
+        // Biome-matched crisp silhouettes & sunlit wing colors
+        float p1[3] = { 0.90f, 0.28f, 0.20f }, a1[3] = { 0.14f, 0.22f, 0.36f }; // Scarlet/dark-tipped valley flock
+        float p2[3] = { 0.95f, 0.96f, 0.99f }, a2[3] = { 0.20f, 0.26f, 0.36f }; // Bright white/slate soaring flock
         if (biome == 6) {
             p1[0] = 0.96f; p1[1] = 0.97f; p1[2] = 0.99f; a1[0] = 0.18f; a1[1] = 0.24f; a1[2] = 0.34f; // Sea gulls
             p2[0] = 0.24f; p2[1] = 0.34f; p2[2] = 0.48f; a2[0] = 0.10f; a2[1] = 0.14f; a2[2] = 0.22f; // Shearwaters
         } else if (biome == 4) {
-            p1[0] = 0.94f; p1[1] = 0.96f; p1[2] = 1.00f; a1[0] = 0.26f; a1[1] = 0.38f; a1[2] = 0.56f; // Alpine doves
+            p1[0] = 0.95f; p1[1] = 0.97f; p1[2] = 1.00f; a1[0] = 0.26f; a1[1] = 0.38f; a1[2] = 0.56f; // Alpine doves
             p2[0] = 0.26f; p2[1] = 0.34f; p2[2] = 0.48f; a2[0] = 0.12f; a2[1] = 0.16f; a2[2] = 0.24f;
         } else if (biome == 5) {
             p1[0] = 0.46f; p1[1] = 0.34f; p1[2] = 0.22f; a1[0] = 0.18f; a1[1] = 0.14f; a1[2] = 0.10f; // Desert swifts/hawks
             p2[0] = 0.96f; p2[1] = 0.80f; p2[2] = 0.32f; a2[0] = 0.42f; a2[1] = 0.24f; a2[2] = 0.14f;
         }
 
-        // Flock 1: Wide majestic 8-bird V-formation gliding steadily across the distant mountain range
-        wildlife_push_vflock(horizonBirds, &nHorBirds, 8, 16.0f, ht,
-                             ctrX, baseY + 1100.0f + liftH, ctrZ, 23500.0f, 21000.0f,
-                             0.036f, 0.35f, 1100.0f, 380.0f,
-                             235.0f * scH, 4.2f, 0.72f, 740.0f,
-                             p1[0], p1[1], p1[2], a1[0], a1[1], a1[2]);
-        // Flock 2: Counter-orbiting 7-bird V-formation crossing the opposite valley & foothills
-        wildlife_push_vflock(horizonBirds, &nHorBirds, 7, 16.0f, ht,
-                             ctrX, baseY + 2400.0f + liftH, ctrZ, 27000.0f, 24500.0f,
-                             -0.032f, 2.45f, 1200.0f, 420.0f,
-                             255.0f * scH, 3.9f, 0.76f, 800.0f,
-                             p2[0], p2[1], p2[2], a2[0], a2[1], a2[2]);
-        // Flock 3: High silhouette 7-bird migratory V soaring near the far horizon clouds
-        wildlife_push_vflock(horizonBirds, &nHorBirds, 7, 16.0f, ht,
-                             ctrX, baseY + 3900.0f + liftH, ctrZ, 30500.0f, 28500.0f,
-                             0.028f, 4.30f, 1350.0f, 460.0f,
-                             275.0f * scH, 3.6f, 0.80f, 860.0f,
-                             0.24f, 0.28f, 0.36f, 0.12f, 0.14f, 0.20f);
-        // Flock 4: Mid-horizon 6-bird V gliding gracefully above the distant valley / coastal islands
-        wildlife_push_vflock(horizonBirds, &nHorBirds, 6, 16.0f, ht,
-                             ctrX, baseY + 400.0f + liftH, ctrZ, 19500.0f, 18000.0f,
-                             -0.042f, 5.40f, 950.0f, 320.0f,
-                             210.0f * scH, 4.5f, 0.68f, 680.0f,
-                             p2[0], p2[1], p2[2], a1[0], a1[1], a1[2]);
+        // 4 straight, rock-steady migratory lanes across North, South, East & West horizons (zero crabbing or weaving!)
+        wildlife_push_crossing_vflock(horizonBirds, &nHorBirds, 48, 7, 16.0f, ht,
+                                      0.0f, baseY + 1200.0f + liftH, -21500.0f, 1.48f,
+                                      34000.0f, 940.0f, 0.32f,
+                                      195.0f * scH, 4.0f, 0.72f, 640.0f,
+                                      p2[0], p2[1], p2[2], a2[0], a2[1], a2[2]);
+        wildlife_push_crossing_vflock(horizonBirds, &nHorBirds, 48, 7, 16.0f, ht,
+                                      22500.0f, baseY + 2300.0f + liftH, 0.0f, -0.10f,
+                                      36000.0f, 980.0f, 0.65f,
+                                      210.0f * scH, 3.8f, 0.75f, 690.0f,
+                                      p1[0], p1[1], p1[2], a1[0], a1[1], a1[2]);
+        wildlife_push_crossing_vflock(horizonBirds, &nHorBirds, 48, 7, 16.0f, ht,
+                                      0.0f, baseY + 1600.0f + liftH, 23000.0f, -1.64f,
+                                      35000.0f, 920.0f, 0.18f,
+                                      205.0f * scH, 3.9f, 0.74f, 660.0f,
+                                      p2[0], p2[1], p2[2], a1[0], a1[1], a1[2]);
+        wildlife_push_crossing_vflock(horizonBirds, &nHorBirds, 48, 6, 16.0f, ht,
+                                      -24000.0f, baseY + 3200.0f + liftH, 0.0f, 3.04f,
+                                      38000.0f, 1020.0f, 0.82f,
+                                      220.0f * scH, 3.6f, 0.78f, 720.0f,
+                                      0.24f, 0.28f, 0.36f, 0.12f, 0.14f, 0.20f);
     }
 
     // Pass 1: Real 3D Ocean + Sculpted 3D distant terrain, villages, floating islands & interconnected landmarks
@@ -1465,7 +1496,7 @@ static void draw_world_beyond(const float sky_u[13][4]) {
     submit_vista_mesh_state(VISTA_MESH_PYRAMID,     pyramids,    nPyramids, u, terrainState);
     submit_vista_opaque(VISTA_MESH_BALLOON,     balloons,    nBalloons, u);
     submit_vista_opaque(VISTA_MESH_AIRSHIP,     ships,       nShips,    u);
-    submit_vista_mesh_state(VISTA_MESH_BIRD,        horizonBirds, nHorBirds, u,
+    submit_vista_mesh_state(VISTA_MESH_FLOCK_BIRD,  horizonBirds, nHorBirds, u,
                             BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_MSAA);
 
     // Pass 2: True alpha-blended translucent parabolic waterfalls & billowing mist plumes!
@@ -1487,32 +1518,6 @@ static void wildlife_eval_path(float t, float cx, float cy, float cz, float rx, 
     *oy = cy + sinf(a + phase * 1.1f) * yAmp + cosf(a * 2.0f + phase * 0.5f) * (yAmp * 0.22f);
 }
 
-// Evaluates an individual V-formation bird's exact curved-path position at time t (trails the leader along
-// the spline at time lag tLag + smooth lateral wing-lane offset -> guarantees true forward nose alignment!)
-static void wildlife_eval_vbird(float t, float tLag, float lat, int k,
-                                float cx, float cy, float cz, float rx, float rz,
-                                float speed, float phase, float weave, float yAmp,
-                                float *ox, float *oy, float *oz) {
-    const float eps = 0.06f;
-    float tk = t - tLag;
-    float px, py, pz, xm, ym, zm, xp, yp, zp;
-    wildlife_eval_path(tk,       cx, cy, cz, rx, rz, speed, phase, weave, yAmp, &px, &py, &pz);
-    wildlife_eval_path(tk - eps, cx, cy, cz, rx, rz, speed, phase, weave, yAmp, &xm, &ym, &zm);
-    wildlife_eval_path(tk + eps, cx, cy, cz, rx, rz, speed, phase, weave, yAmp, &xp, &yp, &zp);
-    float tx = xp - xm;
-    float tz = zp - zm;
-    float tLen = sqrtf(tx * tx + tz * tz);
-    float fx = (tLen > 1e-4f) ? (tx / tLen) : 0.0f;
-    float fz = (tLen > 1e-4f) ? (tz / tLen) : 1.0f;
-    float rxv = fz, rzv = -fx;
-    // Gentle slow breathing in formation so birds feel alive without ever sliding sideways
-    float driftL = 14.0f * sinf(t * 0.28f + (float) k * 1.7f);
-    float driftY = 16.0f * sinf(t * 0.34f + (float) k * 2.3f) - (float) ((k + 1) / 2) * 14.0f;
-    *ox = px + rxv * (lat + driftL);
-    *oy = py + driftY;
-    *oz = pz + rzv * (lat + driftL);
-}
-
 // Smooth flap-then-glide wing hinge angle (radians) at 60 FPS — crisp, solid, never blurry!
 static float wildlife_flap_angle(float t, float freq, float phase, float glideRatio, bool isBat) {
     float cyc = sinf(t * 0.52f + phase * 1.37f);
@@ -1523,6 +1528,58 @@ static float wildlife_flap_angle(float t, float freq, float phase, float glideRa
     float amp = isBat ? 0.74f : 0.62f;
     float dihedral = isBat ? 0.05f : 0.14f;
     return beat * amp * env + dihedral * (1.0f - env);
+}
+
+// Pushes a sleek, 100% straight-line migratory V-formation gliding steadily across the sky!
+// Zero sideways crabbing, zero irregular wobbling, zero backward silhouette:
+// every bird travels strictly along (sin(headingRad), climbSlope, cos(headingRad)) in classic V-formation!
+static void wildlife_push_crossing_vflock(struct VistaInstance *list, int *count, int maxOut, int nBirds, float kindCode,
+                                          float t, float midX, float midY, float midZ, float headingRad,
+                                          float halfSpan, float cruiseSpd, float phaseFrac,
+                                          float scale, float flapFreq, float glideRatio, float spacing,
+                                          float pr, float pg, float pb, float ar, float ag, float ab) {
+    const float fx = sinf(headingRad);
+    const float fz = cosf(headingRad);
+    const float rxv = fz;
+    const float rzv = -fx;
+
+    const float totalSpan = halfSpan * 2.0f;
+    const float period = totalSpan / fmaxf(cruiseSpd, 60.0f);
+    float u = fmodf(t / period + phaseFrac, 1.0f);
+    if (u < 0.0f) {
+        u += 1.0f;
+    }
+    const float sLeader = (u - 0.5f) * totalSpan;
+    const float climbSlope = 0.022f * sinf(headingRad * 2.3f + phaseFrac * 6.2831853f);
+    const float pitch = atanf(climbSlope);
+
+    for (int k = 0; k < nBirds && *count < maxOut; k++) {
+        int rank = (k + 1) / 2;
+        float side = (k == 0) ? 0.0f : ((k & 1) ? 1.0f : -1.0f);
+        float back = (float) rank * spacing * 1.12f;
+        float lat  = side * (float) rank * spacing * 0.90f;
+        float s = sLeader - back;
+
+        float edgeDist = halfSpan - fabsf(s);
+        if (edgeDist <= 0.0f) {
+            continue;
+        }
+        float edgeFade = fminf(edgeDist / (halfSpan * 0.18f), 1.0f);
+        edgeFade = edgeFade * edgeFade * (3.0f - 2.0f * edgeFade);
+
+        float bx = midX + fx * s + rxv * lat;
+        float bz = midZ + fz * s + rzv * lat;
+        float by = midY + s * climbSlope + (float) rank * 10.0f * ((k & 1) ? 1.0f : -0.6f);
+
+        float sc = scale * edgeFade * (0.95f + 0.05f * cosf((float) k * 1.7f));
+        if (sc < 4.0f) {
+            continue;
+        }
+        float fq = flapFreq * (0.95f + 0.05f * sinf((float) k * 2.1f));
+        float wingAng = wildlife_flap_angle(t, fq, phaseFrac * 19.0f + (float) k * 1.15f, glideRatio, false);
+        vista_push(list, count, bx, by, bz, sc, pitch, headingRad, 0.0f, wingAng,
+                   pr, pg, pb, kindCode, ar, ag, ab, 0.0f);
+    }
 }
 
 static float wildlife_angle_wrap(float a) {
@@ -1559,49 +1616,6 @@ static void wildlife_push_flyer(struct VistaInstance *list, int *count, float ki
 
     vista_push(list, count, x0, y0, z0, scale, pitch, yaw, bank, wingAng,
                pr, pg, pb, kindCode, ar, ag, ab, 0.0f);
-}
-
-// Pushes a cohesive V-formation where EACH bird follows its own staggered curve & computes its OWN exact
-// 3D velocity tangent (yaw, pitch, bank) — mathematically impossible to fly sideways on any curve!
-static void wildlife_push_vflock(struct VistaInstance *list, int *count, int nBirds, float kindCode,
-                                 float t, float cx, float cy, float cz, float rx, float rz,
-                                 float speed, float phase, float weave, float yAmp,
-                                 float scale, float flapFreq, float glideRatio, float spacing,
-                                 float pr, float pg, float pb, float ar, float ag, float ab) {
-    const float dt = 0.08f;
-    // Reference linear cruise speed along the oval so each rank trails cleanly by `back` world units
-    float avgR = 0.5f * (rx + rz);
-    float refSpd = fmaxf(fabsf(speed) * avgR, 120.0f);
-
-    for (int k = 0; k < nBirds; k++) {
-        int rank = (k + 1) / 2;
-        float side = (k == 0) ? 0.0f : ((k & 1) ? 1.0f : -1.0f);
-        float back = (float) rank * spacing * 1.15f;
-        float lat  = side * (float) rank * spacing * 0.88f;
-        float tLag = back / refSpd;
-
-        float bx, by, bz, xm, ym, zm, xp, yp, zp;
-        wildlife_eval_vbird(t,      tLag, lat, k, cx, cy, cz, rx, rz, speed, phase, weave, yAmp, &bx, &by, &bz);
-        wildlife_eval_vbird(t - dt, tLag, lat, k, cx, cy, cz, rx, rz, speed, phase, weave, yAmp, &xm, &ym, &zm);
-        wildlife_eval_vbird(t + dt, tLag, lat, k, cx, cy, cz, rx, rz, speed, phase, weave, yAmp, &xp, &yp, &zp);
-
-        float vx = (xp - xm) / (2.0f * dt);
-        float vy = (yp - ym) / (2.0f * dt);
-        float vz = (zp - zm) / (2.0f * dt);
-        float ax = (xp - 2.0f * bx + xm) / (dt * dt);
-        float az = (zp - 2.0f * bz + zm) / (dt * dt);
-        float spd = sqrtf(vx * vx + vz * vz);
-        float yaw = (spd > 1e-3f) ? atan2f(vx, vz) : 0.0f;
-        float pitch = fminf(fmaxf(atan2f(vy, fmaxf(spd, 20.0f)), -0.32f), 0.32f);
-        float aLeft = (spd > 1e-3f) ? ((ax * vz - az * vx) / spd) : 0.0f;
-        float bank = fminf(fmaxf(-aLeft * 0.00068f, -0.42f), 0.42f);
-
-        float sc = scale * (0.94f + 0.06f * cosf((float) k * 1.9f));
-        float fq = flapFreq * (0.94f + 0.06f * sinf((float) k * 2.3f));
-        float wingAng = wildlife_flap_angle(t, fq, phase * 3.17f + (float) k * 1.35f, glideRatio, false);
-        vista_push(list, count, bx, by, bz, sc, pitch, yaw, bank, wingAng,
-                   pr, pg, pb, kindCode, ar, ag, ab, 0.0f);
-    }
 }
 
 // === LIVING ODYSSEY-STYLE 3D WILDLIFE AI (TRUE 60 FPS SMOOTHNESS) ===
@@ -2475,8 +2489,8 @@ static void draw_wildlife(void) {
     u[5][2] = t;
     u[5][3] = (float) scene->vista_biome;
 
-    struct VistaInstance birds[192], bats[64];
-    int nBirds = 0, nBats = 0;
+    struct VistaInstance birds[192], flockBirds[48], bats[64];
+    int nBirds = 0, nFlockBirds = 0, nBats = 0;
 
     // === PART A: INTERACTIVE ODYSSEY GROUND, FACADE & TREE BIRDS + NIGHT BATS ===
     for (int i = 0; i < sPerches.count; i++) {
@@ -3034,77 +3048,78 @@ static void draw_wildlife(void) {
         }
     }
 
-    // === PART B: MID-SKY SOARING ODYSSEY BIRD FLOCKS (CLEAN V-FORMATIONS OVER VALLEYS & PEAKS!) ===
+    // === PART B: OVERHEAD MIGRATORY V-FORMATIONS GLIDING DIRECTLY ACROSS THE LEVEL SKY! ===
+    // Sleek swept-wing VISTA_MESH_FLOCK_BIRD (kind 12.5) passing right overhead across the Castle, valleys & peaks!
     if (birdVis > 0.02f) {
         const float liftY = (1.0f - birdVis) * 1600.0f;
         const float scVis = 0.25f + 0.75f * birdVis;
 
         if (lvl == 1) {
-            wildlife_push_vflock(birds, &nBirds, 6, 12.0f, t,
-                                 0.0f, 3650.0f + liftY, -2800.0f, 6400.0f, 5600.0f,
-                                 0.056f, 0.45f, 360.0f, 200.0f,
-                                 96.0f * scVis, 6.2f, 0.56f, 410.0f,
-                                 0.96f, 0.24f, 0.16f, 0.14f, 0.60f, 0.98f);
-            wildlife_push_vflock(birds, &nBirds, 5, 12.3f, t,
-                                 600.0f, 4400.0f + liftY, -1600.0f, 7200.0f, 6200.0f,
-                                 -0.048f, 3.10f, 400.0f, 220.0f,
-                                 92.0f * scVis, 5.8f, 0.62f, 430.0f,
-                                 0.97f, 0.96f, 0.95f, 0.36f, 0.50f, 0.74f);
+            // Passes directly over Castle courtyard, gardens & front towers
+            wildlife_push_crossing_vflock(flockBirds, &nFlockBirds, 48, 7, 12.5f, t,
+                                          0.0f, 1650.0f + liftY, -1600.0f, 0.78f,
+                                          12500.0f, 450.0f, 0.36f,
+                                          72.0f * scVis, 4.8f, 0.66f, 235.0f,
+                                          0.97f, 0.96f, 0.95f, 0.28f, 0.38f, 0.56f);
+            wildlife_push_crossing_vflock(flockBirds, &nFlockBirds, 48, 6, 12.5f, t,
+                                          -300.0f, 2350.0f + liftY, -800.0f, -2.18f,
+                                          13500.0f, 480.0f, 0.84f,
+                                          76.0f * scVis, 4.5f, 0.70f, 250.0f,
+                                          0.94f, 0.26f, 0.18f, 0.14f, 0.44f, 0.82f);
         } else if (lvl == 2) {
-            wildlife_push_vflock(birds, &nBirds, 6, 12.0f, t,
-                                 400.0f, 3900.0f + liftY, 0.0f, 6600.0f, 5800.0f,
-                                 0.054f, 0.7f, 400.0f, 220.0f,
-                                 96.0f * scVis, 6.0f, 0.58f, 420.0f,
-                                 0.96f, 0.24f, 0.16f, 0.14f, 0.60f, 0.98f);
-            wildlife_push_vflock(birds, &nBirds, 5, 12.1f, t,
-                                 1600.0f, 4950.0f + liftY, -2400.0f, 5800.0f, 5200.0f,
-                                 -0.048f, 2.9f, 360.0f, 200.0f,
-                                 94.0f * scVis, 5.4f, 0.68f, 410.0f,
-                                 0.14f, 0.58f, 0.96f, 0.10f, 0.28f, 0.72f);
+            // Passes right across Bob-omb Battlefield & summit
+            wildlife_push_crossing_vflock(flockBirds, &nFlockBirds, 48, 7, 12.5f, t,
+                                          300.0f, 2350.0f + liftY, 200.0f, 1.05f,
+                                          13500.0f, 465.0f, 0.34f,
+                                          74.0f * scVis, 4.6f, 0.68f, 240.0f,
+                                          0.97f, 0.96f, 0.95f, 0.24f, 0.34f, 0.52f);
+            wildlife_push_crossing_vflock(flockBirds, &nFlockBirds, 48, 6, 12.5f, t,
+                                          -400.0f, 3250.0f + liftY, -800.0f, -1.90f,
+                                          14500.0f, 495.0f, 0.82f,
+                                          78.0f * scVis, 4.4f, 0.72f, 255.0f,
+                                          0.94f, 0.26f, 0.18f, 0.14f, 0.48f, 0.86f);
         } else if (lvl == 4 || lvl == 5 || lvl == 12) {
-            float baseH = (lvl == 12) ? 2350.0f : fmaxf(2500.0f, scene->vista_sea_y + 2400.0f);
-            wildlife_push_vflock(birds, &nBirds, 5, 12.4f, t,
-                                 0.0f, baseH + 550.0f + liftY, 0.0f,
-                                 5800.0f, 5200.0f, 0.058f, 0.6f, 340.0f, 200.0f,
-                                 98.0f * scVis, 5.4f, 0.70f, 380.0f,
-                                 0.96f, 0.97f, 0.98f, 0.20f, 0.24f, 0.32f);
-            wildlife_push_vflock(birds, &nBirds, 3, 12.0f, t,
-                                 600.0f, baseH + 1150.0f + liftY, -500.0f,
-                                 6600.0f, 5900.0f, -0.050f, 3.2f, 360.0f, 210.0f,
-                                 96.0f * scVis, 5.6f, 0.68f, 390.0f,
-                                 0.96f, 0.24f, 0.16f, 0.14f, 0.60f, 0.98f);
+            float baseH = (lvl == 12) ? 1850.0f : fmaxf(2100.0f, scene->vista_sea_y + 2150.0f);
+            wildlife_push_crossing_vflock(flockBirds, &nFlockBirds, 48, 7, 12.5f, t,
+                                          0.0f, baseH + liftY, 0.0f, 0.92f,
+                                          13500.0f, 470.0f, 0.35f,
+                                          76.0f * scVis, 4.4f, 0.72f, 245.0f,
+                                          0.96f, 0.97f, 0.99f, 0.18f, 0.22f, 0.30f);
+            wildlife_push_crossing_vflock(flockBirds, &nFlockBirds, 48, 5, 12.5f, t,
+                                          400.0f, baseH + 750.0f + liftY, -300.0f, -2.05f,
+                                          14500.0f, 500.0f, 0.83f,
+                                          74.0f * scVis, 4.5f, 0.70f, 255.0f,
+                                          0.94f, 0.26f, 0.18f, 0.14f, 0.48f, 0.86f);
         } else if (lvl == 3 || lvl == 8) {
-            float skyH = (lvl == 8) ? 4300.0f : 3800.0f;
-            wildlife_push_vflock(birds, &nBirds, 5, 12.3f, t,
-                                 0.0f, skyH + liftY, 0.0f,
-                                 6000.0f, 5400.0f, 0.056f, 1.0f, 340.0f, 200.0f,
-                                 96.0f * scVis, 5.4f, 0.72f, 380.0f,
-                                 0.97f, 0.96f, 0.95f, 0.38f, 0.52f, 0.76f);
-            for (int k = 0; k < 2; k++) {
-                wildlife_push_flyer(birds, &nBirds, 12.2f, t,
-                                    0.0f, skyH - 400.0f + 420.0f * (float) k + liftY, 0.0f,
-                                    4800.0f + 700.0f * (float) k, 4400.0f,
-                                    0.052f * (k == 0 ? 1.0f : -1.0f), (float) k * 2.9f + 0.4f, 280.0f, 180.0f,
-                                    94.0f * scVis, 5.0f, 0.76f,
-                                    0.99f, 0.80f, 0.14f, 0.94f, 0.28f, 0.18f);
-            }
+            float skyH = (lvl == 8) ? 3350.0f : 2850.0f;
+            wildlife_push_crossing_vflock(flockBirds, &nFlockBirds, 48, 6, 12.5f, t,
+                                          0.0f, skyH + liftY, 0.0f, 1.12f,
+                                          13500.0f, 470.0f, 0.38f,
+                                          74.0f * scVis, 4.5f, 0.72f, 240.0f,
+                                          0.97f, 0.96f, 0.95f, 0.32f, 0.46f, 0.72f);
+            wildlife_push_crossing_vflock(flockBirds, &nFlockBirds, 48, 5, 12.5f, t,
+                                          -300.0f, skyH + 700.0f + liftY, 200.0f, -1.80f,
+                                          14500.0f, 495.0f, 0.86f,
+                                          72.0f * scVis, 4.3f, 0.75f, 250.0f,
+                                          0.98f, 0.82f, 0.22f, 0.84f, 0.30f, 0.18f);
         } else if (lvl == 6 || lvl == 7) {
-            float snowSkyH = (lvl == 6) ? 3100.0f : 2550.0f;
-            wildlife_push_vflock(birds, &nBirds, 4, 12.3f, t,
-                                 0.0f, snowSkyH + liftY, 0.0f,
-                                 5400.0f, 4800.0f, 0.060f, 0.9f, 280.0f, 160.0f,
-                                 86.0f * scVis, 5.8f, 0.62f, 360.0f,
-                                 0.96f, 0.97f, 1.00f, 0.34f, 0.50f, 0.78f);
+            float snowSkyH = (lvl == 6) ? 2450.0f : 2050.0f;
+            wildlife_push_crossing_vflock(flockBirds, &nFlockBirds, 48, 6, 12.5f, t,
+                                          0.0f, snowSkyH + liftY, 0.0f, 0.86f,
+                                          13500.0f, 465.0f, 0.36f,
+                                          72.0f * scVis, 4.6f, 0.68f, 235.0f,
+                                          0.96f, 0.98f, 1.00f, 0.30f, 0.44f, 0.72f);
+            wildlife_push_crossing_vflock(flockBirds, &nFlockBirds, 48, 5, 12.5f, t,
+                                          200.0f, snowSkyH + 650.0f + liftY, -200.0f, -2.10f,
+                                          14500.0f, 490.0f, 0.84f,
+                                          70.0f * scVis, 4.4f, 0.72f, 245.0f,
+                                          0.32f, 0.42f, 0.58f, 0.14f, 0.20f, 0.32f);
         } else if (lvl == 9) {
-            for (int k = 0; k < 3; k++) {
-                float dir = (k & 1) ? 1.0f : -1.0f;
-                wildlife_push_flyer(birds, &nBirds, 12.2f, t,
-                                    0.0f, 2450.0f + 340.0f * (float) k + liftY, 0.0f,
-                                    4800.0f + 680.0f * (float) k, 4400.0f + 520.0f * (float) (k & 1),
-                                    dir * (0.050f + 0.008f * (float) k), (float) k * 2.1f + 0.2f, 260.0f, 160.0f,
-                                    96.0f * scVis, 4.8f, 0.82f,
-                                    0.99f, 0.80f, 0.14f, 0.94f, 0.28f, 0.18f);
-            }
+            wildlife_push_crossing_vflock(flockBirds, &nFlockBirds, 48, 5, 12.5f, t,
+                                          0.0f, 2050.0f + liftY, 0.0f, 1.25f,
+                                          13500.0f, 490.0f, 0.38f,
+                                          76.0f * scVis, 4.1f, 0.78f, 250.0f,
+                                          0.54f, 0.38f, 0.22f, 0.22f, 0.16f, 0.10f);
         }
     }
 
@@ -3206,7 +3221,7 @@ static void draw_wildlife(void) {
         }
     }
 
-    if (nBirds == 0 && nBats == 0 && nDust == 0 && nFeathers == 0) {
+    if (nBirds == 0 && nFlockBirds == 0 && nBats == 0 && nDust == 0 && nFeathers == 0) {
         return;
     }
 
@@ -3215,8 +3230,9 @@ static void draw_wildlife(void) {
     // Double-sided 100% opaque solid 3D rendering (no backface culling, alpha=0.0 caster mark -> ZERO SSAO/transparency artifacts!)
     const uint64_t wildlifeState = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_WRITE_Z
         | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_MSAA;
-    submit_vista_mesh_state(VISTA_MESH_BIRD, birds, nBirds, u, wildlifeState);
-    submit_vista_mesh_state(VISTA_MESH_BAT,  bats,  nBats,  u, wildlifeState);
+    submit_vista_mesh_state(VISTA_MESH_BIRD,       birds,      nBirds,      u, wildlifeState);
+    submit_vista_mesh_state(VISTA_MESH_FLOCK_BIRD, flockBirds, nFlockBirds, u, wildlifeState);
+    submit_vista_mesh_state(VISTA_MESH_BAT,        bats,       nBats,       u, wildlifeState);
     // Translucent alpha-blended wing-wash dust puffs & fluttering feathers (RGB-only so scene caster/ground alpha stays untouched!)
     const uint64_t dustState = BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_BLEND_ALPHA | BGFX_STATE_MSAA;
     submit_vista_mesh_state(VISTA_MESH_PUFF,    dustInst,    nDust,     u, dustState);
