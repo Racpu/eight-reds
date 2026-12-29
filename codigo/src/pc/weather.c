@@ -95,6 +95,7 @@ static s32 sNextSplash;
 static s32 sActiveKind = WEATHER_NONE;
 static s16 sActiveLevel, sActiveArea;
 static u32 sTime; // In frames
+static s32 sSunnyStartFrames = 30 * 60 * 4; // First 4 minutes at Castle Grounds are always guaranteed bright & sunny!
 static f32 sIntensity;
 static volatile f32 sRainVolume, sWindVolume, sShelterTarget;
 static volatile f32 sBirdsVolume, sCricketsVolume, sEmbersVolume, sUnderwaterTarget;
@@ -207,6 +208,9 @@ static f32 target_intensity(const struct LevelWeather *w) {
         if (gCurrCreditsEntry != NULL || (gMarioState != NULL && gMarioState->action == ACT_INTRO_CUTSCENE)) {
             return 0.0f; // The story begins and ends on a sunny day
         }
+        if (w->level == LEVEL_CASTLE_GROUNDS && sSunnyStartFrames > 0) {
+            return 0.0f; // Always begin at the Castle on a bright, sunny, dry day!
+        }
         return clamp01((strength - 0.45f) / 0.4f); // Dry about half of the time
     }
     return sRange[w->kind].calm + (sRange[w->kind].strong - sRange[w->kind].calm) * strength;
@@ -226,6 +230,8 @@ static void update_clouds(const struct LevelWeather *w) {
                 coverTarget = 1.0f;
             } else if (gCurrCreditsEntry != NULL || (gMarioState != NULL && gMarioState->action == ACT_INTRO_CUTSCENE)) {
                 coverTarget = 0.55f;
+            } else if (w->level == LEVEL_CASTLE_GROUNDS && configWeather == WEATHER_AUTO && sSunnyStartFrames > 0) {
+                coverTarget = 0.0f; // Bright clear sunny blue sky at the Castle on game start!
             } else {
                 // Cycles naturally between completely clear cloudless skies (~35%), light wisps, and partly cloudy
                 f32 skyNoise = slow_noise(sTime / (30.0f * 95.0f), (u32) w->level + 73u);
@@ -294,7 +300,8 @@ static void step_puddles(f32 rain, f32 updates) {
 
 static void update_puddles(const struct LevelWeather *w, s32 arrives, s32 paused) {
     // Only the surfaces made of photographs can show them
-    if (w == NULL || w->kind != WEATHER_RAIN || configWeather == WEATHER_OFF || !configPuddles || !gCanDrawPuddles || strcmp(configTexturePack, "original") == 0) {
+    if (w == NULL || w->kind != WEATHER_RAIN || configWeather == WEATHER_OFF || !configPuddles || !gCanDrawPuddles || strcmp(configTexturePack, "original") == 0
+        || (configWeather == WEATHER_AUTO && w->level == LEVEL_CASTLE_GROUNDS && sSunnyStartFrames > 0)) {
         sPuddles = sMud = 0.0f;
     } else if (arrives) {
         // What it was like here in the minutes before
@@ -338,38 +345,17 @@ static void update_flowers(const struct LevelWeather *w) {
     }
 }
 
-// Picks a random starting clock in the weather cycle that is guaranteed dry & sunny
-// for the previous 4 minutes (no leftover puddles/mud) and the next 3 minutes of play!
-static u32 pick_sunny_start_time(void) {
-    u32 base = 1 + ((u32) time(NULL) * 7919u) % (30 * 3600 * 6);
-    const u32 stride = 30 * 60; // 1-minute stride
-    for (u32 tries = 0; tries < 240; tries++) {
-        u32 cand = base + tries * stride;
-        bool sunny = true;
-        for (s32 m = -4; m <= 3; m++) {
-            u32 tm = (m < 0 && cand <= (u32) (-m) * stride) ? 1u : (u32) ((s32) cand + m * (s32) stride);
-            if (slow_noise(tm / (30.0f * 55.0f), LEVEL_CASTLE_GROUNDS) > 0.36f) {
-                sunny = false;
-                break;
-            }
-        }
-        if (sunny && slow_noise(cand / (30.0f * 95.0f), (u32) LEVEL_CASTLE_GROUNDS + 73u) < 0.44f) {
-            return cand;
-        }
-    }
-    return base;
-}
-
 void weather_update_scene_effects(void) {
     static bool sWasInGame = false;
     if (sTime == 0) {
-        sTime = pick_sunny_start_time();
+        // Vary the later weather cycle each time the game starts, while sSunnyStartFrames guarantees a sunny Castle start!
+        sTime = 1 + ((u32) time(NULL) * 7919u) % (30 * 3600 * 6);
     }
     if (gMarioObject == NULL) {
         gSceneEffects.valid = FALSE; // Title screen or file select
         if (sWasInGame) {
-            // Fresh session from File Select always starts with bright fair weather too
-            sTime = pick_sunny_start_time();
+            // Returning to Title Screen / File Select resets Castle startup back to bright sunny weather
+            sSunnyStartFrames = 30 * 60 * 4;
             sIntensity = 0.0f;
             sPuddles = sMud = 0.0f;
             sWasInGame = false;
@@ -737,6 +723,9 @@ Gfx *weather_render(Vec3f camPos, Vec3f camFocus) {
 
     if (!paused) {
         sTime++;
+        if (gCurrLevelNum == LEVEL_CASTLE_GROUNDS && sSunnyStartFrames > 0) {
+            sSunnyStartFrames--;
+        }
     }
     s32 arrives = sActiveLevel != gCurrLevelNum || sActiveArea != gCurrAreaIndex;
     if (arrives) {
