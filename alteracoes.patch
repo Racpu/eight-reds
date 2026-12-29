@@ -2739,14 +2739,15 @@ index fdfc70f..79dcf05 100644
 +#include "pc/graphics_options.h"
 +#endif
 diff --git a/src/game/obj_behaviors_2.c b/src/game/obj_behaviors_2.c
-index ae01edc..d92c19d 100644
+index ae01edc..0cee3c8 100644
 --- a/src/game/obj_behaviors_2.c
 +++ b/src/game/obj_behaviors_2.c
-@@ -47,0 +48,7 @@
+@@ -47,0 +48,8 @@
 +#ifdef TARGET_N64
 +#define FAR_SPAWN FALSE
 +#else
 +#include "pc/graphics_options.h"
++#include "pc/particles.h"
 +#include "pc/weather.h"
 +#define FAR_SPAWN configFarView
 +#endif
