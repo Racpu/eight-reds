@@ -28,7 +28,27 @@ void main()
 	vec4 out_leaf = vec4(i_data2.rgb, i_data3.w);
 	float extra_y = 0.0;
 
-	if (kind > 11.5)
+	if (kind > 16.5)
+	{
+		// === WILDLIFE WING-WASH DUST PUFFS (kind 17.0) & FLUTTERING FEATHERS (kind 18.0) ===
+		float scale = scale_xz;
+		float pitch = scale_y;
+		float bank = bob_amp;
+		float cp = cos(pitch);
+		float sp = sin(pitch);
+		vec3 pp = vec3(lp.x, lp.y * cp + lp.z * sp, -lp.y * sp + lp.z * cp);
+		vec3 pn = vec3(ln.x, ln.y * cp + ln.z * sp, -ln.y * sp + ln.z * cp);
+		float cb = cos(bank);
+		float sb = sin(bank);
+		vec3 bp = vec3(pp.x * cb - pp.y * sb, pp.x * sb + pp.y * cb, pp.z);
+		vec3 bn = vec3(pn.x * cb - pn.y * sb, pn.x * sb + pn.y * cb, pn.z);
+		vec3 sw = bp * scale;
+		vec3 rw = vec3(sw.x * cy + sw.z * sy, sw.y, -sw.x * sy + sw.z * cy);
+		rot_n = normalize(vec3(bn.x * cy + bn.z * sy, bn.y, -bn.x * sy + bn.z * cy) + vec3(0.0, 1e-5, 0.0));
+		world = pos + rw;
+		clip_pos = to_clip(world);
+	}
+	else if (kind > 11.5)
 	{
 		// === LIVING 3D WILDLIFE: ODYSSEY BIRDS (kind 12.x), NOCTURNAL BATS (kind 13.0) ===
 		// === REAL DYNAMIC SHADOW PASS (kind 14.0/15.0) & FAR HORIZON BIRD FLOCKS (kind 16.0) ===
@@ -166,7 +186,8 @@ void main()
 			vec2 on_map = (world.xz - max(world.y - floor_y, 0.0) * LEAN - MAP_CENTER.xz) / MAP_SIZE;
 			float height = world.y - MAP_CENTER.y;
 			clip_pos = vec4(on_map.x, SCREEN_UP * on_map.y, saturate(0.5 - height / 20000.0), 1.0);
-			out_leaf = vec4(height, floor_y - MAP_CENTER.y, sh_op, 1.0);
+			// +70u vertical floor guard: 100% full crisp shadow on platforms/bridges/pillars/slopes, ZERO bleed-through below!
+			out_leaf = vec4(height, floor_y + 70.0 - MAP_CENTER.y, sh_op, 1.0);
 		}
 		else if (is_horizon_bird)
 		{

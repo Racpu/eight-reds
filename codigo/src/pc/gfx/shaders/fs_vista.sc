@@ -64,6 +64,46 @@ void main()
 	float shore_mist = u_vista[6].z;
 	float has_3d_sea = u_vista[6].w;
 
+	// === WILDLIFE WING-WASH DUST / SNOW PUFFS (kind == 17) & FLUTTERING FEATHERS (kind == 18) ===
+	if (kind == 17 || kind == 18)
+	{
+		vec3 ray_d = normalize(world - CAMERA);
+		vec3 view_d = -ray_d;
+		vec3 key_d = normalize(SUN + vec3(0.0, 1e-4, 0.0));
+		float ndl_d = saturate(dot(n, key_d));
+		float hemi_d = 0.5 + 0.5 * n.y;
+		if (kind == 17)
+		{
+			// Silky sunlit volumetric puff (feathered soft Fresnel edge + wispy cloud noise, pre-DAY_LIGHT!)
+			float edge_soft = pow(saturate(abs(dot(n, view_d))), 1.45);
+			float wisp = 0.72 + 0.28 * vista_fbm(world.xz * 0.032 + vec2(world.y * 0.024, -sky_time * 0.50));
+			float a_puff = saturate(extra * edge_soft * wisp * 0.72);
+			if (a_puff < 0.01)
+			{
+				discard;
+			}
+			vec3 amb_p = mix(vec3(0.58, 0.58, 0.62), vec3(0.84, 0.86, 0.90), hemi_d);
+			float dir_p = 0.36 * (0.45 + 0.55 * ndl_d) * (1.0 - 0.55 * storm);
+			vec3 lit_p = primary * (amb_p + vec3_splat(dir_p));
+			gl_FragColor = vec4(saturate(lit_p), a_puff);
+			return;
+		}
+		else
+		{
+			// Tiny vibrant fluttering bird feather caught in takeoff slipstream
+			float a_f = saturate(extra);
+			if (a_f < 0.02)
+			{
+				discard;
+			}
+			vec3 amb_f = mix(vec3(0.46, 0.46, 0.52), vec3(0.72, 0.76, 0.82), hemi_d);
+			float dir_f = 0.65 * (0.35 + 0.65 * ndl_d) * (1.0 - 0.55 * storm);
+			vec3 lit_f = primary * (amb_f + vec3_splat(dir_f));
+			gl_FragColor = vec4(saturate(lit_f), a_f);
+			return;
+		}
+	}
+
 	// === LIVING 3D WILDLIFE: DAYTIME BIRDS (kind == 12) & NOCTURNAL BATS (kind == 13) ===
 	// Rendered into the main SM64 3D scene buffer (pre-DAY_LIGHT, alpha=0.0 caster mark),
 	// so fs_final.sc automatically applies exact DAY_LIGHT, level haze, MSAA & Photo Mode DoF!
