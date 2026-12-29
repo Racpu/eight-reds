@@ -4,7 +4,7 @@
 // islands with true alpha-blended parabolic waterfalls & mist plumes, and faithful distant 3D
 // landmarks connecting neighboring worlds across the horizon.
 
-#define MAX_VISTA_INSTANCES 160
+#define MAX_VISTA_INSTANCES 192
 
 enum VistaMeshId {
     VISTA_MESH_FOOTHILL = 0,
@@ -1581,7 +1581,7 @@ static void wildlife_push_vflock(struct VistaInstance *list, int *count, int nBi
 // Ground & perched birds naturally walk/hop, peck the ground, look around, stretch & flutter their
 // colorful rainbow wings, react with Alert -> Hop-Launch -> 3D Pitched Flight -> Landing Flare!
 
-#define MAX_WILDLIFE_PERCHES 128
+#define MAX_WILDLIFE_PERCHES 160
 
 enum PerchState { PERCH_IDLE = 0, PERCH_ALERT, PERCH_TAKEOFF, PERCH_SOARING, PERCH_RETURNING };
 enum IdleAct    { IDLE_LOOK = 0, IDLE_WALK, IDLE_PECK, IDLE_STRETCH };
@@ -1613,6 +1613,7 @@ struct WildlifePerch {
     int spotKind;        // 0 = Castle facade/pillar/balcony, 1 = Tree crown, 2 = Ground walking/pecking
     bool isBat;
     bool hasGround;
+    bool groundSnapped;  // True once live terrain height grid has refined this perch's exact Y
     bool isDynamic;      // Streamed ground/tree bird that relocates seamlessly as Mario explores the whole level!
     bool launchBurstDone;
     bool active;
@@ -1646,7 +1647,7 @@ static struct {
     float soundCooldown;
 } sPerches;
 
-static struct VistaInstance sBirdShadows[160];
+static struct VistaInstance sBirdShadows[192];
 static struct VistaInstance sBatShadows[64];
 static int sNumBirdShadows = 0;
 static int sNumBatShadows = 0;
@@ -1839,6 +1840,7 @@ static void wildlife_init_perch(struct WildlifePerch *p, float x, float y, float
     p->spotKind = spotKind;
     p->isBat = isBat;
     p->hasGround = hasGround;
+    p->groundSnapped = isDynamic;
     p->isDynamic = isDynamic;
     p->active = true;
 }
@@ -1853,9 +1855,27 @@ static void wildlife_add_perch(float x, float y, float z, float yaw, float scale
                         isDynamic, variant, pr, pg, pb, ar, ag, ab, seed);
 }
 
-static void wildlife_init_level_perches(const struct SceneEffects *scene, int lvl) {
+static void wildlife_add_curated_spots(const struct SceneEffects *scene, int lvl, const float (*spots)[3], int count,
+                                       float baseScale, uint32_t seedBase) {
+    for (int k = 0; k < count; k++) {
+        uint32_t sd = seedBase + (uint32_t) k * 67u;
+        float pr[3], ac[3];
+        int v = wildlife_biome_palette(lvl, k, pr, ac);
+        float gy = spots[k][1];
+        bool snapped = wildlife_ground_y(scene, spots[k][0], spots[k][2], &gy) && fabsf(gy - spots[k][1]) < 220.0f;
+        wildlife_add_perch(spots[k][0], snapped ? gy : spots[k][1], spots[k][2],
+                           wildlife_rand01(&sd) * 6.283f, baseScale + 4.0f * (float) (k & 1),
+                           2, false, true, false, v,
+                           pr[0], pr[1], pr[2], ac[0], ac[1], ac[2], sd);
+        if (sPerches.count > 0) {
+            sPerches.list[sPerches.count - 1].groundSnapped = snapped;
+        }
+    }
+}
+
+static void wildlife_init_level_perches(const struct SceneEffects *scene, int lvl, int areaKey) {
     sPerches.count = 0;
-    sPerches.lastLvl = lvl;
+    sPerches.lastLvl = areaKey;
     sPerches.treeBirdCount = 0;
     sPerches.treeBatCount = 0;
     sPerches.groundBirdCount = 0;
@@ -1864,8 +1884,7 @@ static void wildlife_init_level_perches(const struct SceneEffects *scene, int lv
     sWildlifeDustCursor = 0;
 
     if (lvl == 1) {
-        // === CASTLE GROUNDS: ICONIC ODYSSEY BIRDS ON FACADE, PILLARS, BRIDGE, COURTYARD & GARDENS! ===
-        // 1. Stone Bridge Entrance Pillars, Castle Front Balcony & Upper Cornice (6 perched birds!)
+        // === CASTLE GROUNDS: FACADE, PILLARS, BRIDGE, COURTYARD, FRONT & FAR BACK GARDENS ===
         static const float castleFacade[6][4] = {
             {  -500.0f,  964.0f,  -262.0f,  0.35f }, // Left bridge entrance stone pillar
             {   502.0f,  964.0f,  -258.0f, -0.35f }, // Right bridge entrance stone pillar
@@ -1881,78 +1900,195 @@ static void wildlife_init_level_perches(const struct SceneEffects *scene, int lv
             wildlife_add_perch(castleFacade[k][0], castleFacade[k][1], castleFacade[k][2], castleFacade[k][3],
                                54.0f, 0, false, true, false, v,
                                pr[0], pr[1], pr[2], ac[0], ac[1], ac[2], sd);
+            sPerches.list[sPerches.count - 1].groundSnapped = true;
         }
 
-        // 2. 16 Lively Odyssey Ground Birds walking, hopping, pecking & stretching wings across the gardens & paths!
-        static const float castleGround[16][4] = {
-            {  -820.0f, 260.0f,  3920.0f, 1.0f }, // Starting dirt path ahead of Mario (Scarlet Macaw — instant showcase!)
-            {  -670.0f, 260.0f,  3835.0f, 1.0f }, // Starting dirt path buddy (Scarlet Macaw pair!)
-            { -1620.0f, 260.0f,  4080.0f, 0.0f }, // Starting left lawn
-            {  -420.0f, 482.0f,  3080.0f, 1.0f }, // Path climbing toward bridge
-            {  -145.0f, 803.0f,  1120.0f, 1.0f }, // Strolling on the stone bridge deck (left)
-            {   135.0f, 795.0f,  1480.0f, 1.0f }, // Strolling on the stone bridge deck (right)
-            {  -240.0f, 906.0f, -1120.0f, 1.0f }, // Open stone courtyard in front of Castle
-            {   195.0f, 906.0f, -1260.0f, 1.0f }, // Open stone courtyard pair
-            {    20.0f, 892.0f, -1580.0f, 1.0f }, // Near Castle front entrance steps
-            { -1120.0f, 260.0f,  2850.0f, 0.0f }, // Left front meadow
-            { -2050.0f, 260.0f,  2100.0f, 0.0f }, // Left flower garden
-            { -1020.0f, 260.0f,  1260.0f, 0.0f }, // Left moatside lawn
-            {   320.0f, 260.0f,  2020.0f, 0.0f }, // Right flower garden
-            {  1480.0f, 260.0f,  1660.0f, 0.0f }, // East lawn
-            { -4850.0f, 260.0f,  1380.0f, 0.0f }, // West garden near waterfall path
-            {  5900.0f, 260.0f, -2050.0f, 0.0f }, // East Castle garden
+        static const float castleGround[20][3] = {
+            {  -820.0f, 260.0f,  3920.0f }, // Starting dirt path ahead of Mario (pair)
+            {  -670.0f, 260.0f,  3835.0f },
+            { -1620.0f, 260.0f,  4080.0f }, // Starting left lawn
+            {  -420.0f, 482.0f,  3080.0f }, // Path climbing toward bridge
+            {  -145.0f, 803.0f,  1120.0f }, // Stone bridge deck (left)
+            {   135.0f, 795.0f,  1480.0f }, // Stone bridge deck (right)
+            {  -240.0f, 906.0f, -1120.0f }, // Open stone courtyard in front of Castle (pair)
+            {   195.0f, 906.0f, -1260.0f },
+            {    20.0f, 892.0f, -1580.0f }, // Near Castle front entrance steps
+            { -1120.0f, 260.0f,  2850.0f }, // Left front meadow
+            { -2050.0f, 260.0f,  2100.0f }, // Left flower garden
+            { -1020.0f, 260.0f,  1260.0f }, // Left moatside lawn
+            {   320.0f, 260.0f,  2020.0f }, // Right flower garden
+            {  1480.0f, 260.0f,  1660.0f }, // East lawn
+            { -4850.0f, 260.0f,  1380.0f }, // West garden near waterfall path
+            {  5900.0f, 260.0f, -2050.0f }, // East Castle garden
+            { -3150.0f, 260.0f,   450.0f }, // Far west lakeside grass
+            {  2850.0f, 260.0f,   650.0f }, // Far east cannon-side meadow
+            {  4350.0f, 380.0f,  -450.0f }, // East hill meadow
+            { -3950.0f, 360.0f, -1250.0f }, // West moat hill
         };
-        for (int k = 0; k < 16; k++) {
-            uint32_t sd = 2001u + (uint32_t) k * 53u;
-            float pr[3], ac[3];
-            int v = wildlife_biome_palette(1, k, pr, ac);
-            float gy = castleGround[k][1];
-            bool exact = (castleGround[k][3] > 0.5f);
-            bool ok = exact;
-            if (!exact) {
-                ok = wildlife_ground_y(scene, castleGround[k][0], castleGround[k][2], &gy);
-            }
-            wildlife_add_perch(castleGround[k][0], ok ? gy : castleGround[k][1], castleGround[k][2],
-                               wildlife_rand01(&sd) * 6.283f, 48.0f + 5.0f * (float) (k % 2),
-                               2, false, ok, false, v,
-                               pr[0], pr[1], pr[2], ac[0], ac[1], ac[2], sd);
-        }
+        wildlife_add_curated_spots(scene, 1, castleGround, 20, 48.0f, 2001u);
     } else if (lvl == 2) {
-        // Bob-omb Battlefield: curated landmarks spread from starting meadow all the way up the mountain & floating island!
-        static const float bobLandmarks[10][3] = {
-            { -3100.0f,  150.0f,  5200.0f }, // Starting bridge approach
-            {   780.0f,  768.0f,  3100.0f }, // Chain Chomp meadow
-            { -4900.0f,  850.0f,  1950.0f }, // Red-coin post pasture
-            { -1850.0f,    0.0f,  -450.0f }, // Central valley crossing
-            {  2650.0f, 1580.0f, -1550.0f }, // Lower mountain slope terrace
-            {  5300.0f, 1880.0f, -3400.0f }, // Mid-mountain outer trail
-            {  1700.0f, 2917.0f, -2250.0f }, // Upper cliff ledge near plank bridge
-            {  4450.0f, 3075.0f, -2750.0f }, // Upper spiral bend
-            {  3800.0f, 4242.0f, -4200.0f }, // Mountain summit arena
-            {  4500.0f, 3072.0f,  1550.0f }, // Floating sky island
+        // === LEVEL 1 (BOB-OMB BATTLEFIELD): ALL GREEN PASTURES, VALLEYS, HILLS, RAMPS, SUMMIT & SKY ISLAND! ===
+        static const float bobPastures[24][3] = {
+            { -3550.0f,    0.0f,  6250.0f }, // Starting green field (pair)
+            { -3400.0f,    0.0f,  6150.0f },
+            { -2150.0f,  152.0f,  5450.0f }, // Bridge approach grass
+            {  1700.0f,  768.0f,  4350.0f }, // East grass plateau
+            {  3200.0f,  768.0f,  5750.0f }, // Lower-east Goomba pasture (pair)
+            {  3360.0f,  768.0f,  5620.0f },
+            {  1020.0f,  768.0f,  2850.0f }, // Chain Chomp meadow (east)
+            {  -520.0f,  768.0f,  2450.0f }, // Chain Chomp meadow (west)
+            { -5880.0f,  768.0f,  2150.0f }, // Red-coin wooden-post pasture (pair)
+            { -5720.0f,  768.0f,  2260.0f },
+            { -6250.0f,  768.0f,  1520.0f }, // West pasture corner
+            { -6480.0f, 1024.0f, -1450.0f }, // Far-west cliff meadow
+            { -4550.0f, 1024.0f, -1250.0f }, // West hill terrace
+            { -2350.0f,    0.0f,  1250.0f }, // Central green valley (south)
+            { -1650.0f,    0.0f,  -650.0f }, // Central green valley (north)
+            { -2650.0f,    0.0f, -3450.0f }, // Flower pasture behind gate (pair)
+            { -2490.0f,    0.0f, -3340.0f },
+            {  5350.0f,  877.0f,  1850.0f }, // East lower green field
+            {  4950.0f, 1352.0f,   720.0f }, // East hillside terrace
+            {  2700.0f, 1571.0f, -1500.0f }, // Lower mountain slope grass
+            {  6550.0f, 2041.0f, -6350.0f }, // Far-back mountain green terrace
+            {  1680.0f, 2917.0f, -2260.0f }, // Upper cliff grass ledge near plank bridge
+            {  3850.0f, 4242.0f, -4150.0f }, // Mountain summit arena
+            {  4580.0f, 3072.0f,  1650.0f }, // Floating sky island meadow
         };
-        for (int k = 0; k < 10; k++) {
-            uint32_t sd = 3001u + (uint32_t) k * 67u;
-            float pr[3], ac[3];
-            int v = wildlife_biome_palette(2, k, pr, ac);
-            float gy = bobLandmarks[k][1];
-            bool ok = wildlife_ground_y(scene, bobLandmarks[k][0], bobLandmarks[k][2], &gy);
-            wildlife_add_perch(bobLandmarks[k][0], ok ? gy : bobLandmarks[k][1], bobLandmarks[k][2],
-                               wildlife_rand01(&sd) * 6.283f, 50.0f + 4.0f * (float) (k & 1),
-                               2, false, ok, false, v,
-                               pr[0], pr[1], pr[2], ac[0], ac[1], ac[2], sd);
+        wildlife_add_curated_spots(scene, 2, bobPastures, 24, 50.0f, 3001u);
+    } else if (lvl == 3) {
+        // === LEVEL 2 (WHOMP'S FORTRESS): GRASS COURTYARDS, LOWER DECK, RAMPARTS & SUMMIT! ===
+        static const float wfSpots[12][3] = {
+            {  3950.0f,  256.0f,  4850.0f }, // Starting green meadow (pair)
+            {  3810.0f,  256.0f,  4740.0f },
+            {  3500.0f,  960.0f,  2600.0f }, // Lower grass ramp terrace
+            { -1600.0f, 1026.0f,  3850.0f }, // Cannon courtyard
+            { -2680.0f,  386.0f,  -180.0f }, // Poolside lower grass
+            {  1350.0f, 2560.0f,  2450.0f }, // Mid-fortress green terrace
+            {  -450.0f, 2560.0f,  2850.0f }, // Front fortress wall terrace
+            { -2380.0f, 2560.0f,  -750.0f }, // West upper terrace
+            { -2620.0f, 2560.0f,   120.0f }, // West corner grass
+            {  3250.0f, 2304.0f,   -60.0f }, // East fortress terrace
+            {  1450.0f, 2560.0f,   250.0f }, // Central fortress ledge
+            {  1650.0f, 3584.0f, -2750.0f }, // Summit tower plateau
+        };
+        wildlife_add_curated_spots(scene, 3, wfSpots, 12, 50.0f, 4001u);
+    } else if (lvl == 4) {
+        // === TALL, TALL MOUNTAIN: STARTING MEADOW, CLIFF LEDGES, MOLE TERRACES & SUMMIT! ===
+        static const float ttmSpots[12][3] = {
+            {   820.0f, -4331.0f,  5250.0f }, // Starting green meadow (pair)
+            {   970.0f, -4331.0f,  5140.0f },
+            {  1550.0f, -4236.0f,  5100.0f }, // East starting grass
+            {  4350.0f, -4607.0f,  1150.0f }, // Lower eastern cliff meadow
+            {  4850.0f, -3994.0f, -3300.0f }, // Cannon cliff grass
+            { -1180.0f, -3448.0f, -4250.0f }, // Back valley green terrace
+            {   950.0f, -2668.0f,  3150.0f }, // Mid-lower ledge near buddy
+            { -3350.0f, -2480.0f,  -950.0f }, // West Bob-omb grass trail
+            { -3420.0f, -2409.0f,    80.0f }, // West switchback
+            { -2150.0f, -2559.0f, -2350.0f }, // Lower Monty Mole meadow
+            { -2250.0f, -1023.0f, -2150.0f }, // Upper Monty Mole meadow
+            {  3450.0f, -1304.0f,  1320.0f }, // Waterfall cliff ledge
+        };
+        wildlife_add_curated_spots(scene, 4, ttmSpots, 12, 50.0f, 5001u);
+    } else if (lvl == 5) {
+        // === TINY-HUGE ISLAND: BOTH HUGE ISLAND (ALL MEADOWS) & TINY ISLAND (COMPACT HILLS)! ===
+        if (scene->vista_sea_y < -2000.0f) {
+            static const float thiHugeSpots[14][3] = {
+                { -1050.0f, -2559.0f,  6450.0f }, // Starting south peninsula (pair)
+                {  -890.0f, -2559.0f,  6340.0f },
+                {  6450.0f, -2559.0f,  1750.0f }, // East shoreline meadow
+                {  6450.0f, -2832.0f,  6750.0f }, // South-east cannon meadow
+                {  -750.0f, -2236.0f,  2950.0f }, // Koopa green hill
+                { -2850.0f,  -511.0f,  2350.0f }, // West butterfly meadow (pair)
+                { -2680.0f,  -511.0f,  2240.0f },
+                {  4620.0f,  -533.0f,  2180.0f }, // East butterfly meadow (pair)
+                {  4780.0f,  -533.0f,  2080.0f },
+                {   820.0f,  -502.0f,  2650.0f }, // Central green terrace
+                {  5450.0f, -1677.0f, -2850.0f }, // North-east slope
+                { -4750.0f,  -395.0f, -1350.0f }, // North-west green cliff
+                {   -60.0f, -1637.0f, -4850.0f }, // Far-north beach meadow
+                {   180.0f,  2233.0f,   380.0f }, // Island summit grass
+            };
+            wildlife_add_curated_spots(scene, 5, thiHugeSpots, 14, 52.0f, 6001u);
+        } else {
+            static const float thiTinySpots[6][3] = {
+                { -1550.0f,  -890.0f,  1650.0f },
+                {   250.0f,  -150.0f,   820.0f },
+                {  1450.0f,  -160.0f,   680.0f },
+                {  -860.0f,  -150.0f,   720.0f },
+                {  1650.0f,  -500.0f,  -850.0f },
+                {    40.0f,   666.0f,   120.0f },
+            };
+            wildlife_add_curated_spots(scene, 5, thiTinySpots, 6, 36.0f, 6501u);
         }
+    } else if (lvl == 6) {
+        // === COOL, COOL MOUNTAIN: SUMMIT, CABIN YARD, SNOWY LEDGES & LOWER PENGUIN VALLEY ===
+        static const float ccmSpots[10][3] = {
+            { -2250.0f,  2912.0f,  -780.0f }, // Summit cabin yard (pair)
+            { -2090.0f,  2912.0f,  -680.0f },
+            {  2350.0f,  2622.0f, -1650.0f }, // East summit snowfield
+            { -5850.0f, -1740.0f,  1850.0f }, // West mid-mountain ledge
+            { -4850.0f, -1740.0f,  4450.0f }, // Cannon snow ledge
+            {  4180.0f, -3068.0f,   350.0f }, // East mid-mountain snowfield
+            { -1120.0f, -3583.0f,  5750.0f }, // Lower buddy snow terrace
+            { -3480.0f, -4607.0f,  4650.0f }, // Lower village snowfield
+            { -4920.0f, -4659.0f, -1120.0f }, // Mother penguin snowy plain
+            { -4900.0f, -4740.0f, -2550.0f }, // Far north snowy plain
+        };
+        wildlife_add_curated_spots(scene, 6, ccmSpots, 10, 48.0f, 7001u);
+    } else if (lvl == 7) {
+        // === SNOWMAN'S LAND: FROZEN PLAINS, SIGNPOST HILL, NORTH & WEST SNOWFIELDS ===
+        static const float slSpots[10][3] = {
+            {   520.0f,  1060.0f,  5650.0f }, // Starting snow plain (pair)
+            {   680.0f,  1060.0f,  5520.0f },
+            {  1280.0f,  1080.0f,  3950.0f }, // Central snowfield
+            {  3950.0f,  1024.0f,   480.0f }, // East signpost hill
+            {  4520.0f,  1061.0f, -5080.0f }, // North-east snowfield
+            {   520.0f,  1050.0f, -4420.0f }, // North snow plain
+            { -4050.0f,  1092.0f, -4580.0f }, // North-west plain
+            { -3620.0f,  1120.0f,  1150.0f }, // West snowfield
+            { -6120.0f,  1390.0f,  4620.0f }, // South-west terrace
+            { -6450.0f,  2040.0f, -4920.0f }, // Upper ice ridge
+        };
+        wildlife_add_curated_spots(scene, 7, slSpots, 10, 48.0f, 8001u);
+    } else if (lvl == 9) {
+        // === SHIFTING SAND LAND: OASIS SHORES, PYRAMID PLAZA, DUNES & SANDSTONE TERRACES ===
+        static const float sslSpots[10][3] = {
+            {  5850.0f,    51.0f,  2950.0f }, // Oasis shore (pair)
+            {  5690.0f,    51.0f,  3100.0f },
+            {  5450.0f,    51.0f,  3550.0f }, // South-east palm grove
+            {  4720.0f,    40.0f,  4480.0f }, // Starting dune edge
+            {  5020.0f,    26.0f,  -280.0f }, // East oasis path
+            {  6580.0f,     0.0f, -6550.0f }, // Far north-east cannon dunes
+            { -3150.0f,   256.0f,   720.0f }, // West pyramid courtyard
+            { -5220.0f,    64.0f,  2950.0f }, // South-west desert plain
+            { -5780.0f,   200.0f,  -820.0f }, // West sandstone ridge
+            { -2180.0f,   787.0f, -2080.0f }, // Pyramid upper terrace
+        };
+        wildlife_add_curated_spots(scene, 9, sslSpots, 10, 48.0f, 9001u);
+    } else if (lvl == 12) {
+        // === JOLLY ROGER BAY: SUNNY BEACHES, HARBOR CLIFFS & COASTAL ROCKS ===
+        static const float jrbSpots[8][3] = {
+            { -6150.0f,  1126.0f,  1650.0f }, // Starting coastal cliff (pair)
+            { -5990.0f,  1126.0f,  1560.0f },
+            { -2450.0f,  1331.0f,  6450.0f }, // South cliff terrace
+            { -2380.0f,  2110.0f,  5980.0f }, // High overlook ledge
+            {  -520.0f,   530.0f,  5820.0f }, // Mid coastal rock
+            {  4750.0f,  1800.0f,  4580.0f }, // East cliff pillar
+            {  4350.0f,  2200.0f,  1350.0f }, // Far east rock plateau
+            {  5320.0f,  2200.0f,  1350.0f }, // Far east cliff edge
+        };
+        wildlife_add_curated_spots(scene, 12, jrbSpots, 8, 50.0f, 10001u);
     }
 }
 
-// Streams & recycles lively walking/pecking ground birds seamlessly across the ENTIRE level (not just the start!)
+// Streams & recycles extra lively walking/pecking ground birds seamlessly around Mario across the ENTIRE level!
 static void wildlife_discover_ground_birds(const struct SceneEffects *scene, int lvl) {
     if (lvl == 10 || lvl == 11 || lvl == 8) {
         return;
     }
-    const int targetDyn = (lvl == 1) ? 8 : (lvl == 2 || lvl == 4 || lvl == 5 || lvl == 9) ? 14 : 12;
+    const int targetDyn = (lvl == 1 || lvl == 2) ? 10 : 12;
     const bool initialLoad = (sPerches.levelTime < 1.2f);
-    const int curCap = initialLoad ? (targetDyn / 2) : targetDyn;
+    const int curCap = initialLoad ? 4 : targetDyn;
 
     const float px = scene->player[0];
     const float py = scene->player[1];
@@ -1963,7 +2099,7 @@ static void wildlife_discover_ground_birds(const struct SceneEffects *scene, int
     // Find a far-behind idle dynamic bird slot we can seamlessly relocate ahead as Mario explores the map!
     int recycleIdx = -1;
     if (sPerches.groundBirdCount >= curCap && !initialLoad) {
-        float worstD2 = 2700.0f * 2700.0f;
+        float worstD2 = 1950.0f * 1950.0f;
         for (int p = 0; p < sPerches.count; p++) {
             const struct WildlifePerch *wp = &sPerches.list[p];
             if (!wp->active || !wp->isDynamic || wp->isBat || wp->spotKind != 2 || wp->state != PERCH_IDLE) {
@@ -1973,7 +2109,7 @@ static void wildlife_discover_ground_birds(const struct SceneEffects *scene, int
             float pd2 = pdx * pdx + pdz * pdz;
             float cdx = wp->home[0] - cx, cdz = wp->home[2] - cz;
             float cd2 = cdx * cdx + cdz * cdz;
-            if (pd2 > worstD2 && cd2 > 2100.0f * 2100.0f) {
+            if (pd2 > worstD2 && cd2 > 1650.0f * 1650.0f) {
                 worstD2 = pd2;
                 recycleIdx = p;
             }
@@ -1983,9 +2119,10 @@ static void wildlife_discover_ground_birds(const struct SceneEffects *scene, int
         }
     }
 
-    const float minR = initialLoad ? 420.0f : 980.0f;
-    const float maxR = 1750.0f;
-    const float camFwdX = -scene->axes[2][0];
+    const float minR = initialLoad ? 450.0f : 880.0f;
+    const float maxR = 1650.0f;
+    // True world-space camera forward vector in XZ (matches gfx_bgfx_scene.h az = { axes[2][0], axes[2][1], -axes[2][2] }!)
+    const float camFwdX = scene->axes[2][0];
     const float camFwdZ = -scene->axes[2][2];
     const float camFwdLen = sqrtf(camFwdX * camFwdX + camFwdZ * camFwdZ);
     const float lookAng = (camFwdLen > 0.05f) ? atan2f(camFwdZ, camFwdX) : 0.0f;
@@ -2207,8 +2344,9 @@ static void draw_wildlife(void) {
         sPerches.soundCooldown = fmaxf(0.0f, sPerches.soundCooldown - dt);
     }
 
-    if (sPerches.lastLvl != lvl) {
-        wildlife_init_level_perches(scene, lvl);
+    const int areaKey = lvl * 4 + (lvl == 5 && scene->vista_sea_y > -2000.0f ? 1 : 0);
+    if (sPerches.lastLvl != areaKey) {
+        wildlife_init_level_perches(scene, lvl, areaKey);
     }
     sPerches.levelTime += dt;
     wildlife_discover_ground_birds(scene, lvl);
@@ -2252,7 +2390,7 @@ static void draw_wildlife(void) {
     u[5][2] = t;
     u[5][3] = (float) scene->vista_biome;
 
-    struct VistaInstance birds[160], bats[64];
+    struct VistaInstance birds[192], bats[64];
     int nBirds = 0, nBats = 0;
 
     // === PART A: INTERACTIVE ODYSSEY GROUND, FACADE & TREE BIRDS + NIGHT BATS ===
@@ -2263,15 +2401,15 @@ static void draw_wildlife(void) {
         }
         const float vis = p->isBat ? batVis : birdVis;
 
-        if (p->spotKind == 2 && !p->hasGround) {
+        // Refine curated perch Y to exact millimeter terrain height once Mario's height grid covers it
+        if (p->spotKind == 2 && !p->groundSnapped) {
             float gy = 0.0f;
-            if (wildlife_ground_y(scene, p->home[0], p->home[2], &gy)) {
+            if (wildlife_surface_y(scene, p->home[0], p->home[2], &gy) && fabsf(gy - p->home[1]) < 220.0f) {
                 p->home[1] = gy;
-                p->pos[1] = gy;
-                p->hasGround = true;
-            }
-            if (!p->hasGround) {
-                continue;
+                if (p->state == PERCH_IDLE || p->state == PERCH_ALERT) {
+                    p->pos[1] = gy;
+                }
+                p->groundSnapped = true;
             }
         }
         if (vis <= 0.02f && (p->state == PERCH_IDLE || p->state == PERCH_ALERT)) {
@@ -2713,7 +2851,7 @@ static void draw_wildlife(void) {
                            p->colorA[0], p->colorA[1], p->colorA[2], p->foldAmt);
             }
         } else {
-            if (nBirds < 160) {
+            if (nBirds < 192) {
                 vista_push(birds, &nBirds, p->pos[0], drawY, p->pos[2], scOut, p->pitch, p->yaw, p->bank, p->wingAngle,
                            p->colorP[0], p->colorP[1], p->colorP[2], 12.0f + 0.1f * (float) p->variant,
                            p->colorA[0], p->colorA[1], p->colorA[2], p->foldAmt);
@@ -2755,7 +2893,7 @@ static void draw_wildlife(void) {
                                            floorY, shOp, 0.0f, 15.0f, 0.0f, 0.0f, 0.0f, p->foldAmt);
                             }
                         } else {
-                            if (sNumBirdShadows < 160) {
+                            if (sNumBirdShadows < 192) {
                                 vista_push(sBirdShadows, &sNumBirdShadows, p->pos[0], drawY, p->pos[2], scOut, p->pitch, p->yaw, p->bank, p->wingAngle,
                                            floorY, shOp, 0.0f, 14.0f, 0.0f, 0.0f, 0.0f, p->foldAmt);
                             }
