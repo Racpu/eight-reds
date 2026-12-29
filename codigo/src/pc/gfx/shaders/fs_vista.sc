@@ -64,6 +64,50 @@ void main()
 	float shore_mist = u_vista[6].z;
 	float has_3d_sea = u_vista[6].w;
 
+	// === INTERACTIVE 3D UNDERWATER FISH (kind == 19): iridescent scales, delicate fins & water-depth tint! ===
+	if (kind == 19)
+	{
+		vec3 ray_f = normalize(world - CAMERA);
+		vec3 view_f = -ray_f;
+		vec3 key_f = normalize(SUN + vec3(0.0, 1e-4, 0.0));
+		float ndl_f = saturate(dot(n, key_f));
+		float hemi_f = 0.5 + 0.5 * n.y;
+		float rim_f = pow(1.0 - saturate(abs(dot(n, view_f))), 2.4);
+		vec3 col_f = primary;
+		float gloss_f = 0.0;
+		if (part == 0)
+		{
+			// Iridescent koi/reef patterning + shimmering fish scales & pearlescent belly
+			float stripe = smoothstep(0.10, 0.55, sin(lp.z * 7.5 + lp.y * 3.0));
+			col_f = mix(primary, accent, stripe * 0.42);
+			col_f = mix(col_f, vec3(0.95, 0.96, 0.98), smoothstep(-0.04, -0.26, lp.y) * 0.58);
+			float scales = 0.92 + 0.08 * sin(lp.z * 38.0) * cos(lp.y * 34.0);
+			col_f *= scales;
+			vec3 h_f = normalize(view_f + key_f);
+			gloss_f = pow(saturate(dot(n, h_f)), 24.0) * 0.48;
+		}
+		else if (part == 1 || part == 2)
+		{
+			// Delicate sunlit dorsal/pectoral/forked tail fins
+			col_f = mix(primary, accent, 0.65) * 1.08;
+			gloss_f = 0.14 * rim_f;
+		}
+		else
+		{
+			// Glossy 3D eyes
+			col_f = vec3(0.06, 0.07, 0.09);
+			vec3 h_e = normalize(view_f + key_f);
+			gloss_f = smoothstep(0.84, 0.94, dot(n, h_e)) * 0.95;
+		}
+		vec3 amb_f = mix(vec3(0.28, 0.48, 0.58), vec3(0.62, 0.80, 0.88), hemi_f);
+		float dir_f = 0.68 * (0.35 + 0.65 * ndl_f) * (1.0 - 0.55 * storm);
+		vec3 lit_f = col_f * (amb_f + vec3_splat(dir_f)) + vec3_splat(gloss_f) + col_f * rim_f * 0.22;
+		// Subtle turquoise water absorption when looking down at fish from above water (extra = submergeDepth)
+		lit_f = mix(lit_f, vec3(0.08, 0.36, 0.52), saturate(extra * 0.52));
+		gl_FragColor = vec4(saturate(lit_f), 0.0);
+		return;
+	}
+
 	// === WILDLIFE WING-WASH DUST / SNOW PUFFS (kind == 17) & FLUTTERING FEATHERS (kind == 18) ===
 	if (kind == 17 || kind == 18)
 	{

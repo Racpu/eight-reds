@@ -156,12 +156,21 @@ static void draw_particles(void) {
             draw_particle_layer(LAYER_SAND, 9000 * amount, 2048, 1024, 1.0f);
             break;
         case SCENE_WEATHER_EMBERS:
-            draw_particle_layer(LAYER_EMBERS, 5200 * amount, 4096, 2048, 1.0f);
-            draw_particle_layer(LAYER_EMBERS, 1300 * amount, 2048, 1024, 1.0f);
+            draw_particle_layer(LAYER_EMBERS, 5600 * amount, 4096, 2048, 1.0f);
+            draw_particle_layer(LAYER_EMBERS, 1600 * amount, 2048, 1024, 1.0f);
+            draw_particle_layer(LAYER_DRIFT, 260 * amount, 4096, 1024, 0.35f + 0.45f * amount);
             break;
         case SCENE_WEATHER_SKY:
             draw_particle_layer(LAYER_WIND, 190 * amount, 4096, 2048, 1.0f);
             draw_particle_layer(LAYER_DUST, 26, 4096, 2048, 0.55f);
+            break;
+        case SCENE_WEATHER_CAVE:
+            // Drifting luminous cavern spores/dust motes (+ sparse ceiling water drips in wet caverns only!)
+            draw_particle_layer(LAYER_POLLEN, 460 * amount, 2048, 1024, 0.75f);
+            if (air->tint[0] < 0.80f) {
+                draw_particle_layer(LAYER_RAIN, 72 * amount, 2048, 1024, 0.55f);
+                draw_particle_layer(LAYER_RAIN_SPLASH, 95 * amount, 2048, 1024, 0.55f);
+            }
             break;
     }
     if (air->num_leaves > 0 && !scene->underwater) {

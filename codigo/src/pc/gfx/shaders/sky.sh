@@ -301,6 +301,40 @@ vec3 shooting_star(vec3 d, float time, float pixel)
 	return mix(vec3(0.76, 0.88, 1.0), vec3(1.0, 0.98, 0.90), frac) * (streak * 1.35 + tip * 0.95);
 }
 
+// Shimmering Northern Lights (Aurora Borealis) arching across clear alpine winter night skies!
+vec3 aurora_borealis(vec3 d, float time)
+{
+	if (d.y <= 0.03)
+	{
+		return vec3_splat(0.0);
+	}
+	float el = d.y;
+	float horizon_env = smoothstep(0.03, 0.20, el) * (1.0 - smoothstep(0.62, 0.94, el));
+	if (horizon_env <= 0.002)
+	{
+		return vec3_splat(0.0);
+	}
+	vec2 sky_p = d.xz / (el + 0.24);
+	// Two gracefully undulating magnetic-field ribbons sweeping across the northern sky
+	float drift = time * 0.045;
+	float w1 = water_noise(vec2(sky_p.x * 0.42 + drift, sky_p.y * 0.28 - drift * 0.5)).x;
+	float w2 = water_noise(vec2(sky_p.x * 0.95 - drift * 1.3 + 4.2, sky_p.y * 0.65 + drift * 0.8)).x;
+	float band1 = exp(-pow((sky_p.y + 0.55 + w1 * 0.85 + w2 * 0.30) * 1.85, 2.0));
+	float band2 = exp(-pow((sky_p.y - 0.35 + w2 * 0.78 - w1 * 0.36) * 2.15, 2.0)) * 0.72;
+	float curtain = band1 + band2;
+	// Vertical shimmering light rays streaming upward along each ribbon
+	float rays1 = 0.55 + 0.45 * sin(sky_p.x * 11.5 + w1 * 6.5 + time * 0.55);
+	float rays2 = 0.55 + 0.45 * cos(sky_p.x * 19.0 - w2 * 5.2 - time * 0.38);
+	float shimmer = saturate(rays1 * 0.62 + rays2 * 0.38);
+	// Authentic physical altitude gradient: luminous emerald-teal base -> cyan -> soft violet-magenta upper tips
+	float h_grad = saturate((el - 0.10) / 0.48 + w2 * 0.18);
+	vec3 col_low = vec3(0.10, 0.94, 0.58);
+	vec3 col_mid = vec3(0.16, 0.78, 0.92);
+	vec3 col_top = vec3(0.54, 0.28, 0.94);
+	vec3 aurora_col = mix(mix(col_low, col_mid, smoothstep(0.0, 0.55, h_grad)), col_top, smoothstep(0.42, 1.0, h_grad));
+	return aurora_col * curtain * shimmer * horizon_env * 0.56;
+}
+
 // The moon and how much of the sky it covers
 vec4 moon_at(vec3 d, vec3 moon, float pixel)
 {
@@ -357,6 +391,10 @@ vec4 day_sky(vec2 at, vec3 behind)
 	{
 		float sky_vis = NIGHT * clear * (use_3d_ocean ? smoothstep(0.01, 0.22, l.d.y) : smoothstep(0.05, 0.5, l.p)) * (1.0 - m.a);
 		c += sky_vis * (stars(l.d, SKY_TIME, pixel) + milky_way(l.d) + shooting_star(l.d, SKY_TIME, pixel));
+		if (SNOWS > 0.5)
+		{
+			c += aurora_borealis(l.d, SKY_TIME) * NIGHT * clear * smoothstep(0.05, 0.28, NIGHT);
+		}
 	}
 	c += clear * (shining + moonlight);
 	c = mix(c, m.rgb, m.a * NIGHT * clear);

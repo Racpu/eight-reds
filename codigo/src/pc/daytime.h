@@ -11,5 +11,8 @@ void daytime_update_atmosphere(void);
 void daytime_get_clock_hm(s32 *outHour, s32 *outMin);
 // Resets world time back to bright morning when starting a new session from File Select
 void daytime_reset_new_session(void);
+// Photo Mode helpers to inspect & scrub exact normalized time of day (0..1)
+f32 daytime_get_time(void);
+void daytime_set_time(f32 t);
 
 #endif

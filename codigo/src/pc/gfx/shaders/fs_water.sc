@@ -254,8 +254,13 @@ vec4 water_color(vec3 shade, vec2 tex, vec3 p, vec3 side, vec3 camera, vec2 pixe
 			float light = 0.86 + 0.3 * (dot(bumped, SUN) - SUN.y);
 			vec3 hue = body / brightest;
 			float sunlight = OPEN_SKY * (1.0 - 0.85 * RAIN);
-			ground_color *= 1.0 + caustics(ground.xz + SUN.xz * deep * 0.6, TIME_NOW) * (0.25 + 0.65 * sunlight) * smoothstep(4.0, 60.0, deep) * exp(-deep / 420.0)
-			                      * saturate(1.5 - footprint / 40.0);
+			vec2 c_uv = ground.xz + SUN.xz * deep * 0.65;
+			float c_g = caustics(c_uv, TIME_NOW);
+			float c_r = caustics(c_uv + vec2(3.8, 1.4), TIME_NOW);
+			float c_b = caustics(c_uv - vec2(3.8, 1.4), TIME_NOW);
+			vec3 c_rgb = mix(vec3(c_r, c_g, c_b), vec3_splat(c_g), 0.42);
+			float c_fade = (0.30 + 0.78 * sunlight) * smoothstep(3.0, 52.0, deep) * exp(-deep / 640.0) * saturate(1.5 - footprint / 40.0);
+			ground_color *= vec3_splat(1.0) + c_rgb * c_fade;
 			vec3 through = exp(-thickness * (vec3_splat(1.12) - hue) / 420.0);
 			float murky = 1.0 - exp(-thickness / 620.0);
 			float detail = dot(image * shade - body, vec3_splat(0.33));

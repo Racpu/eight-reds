@@ -285,6 +285,7 @@ static void update_water_and_snow(struct MarioState *m, const struct WeatherHere
     float deep = m->waterLevel - m->pos[1];
     bool swims = (m->action & ACT_GROUP_MASK) == ACT_GROUP_SUBMERGED;
 
+    bool sunny = gSceneEffects.open_sky && gSceneEffects.day.night < 0.35f && gSceneEffects.clouds < 0.40f;
     for (int i = 0; i < 2; i++) {
         float most = fminf(here->rain * 1.5f, 1.0f);
         if (swims || deep > (i == 0 ? 15.0f : 90.0f)) {
@@ -292,7 +293,8 @@ static void update_water_and_snow(struct MarioState *m, const struct WeatherHere
         } else if (here->rain > 0.0f && sWet[i] < most) {
             sWet[i] = approach(sWet[i], most, GETS_WET * here->rain);
         } else if (here->rain == 0.0f) {
-            sWet[i] = approach(sWet[i], 0.0f, burning ? 0.05f : hot ? DRIES_IN_HEAT : DRIES);
+            float dryRate = burning ? 0.05f : hot ? DRIES_IN_HEAT : sunny ? (DRIES * 1.75f) : DRIES;
+            sWet[i] = approach(sWet[i], 0.0f, dryRate);
         }
     }
 
@@ -301,16 +303,17 @@ static void update_water_and_snow(struct MarioState *m, const struct WeatherHere
     } else if (slides_on_belly(m) && m->floor != NULL && m->pos[1] < m->floorHeight + 20.0f
                && ground_at(m->pos[0], m->floorHeight, m->pos[2]) == GROUND_SNOW) {
         sSnow = approach(sSnow, MOST_SNOW, 0.03f);
-    } else if (here->snow > 0.0f) {
-        // Some of it falls off when he moves
+    } else if (here->snow > 0.05f) {
+        // Accumulates only during active snowfall; brisk running shakes flakes off naturally
         float speed = fminf(sqrtf(m->vel[0] * m->vel[0] + m->vel[1] * m->vel[1] + m->vel[2] * m->vel[2]) / 32.0f, 1.5f);
         sSnow = fminf(sSnow + GETS_SNOW * here->snow, MOST_SNOW);
         sSnow -= sSnow * 0.0028f * speed;
     } else if (sSnow > 0.0f) {
-        sSnow = approach(sSnow, 0.0f, hot ? 4.0f * MELTS : MELTS);
-        if (!hot) {
+        float meltRate = hot ? 4.0f * MELTS : sunny ? 1.85f * MELTS : MELTS;
+        sSnow = approach(sSnow, 0.0f, meltRate);
+        if (!hot && !sunny) {
             for (int i = 0; i < 2; i++) {
-                sWet[i] = fminf(sWet[i] + 0.6f * MELTS, 1.0f);
+                sWet[i] = fminf(sWet[i] + 0.35f * MELTS, 0.65f);
             }
         }
     }

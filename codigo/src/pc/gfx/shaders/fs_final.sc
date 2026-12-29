@@ -14,9 +14,10 @@ SAMPLER2D(s_sun_shadow, 6);
 uniform vec4 u_under; // Color of the water that the camera is in, and 1
 uniform vec4 u_air;   // Height of its surface, 1 with a bright sky above it. Size of the shadow map, and bitmask (1=casters, 2=world sun)
 
-uniform vec4 u_effects[4]; // [0]: footprints, occlusion, bloom, vivid; [1]: haze rgb + density;
+uniform vec4 u_effects[5]; // [0]: footprints, occlusion, bloom, vivid; [1]: haze rgb + density;
                            // [2]: outdoor god rays, heat haze, Photo Mode DoF strength & focus dist;
-                           // [3]: Castle Grand Hall skylight sunbeam center xyz + strength.
+                           // [3]: Castle Grand Hall skylight sunbeam center xyz + strength;
+                           // [4]: Photo Mode color filter id, night amount, 0, 0.
 
 float shadow_at(vec3 p, bool on_caster)
 {
@@ -286,36 +287,50 @@ void main()
 	}
 	if (u_under.a > 0.0)
 	{
+		vec2 sun_slant = clamp(SUN.xz / max(SUN.y, 0.38), vec2_splat(-1.1), vec2_splat(1.1));
+		float uw_night = u_effects[4].y;
+		float uw_sun_str = u_air.y > 0.0 ? (1.0 - 0.65 * RAIN) : mix(0.45, 0.30, uw_night);
 		if (depth < 1.0)
 		{
-			c *= 0.94 + 0.55 * caustics(world.xz + vec2_splat(world.y * 0.4), TIME_NOW) * exp(-z / 2600.0);
+			// Chromatic prism solar caustics projected along true sun direction onto underwater floors & walls
+			float below_w = max(u_air.x - world.y, 0.0);
+			vec2 c_uv = world.xz + sun_slant * below_w * 0.42 + vec2_splat(world.y * 0.22);
+			float c_g = caustics(c_uv, TIME_NOW);
+			float c_r = caustics(c_uv + vec2(4.2, 1.8), TIME_NOW);
+			float c_b = caustics(c_uv - vec2(4.2, 1.8), TIME_NOW);
+			vec3 c_prism = mix(vec3(c_r, c_g, c_b), vec3_splat(c_g), 0.36);
+			float up_catch = 0.22 + 0.78 * saturate(dot(geo_n, normalize(SUN)));
+			float c_atten = exp(-below_w / 2100.0) * exp(-z / 2800.0) * up_catch * uw_sun_str;
+			vec3 c_tint = mix(vec3(0.86, 1.00, 1.04), vec3(0.56, 0.74, 1.00), uw_night);
+			c *= vec3_splat(0.92) + c_prism * c_tint * (0.78 * c_atten);
 		}
 		float murky = 0.8 * (1.0 - exp(-z / 5200.0));
 		c = mix(c * mix(vec3_splat(1.0), u_under.rgb / max(u_under.g, u_under.b), 0.3), u_under.rgb, murky);
-		// Volumetric underwater sun-shafts angled dynamically with the sun
+		// Volumetric underwater sun-shafts (12 dithered steps angled dynamically with the real sun/moon)
 		vec3 ray = world - CAMERA;
 		float far_away = length(ray);
-		float reach = min(far_away, 2600.0);
+		float reach = min(far_away, 2800.0);
 		float sum = 0.0;
 		ray /= max(far_away, 0.001);
 		float dither = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-		vec2 sun_slant = clamp(SUN.xz / max(SUN.y, 0.38), vec2_splat(-1.1), vec2_splat(1.1));
-		for (int i = 0; i < 8; i++)
+		for (int i = 0; i < 12; i++)
 		{
-			float t = reach * (float(i) + dither) / 8.0;
+			float t = reach * (float(i) + dither) / 12.0;
 			vec3 p = CAMERA + ray * t;
 			float below = u_air.x - p.y;
 			if (below > 0.0)
 			{
 				vec2 top = p.xz + sun_slant * below;
-				float a = water_noise(top / 130.0 + TIME_NOW * vec2(0.11, 0.07)).x;
+				float a = water_noise(top / 135.0 + TIME_NOW * vec2(0.11, 0.07)).x;
 				float b = water_noise(top / 72.0 - TIME_NOW * vec2(0.08, 0.13) + vec2_splat(5.0)).x;
-				sum += smoothstep(0.02, 0.72, a + 0.62 * b) * exp(-below / 2100.0 - t / 1650.0);
+				sum += smoothstep(0.04, 0.70, a + 0.62 * b) * exp(-below / 2200.0 - t / 1750.0);
 			}
 		}
-		float up_glow = pow(saturate(ray.y * 0.5 + 0.5), 2.5) * exp(-max(u_air.x - CAMERA.y, 0.0) / 2400.0) * (u_air.y > 0.0 ? 0.20 : 0.08);
-		vec3 shaft_tint = mix(u_under.rgb * 0.72 + vec3(0.12, 0.18, 0.18), vec3(0.62, 0.94, 0.98), 0.35);
-		c += shaft_tint * (sum / 8.0 * (u_air.y > 0.0 ? 2.35 : 1.65) + up_glow);
+		float up_glow = pow(saturate(ray.y * 0.5 + 0.5), 2.5) * exp(-max(u_air.x - CAMERA.y, 0.0) / 2400.0) * (u_air.y > 0.0 ? 0.22 : 0.09);
+		vec3 day_shaft = mix(u_under.rgb * 0.65 + vec3(0.16, 0.24, 0.22), vec3(0.68, 0.96, 0.98), 0.42);
+		vec3 night_shaft = mix(u_under.rgb * 0.55, vec3(0.40, 0.58, 0.92), 0.45);
+		vec3 shaft_tint = mix(day_shaft, night_shaft, uw_night);
+		c += shaft_tint * (sum / 12.0 * (u_air.y > 0.0 ? 2.55 : 1.50) * uw_sun_str + up_glow);
 	}
 	else if (u_effects[1].w > 0.0 && depth < 1.0)
 	{
@@ -516,6 +531,41 @@ void main()
 		float saturation = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
 		c = saturate(mix(vec3_splat(grey), c, 1.0 + 0.20 * (1.0 - saturation)));
 		c = mix(c, c * c * (vec3_splat(3.0) - 2.0 * c), 0.16 * smoothstep(0.05, 0.4, grey));
+	}
+	// Photo Mode real-time color grading filter presets (1=Golden, 2=Cool Alpine, 3=Cinema, 4=Vivid, 5=Noir)
+	int p_filt = int(u_effects[4].x + 0.5);
+	if (p_filt > 0)
+	{
+		float luma = dot(c, vec3(0.299, 0.587, 0.114));
+		if (p_filt == 1)
+		{
+			// Warm Golden Hour
+			c = saturate(c * vec3(1.09, 1.01, 0.87) + vec3(0.025, 0.010, -0.010));
+		}
+		else if (p_filt == 2)
+		{
+			// Cool Crisp Alpine
+			c = saturate(c * vec3(0.91, 0.99, 1.11) + vec3(-0.010, 0.005, 0.022));
+		}
+		else if (p_filt == 3)
+		{
+			// Cinematic Teal & Amber Film
+			vec3 shadow_c = vec3(0.03, 0.07, 0.11);
+			vec3 high_c = vec3(1.06, 0.99, 0.88);
+			c = mix(c * 0.90 + shadow_c, c * high_c, smoothstep(0.12, 0.82, luma));
+			c = saturate(mix(c, c * c * (vec3_splat(3.0) - 2.0 * c), 0.22));
+		}
+		else if (p_filt == 4)
+		{
+			// Vivid Storybook
+			c = saturate(mix(vec3_splat(luma), c, 1.32) * 1.03);
+		}
+		else
+		{
+			// Classic High-Contrast Noir
+			float bw = saturate(mix(luma, luma * luma * (3.0 - 2.0 * luma), 0.45));
+			c = vec3(bw * 1.02, bw * 1.00, bw * 0.96);
+		}
 	}
 	gl_FragColor = vec4(c, 1.0);
 }

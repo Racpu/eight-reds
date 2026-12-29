@@ -13,6 +13,7 @@
 #include "game/level_update.h"
 
 #include "controls.h"
+#include "daytime.h"
 #include "graphics_options.h"
 #include "options_menu.h"
 #include "photo_mode.h"
@@ -23,9 +24,12 @@ static bool sActive;
 static bool sRequestedFromMenu;
 static bool sHideUi;
 static bool sScreenshotPending;
-static int sDofMode; // 0 = off, 1 = soft, 2 = strong
+static int sDofMode; // 0 = off, 1 = subtle, 2 = medium, 3 = strong
 static int sCamMode; // 0 = free, 1 = smooth flyover, 2 = cinematic orbit around Mario
+static int sFilterMode; // 0 = Natural, 1 = Golden, 2 = Cool Alpine, 3 = Cinema, 4 = Vivid, 5 = Noir
 static unsigned int sOrigDaytime, sOrigWeather;
+static f32 sOrigTime;
+static bool sScrubbedTime;
 static Vec3f sPos, sVel;
 static f32 sYaw, sPitch, sYawVel, sPitchVel; // In SM64 angle units (65536 = full circle)
 static f32 sOrbitAngle, sOrbitRadius, sOrbitHeight, sOrbitSpeed;
@@ -53,6 +57,7 @@ static void enter_photo_mode(void) {
     sFov = 45.0f;
     sDofMode = 0;
     sCamMode = 0;
+    sFilterMode = 0;
     sVel[0] = sVel[1] = sVel[2] = 0.0f;
     sYawVel = sPitchVel = 0.0f;
     sOrbitAngle = 0.0f;
@@ -62,12 +67,15 @@ static void enter_photo_mode(void) {
     sHideUi = false;
     sOrigDaytime = configDaytime;
     sOrigWeather = configWeather;
+    sOrigTime = daytime_get_time();
+    sScrubbedTime = false;
     gSceneEffects.dof_strength = 0.0f;
+    gSceneEffects.photo_filter = 0;
     sActive = true;
     controls_set_photo_mode(true);
     controls_get_pad_state(NULL, NULL, NULL, NULL, &sPrevPad);
     play_sound(SOUND_MENU_CAMERA_ZOOM_IN, gGlobalSoundSource);
-    options_menu_show_toast("Photo: WASD fly, C camera, T time, G weather, F bokeh, P PNG, F3 exit");
+    options_menu_show_toast("Photo: WASD fly, C cam, T/Z/X time, G weather, F bokeh, V filter, P PNG");
 }
 
 static void exit_photo_mode(void) {
@@ -78,11 +86,17 @@ static void exit_photo_mode(void) {
     sHideUi = false;
     sDofMode = 0;
     sCamMode = 0;
+    sFilterMode = 0;
     sVel[0] = sVel[1] = sVel[2] = 0.0f;
     sYawVel = sPitchVel = 0.0f;
     configDaytime = sOrigDaytime;
     configWeather = sOrigWeather;
+    if (sScrubbedTime) {
+        daytime_set_time(sOrigTime);
+        sScrubbedTime = false;
+    }
     gSceneEffects.dof_strength = 0.0f;
+    gSceneEffects.photo_filter = 0;
     controls_set_photo_mode(false);
     gLakituState.skipCameraInterpolationTimestamp = gGlobalTimer;
     play_sound(SOUND_MENU_CAMERA_ZOOM_OUT, gGlobalSoundSource);
@@ -228,6 +242,20 @@ void photo_mode_update(void) {
             options_menu_show_toast(sDayLabels[configDaytime]);
         }
     }
+    // Smooth live 24-hour sun/moon scrubbing with Z (earlier) / X (later)
+    if (controls_key_down(KEY_Z) || controls_key_down(KEY_X)) {
+        f32 dir = controls_key_down(KEY_X) ? 1.0f : -1.0f;
+        configDaytime = 1; // Switch to dynamic cycle so sun, shadows & sky respond smoothly
+        daytime_set_time(daytime_get_time() + dir * 0.0028f);
+        sScrubbedTime = true;
+        if (!sHideUi) {
+            static char sClockToast[32];
+            s32 hr = 12, mn = 0;
+            daytime_get_clock_hm(&hr, &mn);
+            snprintf(sClockToast, sizeof(sClockToast), "Time: %02d:%02d (Z / X)", hr, mn);
+            options_menu_show_toast(sClockToast);
+        }
+    }
     if (controls_take_hotkey(KEY_G) || (padNew & (1u << PAD_LEFT))) {
         static const char *sWeatherLabels[5] = { "Weather: Automatic", "Weather: Clear", "Weather: Light", "Weather: Normal", "Weather: Heavy" };
         configWeather = (configWeather + 1) % 5;
@@ -237,11 +265,23 @@ void photo_mode_update(void) {
         }
     }
     if (controls_take_hotkey(KEY_F) || (padNew & (1u << PAD_RIGHT))) {
-        static const char *sDofLabels[3] = { "Bokeh DoF: Off", "Bokeh DoF: Soft", "Bokeh DoF: Strong" };
-        sDofMode = (sDofMode + 1) % 3;
+        static const char *sDofLabels[4] = { "Bokeh DoF: Off", "Bokeh DoF: Subtle", "Bokeh DoF: Medium", "Bokeh DoF: Strong" };
+        sDofMode = (sDofMode + 1) % 4;
         play_sound(SOUND_MENU_CHANGE_SELECT, gGlobalSoundSource);
         if (!sHideUi) {
             options_menu_show_toast(sDofLabels[sDofMode]);
+        }
+    }
+    if (controls_take_hotkey(KEY_V) || (padNew & (1u << PAD_L3))) {
+        static const char *sFilterLabels[6] = {
+            "Filter: Natural", "Filter: Warm Golden", "Filter: Cool Alpine",
+            "Filter: Cinema", "Filter: Vivid", "Filter: Classic Noir"
+        };
+        sFilterMode = (sFilterMode + 1) % 6;
+        gSceneEffects.photo_filter = sFilterMode;
+        play_sound(SOUND_MENU_CHANGE_SELECT, gGlobalSoundSource);
+        if (!sHideUi) {
+            options_menu_show_toast(sFilterLabels[sFilterMode]);
         }
     }
     if (controls_take_hotkey(KEY_H)) {
@@ -260,7 +300,7 @@ void photo_mode_update(void) {
         f32 dy = sPos[1] - (gMarioState->pos[1] + 65.0f);
         f32 dz = sPos[2] - gMarioState->pos[2];
         gSceneEffects.dof_focus = sqrtf(dx * dx + dy * dy + dz * dz);
-        gSceneEffects.dof_strength = sDofMode == 1 ? 0.52f : 0.95f;
+        gSceneEffects.dof_strength = sDofMode == 1 ? 0.30f : sDofMode == 2 ? 0.62f : 0.96f;
     } else {
         gSceneEffects.dof_strength = 0.0f;
     }

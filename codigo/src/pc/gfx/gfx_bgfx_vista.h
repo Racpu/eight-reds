@@ -25,6 +25,7 @@ enum VistaMeshId {
     VISTA_MESH_BAT,           // Living 3D animated nocturnal bat (night skies, BBH, Courtyard)
     VISTA_MESH_PUFF,          // Soft volumetric wing-wash dust / snow / mist puff
     VISTA_MESH_FEATHER,       // Tiny fluttering plumage feather on bird takeoff
+    VISTA_MESH_FISH,          // Living 3D animated underwater fish (koi, reef fish & alpine trout schools!)
     NUM_VISTA_MESHES,
 };
 
@@ -965,6 +966,40 @@ static void init_vista(enum Renderer renderer) {
         const float fyc[5]  = {  0.06f,  0.01f, -0.02f,  0.02f,  0.09f };
         vb_add_z_loft(&b, fz, frx, fry, fyc, 5, 6, 0.0f);
         sVista.meshes[VISTA_MESH_FEATHER] = finish_vista_mesh(&b);
+    }
+
+    // 18. MESH_FISH: Sleek Sculpted 3D Underwater Fish (streamlined body, swept fins, forked tail & glossy eyes!)
+    {
+        b.nv = b.ni = 0;
+        // Part 0: Teardrop hydrodynamic fish body (+Z snout -> -Z narrow tail peduncle)
+        const float bz[9]  = { -0.58f, -0.36f, -0.10f,  0.14f,  0.34f,  0.52f,  0.68f,  0.78f,  0.84f };
+        const float brx[9] = {  0.045f, 0.115f, 0.195f, 0.235f, 0.225f, 0.190f, 0.130f, 0.065f, 0.001f };
+        const float bry[9] = {  0.075f, 0.185f, 0.295f, 0.340f, 0.315f, 0.260f, 0.180f, 0.095f, 0.001f };
+        const float byc[9] = {  0.00f,  0.00f,  0.01f,  0.02f,  0.02f,  0.01f,  0.00f, -0.01f, -0.01f };
+        vb_add_z_loft(&b, bz, brx, bry, byc, 9, 12, 0.0f);
+        // Part 1: Swept dorsal fin + twin angled pectoral fins
+        const float dz[4]  = { -0.34f, -0.14f,  0.08f,  0.22f };
+        const float drx[4] = {  0.014f, 0.022f, 0.024f, 0.012f };
+        const float dry[4] = {  0.045f, 0.155f, 0.185f, 0.075f };
+        const float dyc[4] = {  0.26f,  0.39f,  0.41f,  0.34f };
+        vb_add_z_loft(&b, dz, drx, dry, dyc, 4, 6, 1.0f);
+        static const struct WingStation pf[4] = {
+            { 0.18f,  0.28f,  0.02f, -0.10f, 0.018f },
+            { 0.34f,  0.20f, -0.08f, -0.15f, 0.014f },
+            { 0.48f,  0.06f, -0.18f, -0.19f, 0.010f },
+            { 0.56f, -0.06f, -0.22f, -0.21f, 0.006f },
+        };
+        vb_add_wing_pair(&b, pf, 4, 1.0f);
+        // Part 2: Graceful tall forked tail fin (-0.52 .. -1.16)
+        const float tz[4]  = { -1.16f, -0.94f, -0.72f, -0.52f };
+        const float trx[4] = {  0.010f, 0.018f, 0.028f, 0.040f };
+        const float try_[4] = { 0.36f,  0.29f,  0.18f,  0.08f };
+        const float tyc[4] = {  0.00f,  0.00f,  0.00f,  0.00f };
+        vb_add_z_loft(&b, tz, trx, try_, tyc, 4, 8, 2.0f);
+        // Part 3: Expressive dark 3D fish eyes
+        vb_add_puff(&b, -0.148f, 0.09f, 0.48f, 0.042f, 0.046f, 0.042f, 8, 5, 3.0f);
+        vb_add_puff(&b,  0.148f, 0.09f, 0.48f, 0.042f, 0.046f, 0.042f, 8, 5, 3.0f);
+        sVista.meshes[VISTA_MESH_FISH] = finish_vista_mesh(&b);
     }
 
 #if defined(__APPLE__) || defined(__linux__)
@@ -3251,4 +3286,226 @@ static void draw_wildlife_shadows(void) {
     const uint64_t shadowState = WRITE_COLOR | BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LESS;
     submit_vista_mesh_state(VISTA_MESH_BIRD, sBirdShadows, sNumBirdShadows, zeroU, shadowState);
     submit_vista_mesh_state(VISTA_MESH_BAT,  sBatShadows,  sNumBatShadows,  zeroU, shadowState);
+}
+
+// === INTERACTIVE 3D UNDERWATER FISH SCHOOLS (KOI, COASTAL REEF FISH & ALPINE TROUT!) ===
+#define MAX_WILDLIFE_FISH 48
+
+struct WildlifeFish {
+    float home[3];
+    float waterY;
+    float radius;
+    float pos[3];
+    float yaw, pitch, bank;
+    float yawRate, speed;
+    float swimPhase;
+    float panic;
+    float phase;
+    float scale;
+    float colP[3], colA[3];
+    float orbitDir;
+    bool active;
+};
+
+static struct {
+    struct WildlifeFish list[MAX_WILDLIFE_FISH];
+    int count;
+    int lastAreaKey;
+} sFish;
+
+static void wildlife_add_fish_school(float cx, float cy, float cz, float waterY, float radius,
+                                     int nFish, int style, uint32_t *sd) {
+    // 0=Golden/Orange Koi (Castle moat), 1=Tropical Reef (JRB/THI), 2=Silver-Cyan Cavern (DDD/HMC/WDW)
+    static const float palP[6][3] = {
+        { 0.98f, 0.46f, 0.10f }, // Vibrant Koi Orange
+        { 0.99f, 0.80f, 0.18f }, // Golden Koi
+        { 0.96f, 0.95f, 0.94f }, // Pearl Koi
+        { 0.16f, 0.72f, 0.96f }, // Tropical Blue Tang
+        { 0.98f, 0.56f, 0.16f }, // Coral Clownfish
+        { 0.62f, 0.82f, 0.92f }, // Silvery Cavern Trout
+    };
+    static const float palA[6][3] = {
+        { 1.00f, 0.92f, 0.74f },
+        { 0.96f, 0.36f, 0.10f },
+        { 0.96f, 0.24f, 0.14f },
+        { 0.98f, 0.88f, 0.20f },
+        { 0.98f, 0.96f, 0.94f },
+        { 0.26f, 0.56f, 0.82f },
+    };
+    float dir = (wildlife_rand01(sd) > 0.5f) ? 1.0f : -1.0f;
+    for (int k = 0; k < nFish && sFish.count < MAX_WILDLIFE_FISH; k++) {
+        struct WildlifeFish *f = &sFish.list[sFish.count++];
+        memset(f, 0, sizeof(*f));
+        float ang = (float) k * (6.2831853f / (float) nFish) + wildlife_rand01(sd) * 0.6f;
+        float r = radius * (0.28f + 0.62f * wildlife_rand01(sd));
+        f->home[0] = cx;
+        f->home[1] = cy;
+        f->home[2] = cz;
+        f->waterY = waterY;
+        f->radius = radius;
+        f->pos[0] = cx + cosf(ang) * r;
+        f->pos[1] = cy + (wildlife_rand01(sd) - 0.5f) * 90.0f;
+        if (f->pos[1] > waterY - 48.0f) f->pos[1] = waterY - 48.0f;
+        f->pos[2] = cz + sinf(ang) * r;
+        f->yaw = ang + dir * 1.57f;
+        f->speed = 115.0f + 35.0f * wildlife_rand01(sd);
+        f->phase = wildlife_rand01(sd) * 6.2831853f;
+        f->swimPhase = f->phase;
+        f->scale = 24.0f + 9.0f * wildlife_rand01(sd);
+        f->orbitDir = dir;
+        int pi = (style == 0) ? (k % 3) : (style == 1 ? (3 + (k % 2)) : (k % 3 == 0 ? 3 : 5));
+        f->colP[0] = palP[pi][0]; f->colP[1] = palP[pi][1]; f->colP[2] = palP[pi][2];
+        f->colA[0] = palA[pi][0]; f->colA[1] = palA[pi][1]; f->colA[2] = palA[pi][2];
+        f->active = true;
+    }
+}
+
+static void wildlife_init_level_fish(int lvl, int areaKey) {
+    memset(&sFish, 0, sizeof(sFish));
+    sFish.lastAreaKey = areaKey;
+    uint32_t sd = (uint32_t) areaKey * 2654435761u ^ 0x4F1BBCDCu;
+    if (lvl == 1) {
+        // Castle Grounds: Koi schools swimming in the left moat, right moat & waterfall lagoon!
+        wildlife_add_fish_school(-2150.0f, -1120.0f,  1550.0f, -1021.0f, 420.0f, 8, 0, &sd);
+        wildlife_add_fish_school( 2200.0f, -1120.0f,  1650.0f, -1021.0f, 420.0f, 8, 0, &sd);
+        wildlife_add_fish_school( 3350.0f,  -880.0f, -1950.0f,  -716.0f, 460.0f, 7, 0, &sd);
+        wildlife_add_fish_school(-3300.0f, -1120.0f,  -600.0f, -1021.0f, 380.0f, 6, 0, &sd);
+    } else if (lvl == 12) {
+        // Jolly Roger Bay: coastal reef fish schools in the main bay & around the sunken ship!
+        wildlife_add_fish_school(  600.0f,   560.0f,  1950.0f,  1024.0f, 580.0f, 9, 1, &sd);
+        wildlife_add_fish_school( 2200.0f,  -450.0f,   400.0f,  1024.0f, 680.0f, 9, 1, &sd);
+        wildlife_add_fish_school( 3600.0f, -1350.0f, -1100.0f,  1024.0f, 640.0f, 8, 1, &sd);
+        wildlife_add_fish_school( 1100.0f, -1100.0f, -1800.0f,  1024.0f, 620.0f, 8, 2, &sd);
+    } else if (lvl == 13) {
+        // Dire, Dire Docks: deep cavern & submarine dock fish schools!
+        wildlife_add_fish_school(-2600.0f,  -680.0f,   200.0f,     0.0f, 640.0f, 9, 1, &sd);
+        wildlife_add_fish_school(-1200.0f, -1350.0f, -1400.0f,     0.0f, 680.0f, 9, 2, &sd);
+        wildlife_add_fish_school( 2100.0f,  -650.0f,   300.0f,     0.0f, 620.0f, 8, 2, &sd);
+    } else if (lvl == 5) {
+        // Tiny-Huge Island: sunny coastal beach shallows!
+        wildlife_add_fish_school( 2400.0f, -3350.0f,  2600.0f, -3180.0f, 520.0f, 8, 1, &sd);
+        wildlife_add_fish_school(-2500.0f, -3350.0f,  2100.0f, -3180.0f, 520.0f, 8, 1, &sd);
+    } else if (lvl == 15) {
+        // Hazy Maze Cave: glowing silver cavern fish swimming in Dorrie's subterranean lake!
+        wildlife_add_fish_school(-5100.0f,  -720.0f,  1350.0f,  -512.0f, 620.0f, 10, 2, &sd);
+        wildlife_add_fish_school(-3600.0f,  -760.0f,  2400.0f,  -512.0f, 580.0f,  9, 2, &sd);
+    }
+}
+
+static void draw_wildlife_fish(void) {
+    const struct SceneEffects *scene = &gSceneEffects;
+    const struct SceneDay *day = &scene->day;
+    if (!sVista.ready || !scene->valid || !configWater) {
+        return;
+    }
+    const int lvl = scene->vista_level;
+    if (lvl != 1 && lvl != 5 && lvl != 12 && lvl != 13 && lvl != 15) {
+        return;
+    }
+    const int areaKey = lvl * 4 + (lvl == 5 && scene->vista_sea_y > -2000.0f ? 1 : 0);
+    if (sFish.lastAreaKey != areaKey) {
+        wildlife_init_level_fish(lvl, areaKey);
+    }
+    if (sFish.count == 0) {
+        return;
+    }
+    // Skip Castle Grounds fish if the moat has been drained (water level below moat floor!)
+    if (lvl == 1 && scene->particles.water_level < -1500.0f && scene->underwater) {
+        return;
+    }
+
+    const float t = sTime;
+    const float dt = fminf(1.0f / (30.0f * (float) (gFramesPerUpdate > 0 ? gFramesPerUpdate : 1)), 0.05f);
+    struct VistaInstance fishInst[MAX_WILDLIFE_FISH];
+    int nFish = 0;
+
+    for (int i = 0; i < sFish.count; i++) {
+        struct WildlifeFish *f = &sFish.list[i];
+        if (!f->active) {
+            continue;
+        }
+        float mdx = f->pos[0] - scene->player[0];
+        float mdy = f->pos[1] - scene->player[1];
+        float mdz = f->pos[2] - scene->player[2];
+        float mDist = sqrtf(mdx * mdx + mdy * mdy + mdz * mdz);
+
+        bool scared = (mDist < 420.0f && scene->player[1] < f->waterY + 120.0f);
+        f->panic += ((scared ? 1.0f : 0.0f) - f->panic) * fminf(1.0f, dt * (scared ? 5.5f : 1.4f));
+
+        // Smooth tangent orbit around home pool + darting evasion away from Mario!
+        float rx = f->pos[0] - f->home[0];
+        float rz = f->pos[2] - f->home[2];
+        float r = sqrtf(rx * rx + rz * rz);
+        float urx = (r > 10.0f) ? (rx / r) : sinf(f->yaw);
+        float urz = (r > 10.0f) ? (rz / r) : cosf(f->yaw);
+        float tanX =  f->orbitDir * urz;
+        float tanZ = -f->orbitDir * urx;
+        float radErr = fminf(fmaxf((r - f->radius * 0.65f) / (f->radius * 0.55f), -0.85f), 0.85f);
+        float desX = tanX - urx * radErr;
+        float desZ = tanZ - urz * radErr;
+
+        if (f->panic > 0.05f && mDist > 5.0f) {
+            float ax = mdx / mDist, az = mdz / mDist;
+            desX = desX * (1.0f - f->panic * 0.85f) + ax * (f->panic * 1.45f);
+            desZ = desZ * (1.0f - f->panic * 0.85f) + az * (f->panic * 1.45f);
+        }
+        float wantYaw = atan2f(desX, desZ);
+        float dyaw = wildlife_angle_wrap(wantYaw - f->yaw);
+        float maxTurn = 2.2f + 3.2f * f->panic;
+        float wantYawRate = fminf(fmaxf(dyaw * (2.6f + 2.8f * f->panic), -maxTurn), maxTurn);
+        f->yawRate += (wantYawRate - f->yawRate) * fminf(1.0f, dt * 4.5f);
+        f->yaw = wildlife_angle_wrap(f->yaw + f->yawRate * dt);
+
+        float targetY = f->home[1] + 55.0f * sinf(t * 0.65f + f->phase) - 45.0f * f->panic;
+        if (targetY > f->waterY - 46.0f) {
+            targetY = f->waterY - 46.0f;
+        }
+        float wantPitch = fminf(fmaxf((targetY - f->pos[1]) / 240.0f, -0.32f), 0.32f);
+        f->pitch += (wantPitch - f->pitch) * fminf(1.0f, dt * 3.5f);
+        float targetBank = fminf(fmaxf(-f->yawRate * 0.16f, -0.32f), 0.32f);
+        f->bank += (targetBank - f->bank) * fminf(1.0f, dt * 5.0f);
+
+        float targetSpd = (120.0f + 22.0f * sinf(t * 0.9f + f->phase)) * (1.0f + 1.85f * f->panic);
+        f->speed += (targetSpd - f->speed) * fminf(1.0f, dt * (scared ? 6.0f : 2.2f));
+        float cp = cosf(f->pitch), sp = sinf(f->pitch);
+        f->pos[0] += sinf(f->yaw) * cp * f->speed * dt;
+        f->pos[1] += sp * f->speed * dt;
+        f->pos[2] += cosf(f->yaw) * cp * f->speed * dt;
+        if (f->pos[1] > f->waterY - 42.0f) {
+            f->pos[1] = f->waterY - 42.0f;
+        }
+
+        // Tail-beat frequency matches swim speed smoothly (calm lazy swish -> rapid darting kicks!)
+        f->swimPhase += dt * (6.8f + 11.5f * f->panic);
+        if (f->swimPhase > 628.3185f) {
+            f->swimPhase -= 628.3185f;
+        }
+
+        // Only draw within reasonable view distance of camera
+        float cdx = f->pos[0] - scene->camera[0], cdz = f->pos[2] - scene->camera[2];
+        if (cdx * cdx + cdz * cdz > 4800.0f * 4800.0f) {
+            continue;
+        }
+        // Pass submerged depth below water surface in accent.w for subtle turquoise absorption when viewed from above!
+        float subDepth = scene->underwater ? 0.0f : fminf(fmaxf((f->waterY - f->pos[1]) / 320.0f, 0.0f), 1.0f);
+        vista_push(fishInst, &nFish, f->pos[0], f->pos[1], f->pos[2], f->scale, f->pitch, f->yaw, f->bank, f->swimPhase,
+                   f->colP[0], f->colP[1], f->colP[2], 19.0f,
+                   f->colA[0], f->colA[1], f->colA[2], subDepth);
+    }
+
+    if (nFish == 0) {
+        return;
+    }
+    float u[8][4] = { { 0 } };
+    u[0][3] = day->active ? day->night : 0.0f;
+    u[1][3] = configClouds ? fminf(fmaxf(scene->clouds, 0.0f), 1.0f) : 0.0f;
+    u[2][3] = day->active ? (day->own_haze * (1.0f - day->night)) : 0.0f;
+    u[4][3] = day->active ? day->bright : 1.0f;
+    u[5][2] = t;
+
+    next_view(sScene.scene.buffer, 0, 0, sSceneWidth, sSceneHeight, BGFX_CLEAR_NONE, 0);
+    sViewportChanged = true;
+    const uint64_t fishState = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_WRITE_Z
+        | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_MSAA;
+    submit_vista_mesh_state(VISTA_MESH_FISH, fishInst, nFish, u, fishState);
 }

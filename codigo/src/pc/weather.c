@@ -26,7 +26,7 @@ extern s16 gMenuMode;
 #define WEATHER_AUTO 0
 #define WEATHER_OFF 1
 
-enum WeatherKind { WEATHER_NONE, WEATHER_RAIN, WEATHER_SNOW, WEATHER_SAND, WEATHER_EMBERS, WEATHER_SKY };
+enum WeatherKind { WEATHER_NONE, WEATHER_RAIN, WEATHER_SNOW, WEATHER_SAND, WEATHER_EMBERS, WEATHER_SKY, WEATHER_CAVE };
 
 struct LevelWeather {
     s16 level;
@@ -56,8 +56,9 @@ static const struct LevelWeather sLevelWeather[] = {
     // Snow: dynamic alpine cycles (clear crisp sunshine, light snowfall & mountain flurries)
     { LEVEL_CCM,              1, WEATHER_SNOW,   75,  0,  FALSE, 7.0f,  { 206, 218, 232 }, 13000 },
     { LEVEL_SL,               1, WEATHER_SNOW,   100, 0,  FALSE, 14.0f, { 210, 222, 236 }, 11000 },
-    // Desert: hot and dry, with a light wind
+    // Desert: hot and dry, with a light wind; area 2 (inside the pyramid) gets mystical floating dust
     { LEVEL_SSL,              1, WEATHER_SAND,   55,  0,  TRUE,  11.0f, { 224, 188, 132 }, 11000 },
+    { LEVEL_SSL,              2, WEATHER_CAVE,   70,  0,  TRUE,  1.0f,  { 96,  78,  52  }, 13000 },
     // Volcano
     { LEVEL_LLL,              1, WEATHER_EMBERS, 100, 0,  TRUE,  3.0f,  { 116, 44, 22 },   15000 },
     { LEVEL_LLL,              2, WEATHER_EMBERS, 100, 0,  TRUE,  1.0f,  { 116, 40, 18 },   10000 },
@@ -68,9 +69,9 @@ static const struct LevelWeather sLevelWeather[] = {
     { LEVEL_BITS,             0, WEATHER_SKY,    100, 0,  TRUE,  45.0f, { 188, 190, 226 }, 26000 },
     { LEVEL_WMOTR,            0, WEATHER_SKY,    80,  0,  TRUE,  40.0f, { 196, 214, 240 }, 30000 },
     { LEVEL_TOTWC,            0, WEATHER_SKY,    80,  0,  TRUE,  35.0f, { 200, 216, 240 }, 26000 },
-    // Everywhere else is indoors, underground or under water: no weather
-    { LEVEL_HMC,              0, WEATHER_NONE,   0,   0,  TRUE,  0.0f,  { 40, 44, 40 },    14000 },
-    { LEVEL_COTMC,            0, WEATHER_NONE,   0,   0,  TRUE,  0.0f,  { 40, 50, 46 },    14000 },
+    // Subterranean caves: drifting mineral spores, subtle ceiling water drips & echoing acoustics
+    { LEVEL_HMC,              0, WEATHER_CAVE,   85,  0,  TRUE,  1.0f,  { 40, 48, 46 },    14000 },
+    { LEVEL_COTMC,            0, WEATHER_CAVE,   90,  0,  TRUE,  1.2f,  { 38, 54, 52 },    13500 },
 };
 
 #define MAX_DROPS 1500
@@ -99,7 +100,7 @@ static s32 sSunnyStartFrames = 30 * 60 * 4; // First 4 minutes at Castle Grounds
 static f32 sIntensity;
 static volatile f32 sRainVolume, sWindVolume, sShelterTarget;
 static volatile f32 sBirdsVolume, sCricketsVolume, sEmbersVolume, sUnderwaterTarget;
-static volatile f32 sOceanVolume, sGlacialVolume, sSpookyVolume;
+static volatile f32 sOceanVolume, sGlacialVolume, sSpookyVolume, sCaveDripVolume;
 static volatile f32 sThunderTrigger, sReverbTarget;
 static volatile s32 sStepSurfTrigger;
 static volatile f32 sStepStrengthTrigger;
@@ -175,6 +176,7 @@ static const struct { f32 calm, strong; } sRange[] = {
     [WEATHER_SAND] = { 0.10f, 0.50f }, // Never a sandstorm
     [WEATHER_EMBERS] = { 0.4f, 1.0f },
     [WEATHER_SKY] = { 0.35f, 1.0f },
+    [WEATHER_CAVE] = { 0.55f, 0.90f },
 };
 
 static f32 slow_noise(f32 t, u32 seed) {
@@ -398,7 +400,7 @@ void weather_update_scene_effects(void) {
     }
     gSceneEffects.snow = w != NULL && w->kind == WEATHER_SNOW ? (configWeather == WEATHER_OFF ? 0.6f : 0.6f + 0.4f * sIntensity) : 0.0f;
     gSceneEffects.dust = w != NULL && w->kind == WEATHER_SAND && configWeather != WEATHER_OFF ? sIntensity : 0.0f;
-    gSceneEffects.open_sky = w != NULL && w->kind != WEATHER_NONE && sOutside > 0.0f;
+    gSceneEffects.open_sky = w != NULL && w->kind != WEATHER_NONE && w->kind != WEATHER_CAVE && sOutside > 0.0f;
     for (s32 i = 0; i < 3; i++) {
         gSceneEffects.haze_color[i] = 0.16f; // Dark, indoors
     }
@@ -686,6 +688,7 @@ static void draw_with_gpu(const struct LevelWeather *w, Vec3f camPos, Vec3f camF
     static const u8 kinds[] = {
         [WEATHER_NONE] = SCENE_WEATHER_NONE, [WEATHER_RAIN] = SCENE_WEATHER_RAIN, [WEATHER_SNOW] = SCENE_WEATHER_SNOW,
         [WEATHER_SAND] = SCENE_WEATHER_SAND, [WEATHER_EMBERS] = SCENE_WEATHER_EMBERS, [WEATHER_SKY] = SCENE_WEATHER_SKY,
+        [WEATHER_CAVE] = SCENE_WEATHER_CAVE,
     };
     struct SceneParticles *air = &gSceneEffects.particles;
     s32 on = w != NULL && configWeather != WEATHER_OFF && sOutside > 0.0f, kind = on ? w->kind : WEATHER_NONE;
@@ -705,7 +708,11 @@ static void draw_with_gpu(const struct LevelWeather *w, Vec3f camPos, Vec3f camF
         f32 bright = on && kind != WEATHER_EMBERS && kind != WEATHER_NONE ? w->haze[1] / 205.0f : 1.0f;
         air->light[i] = MIN(0.22f + 0.78f * bright, 1.0f) * (1.0f - 0.14f * gSceneEffects.wetness);
         air->light[i] *= 0.35f + 0.65f * MIN(gSceneEffects.day.light[i], 1.0f);
-        air->tint[i] = kind == WEATHER_SAND ? (const f32[]) { 0.93f, 0.76f, 0.50f }[i] : 0.97f;
+        air->tint[i] = kind == WEATHER_SAND ? (const f32[]) { 0.93f, 0.76f, 0.50f }[i]
+                       : kind == WEATHER_CAVE ? (gCurrLevelNum == LEVEL_SSL ? (const f32[]) { 0.96f, 0.84f, 0.58f }[i]
+                                                                            : (const f32[]) { 0.66f, 0.90f, 0.96f }[i])
+                       : kind == WEATHER_EMBERS ? (const f32[]) { 0.98f, 0.52f, 0.24f }[i]
+                       : 0.97f;
     }
     air->wind[0] = configWind ? wind : 0.0f;
     air->wind[1] = 0.0f;
@@ -717,7 +724,7 @@ static void draw_with_gpu(const struct LevelWeather *w, Vec3f camPos, Vec3f camF
 Gfx *weather_render(Vec3f camPos, Vec3f camFocus) {
     const struct LevelWeather *w = current_weather();
     s32 kind = w != NULL ? w->kind : WEATHER_NONE;
-    static const u8 maxima[] = { 0, 150, 130, 80, 40, 9 }; // Tens of particles per kind
+    static const u8 maxima[] = { 0, 150, 130, 80, 40, 9, 0 }; // Tens of particles per kind
     s32 paused = gMenuMode != MENU_MODE_NONE;
     s32 count, numLeaves, i;
     struct Box box;
@@ -816,9 +823,34 @@ Gfx *weather_render(Vec3f camPos, Vec3f camFocus) {
         draw_with_gpu(w, camPos, camFocus);
     }
     if (w == NULL || configWeather == WEATHER_OFF || cameraUnderwater) {
-        sRainVolume = sWindVolume = sBirdsVolume = sCricketsVolume = sEmbersVolume = 0.0f;
-        sOceanVolume = sGlacialVolume = sSpookyVolume = 0.0f;
-        sShelterTarget = 0.0f;
+        sWindVolume = sBirdsVolume = sCricketsVolume = sEmbersVolume = 0.0f;
+        sOceanVolume = sGlacialVolume = sSpookyVolume = sCaveDripVolume = 0.0f;
+        // Inside Peach's Castle: gently convey muffled rain & distant thunder whenever a storm is active outside!
+        if (gCurrLevelNum == LEVEL_CASTLE && !cameraUnderwater && configAmbientAudio && configRain && configWeather != WEATHER_OFF) {
+            f32 outRain = 0.0f;
+            if (configWeather == WEATHER_AUTO) {
+                if (sSunnyStartFrames <= 0) {
+                    f32 str = slow_noise(sTime / (30.0f * 55.0f), LEVEL_CASTLE_GROUNDS);
+                    outRain = clamp01((str - 0.45f) / 0.4f);
+                }
+            } else {
+                static const f32 fixedOut[] = { 0.0f, 0.0f, 0.4f, 0.75f, 1.0f };
+                outRain = fixedOut[configWeather <= 4 ? configWeather : 3];
+            }
+            sRainVolume = outRain * 0.26f;
+            sShelterTarget = 1.0f;
+            if (!paused && outRain > 0.62f) {
+                if (sLightningCooldown > 0) {
+                    sLightningCooldown--;
+                } else {
+                    sThunderTrigger = 0.32f + 0.20f * outRain;
+                    sLightningCooldown = 360 + (s32) (rnd() * 480.0f);
+                }
+            }
+        } else {
+            sRainVolume = 0.0f;
+            sShelterTarget = 0.0f;
+        }
         return NULL;
     }
     wind = current_wind(w);
@@ -852,9 +884,10 @@ Gfx *weather_render(Vec3f camPos, Vec3f camFocus) {
             sOceanVolume = (gCurrLevelNum == LEVEL_JRB || gCurrLevelNum == LEVEL_DDD) ? open : 0.0f;
             sGlacialVolume = (gCurrLevelNum == LEVEL_CCM || gCurrLevelNum == LEVEL_SL) ? (0.55f + 0.45f * sIntensity) * open : 0.0f;
             sSpookyVolume = gCurrLevelNum == LEVEL_BBH ? 1.0f : 0.0f;
+            sCaveDripVolume = (gCurrLevelNum == LEVEL_HMC || gCurrLevelNum == LEVEL_COTMC) ? 0.75f : 0.0f;
         } else {
             sBirdsVolume = sCricketsVolume = sEmbersVolume = 0.0f;
-            sOceanVolume = sGlacialVolume = 0.0f;
+            sOceanVolume = sGlacialVolume = sCaveDripVolume = 0.0f;
             sSpookyVolume = (configAmbientAudio && gCurrLevelNum == LEVEL_BBH) ? 0.85f : 0.0f;
         }
     }
@@ -1040,9 +1073,11 @@ void weather_footstep_sound(s32 surface, f32 strength) {
 void weather_mix_audio(s16 *samples, s32 numFrames) {
     static f32 rainVol, windVol, windPhase, shelterAmt;
     static f32 birdsVol, cricketsVol, embersVol, underwaterAmt, reverbAmt;
-    static f32 oceanVol, glacialVol, spookyVol;
+    static f32 oceanVol, glacialVol, spookyVol, caveDripVol;
     static f32 oceanPhase, oceanLp[2], glacialPhase, owlPhase, owlPan;
     static s32 owlCooldown = 220000, owlSamplesLeft, owlTotalSamples, owlNotesLeft;
+    static f32 dripPhase, dripFreq, dripPan;
+    static s32 dripCooldown = 95000, dripSamplesLeft, dripTotalSamples;
     static f32 rainLow[2], rainHigh[2], rainMuffle[2], windLow[2], windLow2[2];
     static f32 thunderLow[2], thunderLow2[2], uwLow[2];
     static f32 thunderEnv, thunderCrack, thunderModPhase;
@@ -1088,11 +1123,12 @@ void weather_mix_audio(s16 *samples, s32 numFrames) {
         oceanVol += (sOceanVolume * on - oceanVol) * 0.00018f;
         glacialVol += (sGlacialVolume * on - glacialVol) * 0.00018f;
         spookyVol += (sSpookyVolume * on - spookyVol) * 0.00018f;
+        caveDripVol += (sCaveDripVolume * on - caveDripVol) * 0.00020f;
 
         if (rainVol < 0.0005f && windVol < 0.0005f && thunderEnv < 0.0005f
             && birdsVol < 0.0005f && cricketsVol < 0.0005f && embersVol < 0.0005f
             && oceanVol < 0.0005f && glacialVol < 0.0005f && spookyVol < 0.0005f
-            && underwaterAmt < 0.0005f && reverbAmt < 0.0005f && stepPos >= stepLen) {
+            && caveDripVol < 0.0005f && underwaterAmt < 0.0005f && reverbAmt < 0.0005f && stepPos >= stepLen) {
             continue;
         }
 
@@ -1251,6 +1287,31 @@ void weather_mix_audio(s16 *samples, s32 numFrames) {
             }
         }
 
+        // Resonant subterranean water droplet plink echoing softly in HMC & COTMC caverns
+        f32 dripL = 0.0f, dripR = 0.0f;
+        if (caveDripVol > 0.002f) {
+            if (dripSamplesLeft > 0) {
+                f32 t = 1.0f - (f32) dripSamplesLeft / (f32) dripTotalSamples;
+                f32 env = (t < 0.08f ? t / 0.08f : (1.0f - t) * (1.0f - t));
+                f32 freq = dripFreq * (1.0f + 0.58f * t * t);
+                dripPhase += freq * (6.2831853f / 32000.0f);
+                if (dripPhase > 628.3185f) dripPhase -= 628.3185f;
+                f32 ds = sinf(dripPhase) * env * caveDripVol * 580.0f;
+                dripL = ds * (1.0f - dripPan);
+                dripR = ds * dripPan;
+                if (--dripSamplesLeft == 0) {
+                    dripCooldown = 95000 + (s32) ((seed >> 11) % 145000);
+                }
+            } else if (--dripCooldown <= 0) {
+                seed = seed * 1664525 + 1013904223;
+                dripFreq = 680.0f + ((seed >> 8) & 0x1FF) * 1.15f;
+                dripPan = 0.20f + 0.60f * ((seed & 0xFFFF) / 65535.0f);
+                dripTotalSamples = 1150 + (s32) ((seed >> 18) % 650);
+                dripSamplesLeft = dripTotalSamples;
+                dripPhase = 0.0f;
+            }
+        }
+
         for (s32 c = 0; c < 2; c++) {
             seed = seed * 1664525 + 1013904223;
             f32 noise = (s32) seed / 2147483648.0f;
@@ -1286,7 +1347,7 @@ void weather_mix_audio(s16 *samples, s32 numFrames) {
                 oceanLp[c] += (noise - oceanLp[c]) * (0.04f + 0.14f * oceanSwell);
                 add += oceanLp[c] * oceanSwell * 5200.0f;
             }
-            add += (c == 0 ? birdSampleL + owlL : birdSampleR + owlR) + cricketSample * (c == 0 ? 0.75f : 1.0f) + glacialWhistle + stepSample;
+            add += (c == 0 ? birdSampleL + owlL + dripL : birdSampleR + owlR + dripR) + cricketSample * (c == 0 ? 0.75f : 1.0f) + glacialWhistle + stepSample;
 
             f32 mixed = (f32) samples[2 * i + c] + add;
             if (reverbAmt > 0.001f) {

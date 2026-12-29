@@ -372,12 +372,36 @@ static void update_atmosphere_extras(const struct SceneDay *day) {
                 gSceneEffects.vista_biome = 0;
                 gSceneEffects.vista_level = gCurrAreaIndex == 1 ? 12 : 0;
                 break;
+            case LEVEL_DDD:
+                gSceneEffects.vista_biome = 0;
+                gSceneEffects.vista_level = 13;
+                break;
+            case LEVEL_WDW:
+                gSceneEffects.vista_biome = 0;
+                gSceneEffects.vista_level = gCurrAreaIndex == 1 ? 14 : 0;
+                break;
+            case LEVEL_HMC:
+                gSceneEffects.vista_biome = 0;
+                gSceneEffects.vista_level = 15;
+                break;
             default:
                 gSceneEffects.vista_biome = 0;
                 break;
         }
     } else {
         gSceneEffects.vista_biome = 0;
+        // Preserve water-level context even when diving underwater so 3D fish schools keep rendering!
+        if (gCurrentArea != NULL) {
+            switch (gCurrLevelNum) {
+                case LEVEL_CASTLE_GROUNDS: gSceneEffects.vista_level = 1; break;
+                case LEVEL_THI:            gSceneEffects.vista_level = (gCurrAreaIndex == 1 || gCurrAreaIndex == 2) ? 5 : 0; break;
+                case LEVEL_JRB:            gSceneEffects.vista_level = gCurrAreaIndex == 1 ? 12 : 0; break;
+                case LEVEL_DDD:            gSceneEffects.vista_level = 13; break;
+                case LEVEL_WDW:            gSceneEffects.vista_level = gCurrAreaIndex == 1 ? 14 : 0; break;
+                case LEVEL_HMC:            gSceneEffects.vista_level = 15; break;
+                default:                   break;
+            }
+        }
     }
     // Castle interior: Grand Hall skylight sunbeam + Stained Glass projection + polished marble reflections
     if (configBloom && gCurrLevelNum == LEVEL_CASTLE && !gSceneEffects.underwater) {
@@ -385,13 +409,12 @@ static void update_atmosphere_extras(const struct SceneDay *day) {
         gSceneEffects.castle_sun[1] = 0.0f;
         gSceneEffects.castle_sun[2] = 742.0f;
         if (gCurrAreaIndex == 1) {
-            // Mood reflects active time of day setting: 0.90 bright day gold, 0.75 sunset amber, 0.60 night moonbeam
-            f32 mood = 0.90f;
-            if (configDaytime == 2 || (configDaytime == 1 && sTime >= 0.61f && sTime <= 0.72f)) {
-                mood = 0.75f;
-            } else if (configDaytime == 3 || (configDaytime == 1 && sTime > 0.72f && sTime < 0.95f)) {
-                mood = 0.60f;
-            }
+            // Smoothly reflects live outside time of day: 0.90 bright day gold -> 0.75 sunset/dawn amber -> 0.58 night moonbeam
+            f32 t = configDaytime == 2 ? TIME_SUNSET : configDaytime == 3 ? TIME_NIGHT : (configDaytime == 0 ? TIME_START : sTime);
+            f32 dusk = smooth(0.58f, 0.65f, t) * (1.0f - smooth(0.71f, 0.77f, t))
+                     + smooth(0.92f, 0.96f, t) * (1.0f - smooth(0.97f, 1.00f, t));
+            f32 nightAmt = smooth(0.69f, 0.76f, t) * (1.0f - smooth(0.91f, 0.96f, t));
+            f32 mood = 0.90f * (1.0f - dusk) * (1.0f - nightAmt) + 0.75f * dusk * (1.0f - nightAmt) + 0.58f * nightAmt;
             gSceneEffects.castle_sun[3] = mood;
         } else {
             // Areas 2 & 3 (Upstairs & Basement): enable glossy polished marble floor reflections without Grand Hall skylight
@@ -461,6 +484,16 @@ void daytime_reset_new_session(void) {
     sTime = TIME_START;
 }
 
+f32 daytime_get_time(void) {
+    return sTime;
+}
+
+void daytime_set_time(f32 t) {
+    while (t >= 1.0f) t -= 1.0f;
+    while (t < 0.0f) t += 1.0f;
+    sTime = t;
+}
+
 void daytime_update(void) {
     struct SceneDay *day = &gSceneEffects.day;
     // The story begins and ends by day
@@ -487,6 +520,15 @@ void daytime_update(void) {
         day->shadow = 1.0f;
         day->night = 0.0f;
         day->light[0] = day->light[1] = day->light[2] = 1.0f;
+        // Subtle indoor ambient nuance inside the Castle Grand Hall synchronized with outside time of day
+        if (gCurrLevelNum == LEVEL_CASTLE && gCurrAreaIndex == 1 && configDaytime != 0) {
+            f32 tIn = configDaytime == 2 ? TIME_SUNSET : configDaytime == 3 ? TIME_NIGHT : sTime;
+            f32 duskIn = smooth(0.58f, 0.66f, tIn) * (1.0f - smooth(0.71f, 0.77f, tIn));
+            f32 nightIn = smooth(0.70f, 0.77f, tIn) * (1.0f - smooth(0.91f, 0.96f, tIn));
+            day->light[0] = 1.00f + 0.05f * duskIn - 0.11f * nightIn;
+            day->light[1] = 1.00f - 0.03f * duskIn - 0.08f * nightIn;
+            day->light[2] = 1.00f - 0.09f * duskIn + 0.04f * nightIn;
+        }
         collect_local_lamps(day, 0, 0.55f);
         update_atmosphere_extras(day);
         return;

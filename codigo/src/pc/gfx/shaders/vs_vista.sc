@@ -28,7 +28,32 @@ void main()
 	vec4 out_leaf = vec4(i_data2.rgb, i_data3.w);
 	float extra_y = 0.0;
 
-	if (kind > 16.5)
+	if (kind > 18.5)
+	{
+		// === INTERACTIVE 3D UNDERWATER FISH (kind 19.0): authentic sinusoidal tail swimming S-wave! ===
+		float scale = scale_xz;
+		float pitch = scale_y;
+		float bank = bob_amp;
+		float swim_ph = bob_phase;
+		// Smooth carangiform undulation: snout stays steady while rear torso & forked tail flex fluidly!
+		float tail_flex = smoothstep(0.32, -1.12, lp.z);
+		float swave = sin(swim_ph + lp.z * 3.6) * (0.28 * tail_flex * tail_flex + 0.032);
+		lp.x += swave;
+		float cp = cos(pitch);
+		float sp = sin(pitch);
+		vec3 pp = vec3(lp.x, lp.y * cp + lp.z * sp, -lp.y * sp + lp.z * cp);
+		vec3 pn = vec3(ln.x, ln.y * cp + ln.z * sp, -ln.y * sp + ln.z * cp);
+		float cb = cos(bank);
+		float sb = sin(bank);
+		vec3 bp = vec3(pp.x * cb - pp.y * sb, pp.x * sb + pp.y * cb, pp.z);
+		vec3 bn = vec3(pn.x * cb - pn.y * sb, pn.x * sb + pn.y * cb, pn.z);
+		vec3 sw = bp * scale;
+		vec3 rw = vec3(sw.x * cy + sw.z * sy, sw.y, -sw.x * sy + sw.z * cy);
+		rot_n = normalize(vec3(bn.x * cy + bn.z * sy, bn.y, -bn.x * sy + bn.z * cy) + vec3(0.0, 1e-5, 0.0));
+		world = pos + rw;
+		clip_pos = to_clip(world);
+	}
+	else if (kind > 16.5)
 	{
 		// === WILDLIFE WING-WASH DUST PUFFS (kind 17.0) & FLUTTERING FEATHERS (kind 18.0) ===
 		float scale = scale_xz;
