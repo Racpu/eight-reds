@@ -333,6 +333,8 @@ static void set_water(const float average[4]) {
 
 static void draw_tree_shadows(void);
 static bool trees_have_shadows(void);
+static void draw_wildlife_shadows(void);
+static bool wildlife_has_shadows(void);
 static void draw_lamps(const struct Target *from);
 static bool draw_footprints(const struct Target *from);
 static bool draw_occlusion(const struct Target *from);
@@ -435,7 +437,7 @@ static bool draw_sun_shadow_map(void) {
 
 // Returns whether there is any
 static bool draw_shadow_map(void) {
-    if (!gSceneEffects.valid || (sScene.num_draws == 0 && !trees_have_shadows())) {
+    if (!gSceneEffects.valid || (sScene.num_draws == 0 && !trees_have_shadows() && !wildlife_has_shadows())) {
         return false;
     }
     next_view(sScene.shadow.buffer, 0, 0, SHADOW_MAP_SIZE, SHADOW_MAP_SIZE, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH, 0);
@@ -451,6 +453,7 @@ static bool draw_shadow_map(void) {
         bgfx_submit(sView, sScene.shadow_program, 0, BGFX_DISCARD_ALL);
     }
     draw_tree_shadows();
+    draw_wildlife_shadows();
     bgfx_touch(sView);
     return true;
 }

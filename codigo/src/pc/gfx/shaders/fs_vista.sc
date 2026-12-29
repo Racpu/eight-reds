@@ -32,6 +32,12 @@ void main()
 	float dist = v_direction.w;
 	vec3 n = normalize(v_facing.xyz);
 	int kind = (v_facing.w > 11.5) ? int(floor(v_facing.w + 0.02)) : int(v_facing.w + 0.5);
+	// === REAL DYNAMIC SHADOW MAP OUTPUT FOR 3D BIRDS (kind == 14) & BATS (kind == 15) ===
+	if (kind >= 14)
+	{
+		gl_FragColor = vec4(v_leaf.x, v_leaf.y, v_leaf.z, 1.0);
+		return;
+	}
 	int variant = (v_facing.w > 11.5 && v_facing.w < 12.9) ? int(floor((v_facing.w - 12.0) * 10.0 + 0.5)) : 0;
 	vec3 primary = v_leaf.rgb;
 	float extra = v_leaf.a;
@@ -127,9 +133,10 @@ void main()
 			else
 			{
 				// === LAYERED RAINBOW ODYSSEY WING FEATHERS! ===
-				// Compute exact normalized span along the wing (works cleanly whether open OR folded!)
+				// Compute exact normalized span along the wing (works cleanly whether open OR foreshortened folded!)
 				float w_dist = length(lp - vec3(sign(lp.x) * 0.34, 0.42, 0.04));
-				float span_t = saturate(w_dist / 1.28);
+				float wing_len = mix(1.28, 0.62, saturate(extra));
+				float span_t = saturate(w_dist / wing_len);
 				if (variant == 0)
 				{
 					// Exact Photo Match: Scarlet Red -> Sunny Yellow -> Fresh Green -> Sky Blue primary tips!

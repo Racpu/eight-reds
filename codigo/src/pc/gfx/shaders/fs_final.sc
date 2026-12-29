@@ -63,17 +63,19 @@ float shadow_at(vec3 p, bool on_caster)
 }
 
 // Soft 9-tap rotated PCF directional shadow lookup for outdoor architecture, cliffs, and bridges
-float sun_shadow_at(vec3 p, vec3 geo_n, vec2 frag_xy)
+// On characters (on_caster == true, e.g. Mario/enemies/birds), avoids faceted 2x2 dFdx/dFdy geo_n
+// normal jitter completely so curved faces, noses, ears, and gloves shade smoothly with ZERO blocky acne!
+float sun_shadow_at(vec3 p, vec3 geo_n, vec2 frag_xy, bool on_caster)
 {
 	vec3 s_dir = normalize(SUN);
-	float ndl = dot(geo_n, s_dir);
-	float sun_facing = smoothstep(0.02, 0.18, ndl);
+	float ndl = on_caster ? 1.0 : dot(geo_n, s_dir);
+	float sun_facing = on_caster ? 1.0 : smoothstep(0.02, 0.18, ndl);
 	if (sun_facing <= 0.001)
 	{
 		return 0.0;
 	}
-	// Normal offset + slope bias eliminates self-shadow acne on slopes and walls
-	vec3 sp = p + geo_n * 16.0;
+	// Architecture offsets along surface normal to stop wall self-acne; characters aren't in s_sun_shadow so offset smoothly toward the sun!
+	vec3 sp = on_caster ? (p + s_dir * 14.0) : (p + geo_n * 16.0);
 	vec3 s_right = normalize(cross(vec3(0.0, 1.0, 0.0), s_dir));
 	vec3 s_up = cross(s_dir, s_right);
 	float size = u_air.z;
@@ -88,20 +90,22 @@ float sun_shadow_at(vec3 p, vec3 geo_n, vec2 frag_xy)
 		return 0.0;
 	}
 	float my_z = dot(sp, s_dir) - origin_z + 16000.0;
-	float bias = 26.0 + 38.0 * (1.0 - saturate(ndl));
+	float bias = on_caster ? 44.0 : (26.0 + 38.0 * (1.0 - saturate(ndl)));
+	float feather = on_caster ? 56.0 : 36.0;
+	float pcf_rad = on_caster ? 3.0 : 2.4;
 	int end_i = int(size) - 1;
 	vec2 tc = (ndc * 0.5 + vec2_splat(0.5)) * size;
 	float ang0 = fract(52.9829189 * fract(dot(floor(frag_xy), vec2(0.06711056, 0.00583715)))) * 6.2831853;
 	float sum = 0.0;
 	for (int k = 0; k < 9; k++)
 	{
-		float r = sqrt((float(k) + 0.5) / 9.0) * 2.4;
+		float r = sqrt((float(k) + 0.5) / 9.0) * pcf_rad;
 		float a = ang0 + float(k) * 2.3999632;
 		ivec2 tap = clamp(ivec2(tc + vec2(cos(a), sin(a)) * r), ivec2(0, 0), ivec2(end_i, end_i));
 		float occ = texelFetch(s_sun_shadow, tap, 0).r;
 		if (occ > 1.0 && occ - my_z > bias)
 		{
-			sum += smoothstep(bias, bias + 36.0, occ - my_z);
+			sum += smoothstep(bias, bias + feather, occ - my_z);
 		}
 	}
 	return (sum / 9.0) * edge_fade * sun_facing * (1.0 - 0.55 * RAIN);
@@ -174,14 +178,14 @@ void main()
 	{
 		bool has_caster_sh = (u_air.w < 1.5 || u_air.w > 2.5);
 		bool has_sun_sh = (u_air.w > 1.5 && OPEN_SKY > 0.5);
+		bool on_caster = drawn.a < 0.02;
+		bool edge = false;
 		float shadow = 0.0;
 		if (has_caster_sh)
 		{
-			bool on_caster = drawn.a < 0.02;
 			float amount = on_caster ? 1.0 : drawn.a;
 			ivec2 caster_pixel = pixel;
 			ivec2 ground_pixel = pixel;
-			bool edge = false;
 			if (!on_caster && drawn.a < 0.95)
 			{
 				// The edge of a caster, or else water
@@ -227,13 +231,18 @@ void main()
 		}
 		if (has_sun_sh)
 		{
-			float world_sh = sun_shadow_at(world, geo_n, gl_FragCoord.xy) * 0.78;
+			bool is_char = on_caster || edge;
+			float world_sh = sun_shadow_at(world, geo_n, gl_FragCoord.xy, is_char) * (is_char ? 0.56 : 0.78);
 			shadow = max(shadow, world_sh);
 		}
-		// Sky-bounce indirect fill inside outdoor shadows (crisp sky blue on sunny days, neutral slate in rain)
+		// Sky-bounce indirect fill inside outdoor shadows (crisp sky blue on sunny days, cleaner warm-neutral on characters!)
 		vec3 shadow_tint = OPEN_SKY > 0.5
 			? mix(vec3(0.46, 0.54, 0.72), vec3(0.42, 0.44, 0.50), RAIN)
 			: vec3(0.42, 0.45, 0.54);
+		if (on_caster || edge)
+		{
+			shadow_tint = mix(shadow_tint, vec3(0.56, 0.58, 0.68), 0.35);
+		}
 		c *= mix(vec3_splat(1.0), shadow_tint, shadow * SHADE);
 	}
 	if (depth < 1.0)

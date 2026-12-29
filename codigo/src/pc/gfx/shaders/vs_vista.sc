@@ -25,13 +25,16 @@ void main()
 	vec3 world;
 	vec3 rot_n;
 	vec4 clip_pos;
+	vec4 out_leaf = vec4(i_data2.rgb, i_data3.w);
 	float extra_y = 0.0;
 
 	if (kind > 11.5)
 	{
-		// === LIVING 3D WILDLIFE: ODYSSEY BIRDS (kind 12.x) & NOCTURNAL BATS (kind 13.0) ===
-		// Rendered inside the main SM64 3D scene pass at silky 60 FPS with rigid shoulder-pivot wings & real 3D pitch!
-		bool is_bat = (kind > 12.5);
+		// === LIVING 3D WILDLIFE: ODYSSEY BIRDS (kind 12.x), NOCTURNAL BATS (kind 13.0) ===
+		// === & REAL DYNAMIC SHADOW PASS (kind 14.0 = bird shadow, kind 15.0 = bat shadow) ===
+		// Rendered at silky 60 FPS with rigid shoulder-pivot wings & real 3D pitch!
+		bool is_shadow = (kind > 13.5);
+		bool is_bat = is_shadow ? (kind > 14.5) : (kind > 12.5);
 		float scale = scale_xz;
 		float pitch = scale_y;       // i_data1.x: true 3D body pitch angle in radians (+up climb/flare, -down peck/dive!)
 		float bank = bob_amp;        // i_data1.z: aerodynamic roll angle into turns (rad)
@@ -48,31 +51,35 @@ void main()
 			}
 			else if (part > 2.5 && part < 3.5)
 			{
-				// === RIGID 3D SHOULDER-PIVOT WING ROTATION (NEVER stretches thin or looks transparent!) ===
+				// === RIGID 3D SHOULDER-PIVOT WING ROTATION (compact backward tuck when folded — NEVER clips ground!) ===
 				float side = (lp.x >= 0.0) ? 1.0 : -1.0;
 				vec3 piv = vec3(side * 0.34, 0.42, 0.04);
 				vec3 w = lp - piv;
 				float span = saturate(abs(w.x) / 1.32);
 
-				// 1. Open-flight flapping rotation around local +Z shoulder hinge (deep powerful strokes + natural rowing sweep!)
+				// Real birds bend their elbow & wrist when folding wings so the folded wing fits neatly along the flank!
+				w.x *= mix(1.0, 0.48, fold);
+				w.z *= mix(1.0, 0.72, fold);
+
+				// 1. Open-flight flapping rotation around local +Z shoulder hinge (deep powerful strokes!)
 				float flap_a = wing_ang * (0.90 + 0.28 * span);
-				// 2. Folded-wing resting rotation: smoothly tucks the thick rounded paddle snugly against the plump flank!
-				float z_rot = mix(flap_a, -1.24, fold) * side;
+				// 2. Folded-wing resting rotation: gentle -0.26 rad slant so wingtips stay high above the feet & floor!
+				float z_rot = mix(flap_a, -0.26, fold) * side;
 				float cz = cos(z_rot);
 				float sz = sin(z_rot);
 				vec3 wr = vec3(w.x * cz - w.y * sz, w.x * sz + w.y * cz, w.z);
 				vec3 nr = vec3(ln.x * cz - ln.y * sz, ln.x * sz + ln.y * cz, ln.z);
 
-				// Real bird rowing motion: wings sweep forward slightly on strong downstrokes and back on upstrokes!
-				float open_row = (1.0 - fold) * clamp(-wing_ang * 0.24, -0.26, 0.28);
-				float y_sweep = (fold * (-0.56) + open_row) * side;
+				// Real bird rowing motion in flight + clean BACKWARD sweep along plump flanks toward tail when folded!
+				float open_row = (1.0 - fold) * clamp(wing_ang * 0.22, -0.24, 0.24);
+				float y_sweep = (fold * 1.24 + open_row) * side;
 				float cs = cos(y_sweep);
 				float ss = sin(y_sweep);
 				vec3 ws = vec3(wr.x * cs + wr.z * ss, wr.y, -wr.x * ss + wr.z * cs);
 				vec3 ns = vec3(nr.x * cs + nr.z * ss, nr.y, -nr.x * ss + nr.z * cs);
 
-				// Pull shoulder pivot slightly inward along flank when tucked so wing hugs the chubby body seamlessly
-				vec3 piv_cur = piv + vec3(-side * 0.04 * fold, 0.03 * fold, -0.04 * fold);
+				// Pull shoulder pivot slightly inward & upward when tucked so folded wings hug the plump body seamlessly
+				vec3 piv_cur = piv + vec3(-side * 0.03 * fold, 0.04 * fold, 0.02 * fold);
 				lp = piv_cur + ws;
 				ln = normalize(ns + vec3(0.0, 1e-5, 0.0));
 			}
@@ -113,7 +120,7 @@ void main()
 				float sz = sin(z_rot);
 				vec3 wr = vec3(w.x * cz - w.y * sz, w.x * sz + w.y * cz, w.z);
 				vec3 nr = vec3(ln.x * cz - ln.y * sz, ln.x * sz + ln.y * cz, ln.z);
-				float y_sweep = fold * (-0.65) * side;
+				float y_sweep = fold * 0.65 * side;
 				float cs = cos(y_sweep);
 				float ss = sin(y_sweep);
 				vec3 ws = vec3(wr.x * cs + wr.z * ss, wr.y, -wr.x * ss + wr.z * cs);
@@ -136,6 +143,11 @@ void main()
 		float py = lp.y - 0.24;
 		vec3 pp = vec3(lp.x, py * cp + lp.z * sp + 0.24, -py * sp + lp.z * cp);
 		vec3 pn = vec3(ln.x, ln.y * cp + ln.z * sp, -ln.y * sp + ln.z * cp);
+		if (!is_bat && part > 2.5 && part < 3.5 && fold > 0.35)
+		{
+			// Guarantee folded wings NEVER clip into the ground even during deep pecking or hopping!
+			pp.y = max(pp.y, 0.14 * smoothstep(0.35, 0.70, fold));
+		}
 
 		// Apply aerodynamic banking roll around local forward axis (+Z), then scale & yaw into world space
 		float cb = cos(bank);
@@ -146,7 +158,19 @@ void main()
 		vec3 rot_pw = vec3(scaled_w.x * cy + scaled_w.z * sy, scaled_w.y, -scaled_w.x * sy + scaled_w.z * cy);
 		rot_n = normalize(vec3(bn.x * cy + bn.z * sy, bn.y, -bn.x * sy + bn.z * cy) + vec3(0.0, 1e-5, 0.0));
 		world = pos + rot_pw;
-		clip_pos = to_clip(world);
+		if (is_shadow)
+		{
+			float floor_y = i_data2.x;
+			float sh_op   = i_data2.y;
+			vec2 on_map = (world.xz - max(world.y - floor_y, 0.0) * LEAN - MAP_CENTER.xz) / MAP_SIZE;
+			float height = world.y - MAP_CENTER.y;
+			clip_pos = vec4(on_map.x, SCREEN_UP * on_map.y, saturate(0.5 - height / 20000.0), 1.0);
+			out_leaf = vec4(height, floor_y - MAP_CENTER.y, sh_op, 1.0);
+		}
+		else
+		{
+			clip_pos = to_clip(world);
+		}
 	}
 	else
 	{
@@ -201,6 +225,6 @@ void main()
 	v_world = vec4(world, part);
 	v_direction = vec4(lp, length(world - CAMERA));
 	v_facing = vec4(rot_n, kind);
-	v_leaf = vec4(i_data2.rgb, i_data3.w);
+	v_leaf = out_leaf;
 	v_light = vec4(i_data3.rgb, extra_y);
 }

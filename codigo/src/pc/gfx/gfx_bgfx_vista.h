@@ -1545,6 +1545,11 @@ static struct {
     float soundCooldown;
 } sPerches;
 
+static struct VistaInstance sBirdShadows[128];
+static struct VistaInstance sBatShadows[64];
+static int sNumBirdShadows = 0;
+static int sNumBatShadows = 0;
+
 static uint32_t wildlife_hash(uint32_t x) {
     x ^= x >> 16;
     x *= 0x7feb352du;
@@ -1880,6 +1885,8 @@ static void wildlife_start_takeoff(struct WildlifePerch *p, const float player[3
 static void draw_wildlife(void) {
     const struct SceneEffects *scene = &gSceneEffects;
     const struct SceneDay *day = &scene->day;
+    sNumBirdShadows = 0;
+    sNumBatShadows = 0;
     if (!sVista.ready || !scene->valid || scene->underwater || !scene->open_sky) {
         return;
     }
@@ -2352,6 +2359,38 @@ static void draw_wildlife(void) {
                            p->colorA[0], p->colorA[1], p->colorA[2], p->foldAmt);
             }
         }
+
+        // Cache real dynamic sun-aligned shadow instance (flaps & hops in sync with the bird/bat!)
+        if (configShadows && vis > 0.05f) {
+            float floorY = p->home[1];
+            if (p->spotKind == 2 || p->state >= PERCH_TAKEOFF) {
+                float gy = floorY;
+                if (wildlife_ground_y(scene, p->pos[0], p->pos[2], &gy) && gy <= p->pos[1] + 24.0f) {
+                    floorY = gy;
+                }
+            }
+            if (floorY > p->pos[1]) {
+                floorY = p->pos[1];
+            }
+            float above = p->pos[1] - floorY;
+            if (above < 950.0f) {
+                float altFade = 1.0f - fminf(fmaxf((above - 120.0f) / 830.0f, 0.0f), 1.0f);
+                float shOp = 0.88f * altFade * vis;
+                if (shOp > 0.02f) {
+                    if (p->isBat) {
+                        if (sNumBatShadows < 64) {
+                            vista_push(sBatShadows, &sNumBatShadows, p->pos[0], p->pos[1], p->pos[2], scOut, p->pitch, p->yaw, p->bank, p->wingAngle,
+                                       floorY, shOp, 0.0f, 15.0f, 0.0f, 0.0f, 0.0f, p->foldAmt);
+                        }
+                    } else {
+                        if (sNumBirdShadows < 128) {
+                            vista_push(sBirdShadows, &sNumBirdShadows, p->pos[0], p->pos[1], p->pos[2], scOut, p->pitch, p->yaw, p->bank, p->wingAngle,
+                                       floorY, shOp, 0.0f, 14.0f, 0.0f, 0.0f, 0.0f, p->foldAmt);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // === PART B: DISTANT SOARING ODYSSEY BIRD FLOCKS (CLEAN, FAR OUT OVER HORIZON & OCEAN!) ===
@@ -2478,4 +2517,18 @@ static void draw_wildlife(void) {
         | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_MSAA;
     submit_vista_mesh_state(VISTA_MESH_BIRD, birds, nBirds, u, wildlifeState);
     submit_vista_mesh_state(VISTA_MESH_BAT,  bats,  nBats,  u, wildlifeState);
+}
+
+static bool wildlife_has_shadows(void) {
+    return sVista.ready && configShadows && (sNumBirdShadows > 0 || sNumBatShadows > 0);
+}
+
+static void draw_wildlife_shadows(void) {
+    if (!wildlife_has_shadows()) {
+        return;
+    }
+    const float zeroU[8][4] = { { 0 } };
+    const uint64_t shadowState = WRITE_COLOR | BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LESS;
+    submit_vista_mesh_state(VISTA_MESH_BIRD, sBirdShadows, sNumBirdShadows, zeroU, shadowState);
+    submit_vista_mesh_state(VISTA_MESH_BAT,  sBatShadows,  sNumBatShadows,  zeroU, shadowState);
 }
