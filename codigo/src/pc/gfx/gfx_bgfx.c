@@ -892,6 +892,16 @@ static void set_material(const struct HdMaterial *material) {
     values[3][3] = world_up[2];
     // Moving objects (like tilting wooden bridges) and slatted wooden planks do not hold standing puddles,
     // though they still receive wet sheen and downhill water runoff when tilted or rained on.
+    if (gSceneEffects.open_sky) {
+        mirrored_sky(values[5]);
+    }
+    const bool is_snow_surface = (texture->ground == GROUND_SNOW || texture->lawn == 5);
+    if (is_snow_surface) {
+        values[5][3] = gSceneEffects.snow > 0.0f ? gSceneEffects.snow : 0.85f;
+    } else if (gSceneEffects.open_sky && gSceneEffects.snow > 0.0f && material->mode != 4) {
+        // Negative flag tells material.sh this non-snow cliff/roof sits in a snow level (natural snow dusting on ledges!)
+        values[5][3] = -gSceneEffects.snow;
+    }
     if (gSceneEffects.open_sky && material->mode != 4 && sScene.caster == 0) {
         const bool soil = texture->ground == GROUND_GRASS || texture->ground == GROUND_EARTH
                           || (texture->ground == GROUND_UNKNOWN && material == texture->overgrown);
@@ -902,7 +912,6 @@ static void set_material(const struct HdMaterial *material) {
         values[4][2] = gSceneEffects.chosen_pools;
         values[4][3] = gSceneEffects.puddles;
         if (values[4][0] > 0.0f || values[4][1] > 0.0f || values[4][3] > 0.0f || gSceneEffects.wetness > 0.0f) {
-            mirrored_sky(values[5]);
             for (int i = 0; i < 2; i++) {
                 values[6][i] = gSceneEffects.camera[2 * i];
                 values[6][2 + i] = gSceneEffects.day.light_from[2 * i];
@@ -1099,9 +1108,10 @@ static void gfx_bgfx_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t 
                 // Sculpted 3D visible above-grass rock/pebble clusters across the whole level
                 draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, true, detail + 20);
             }
-        } else {
-            // Desert sand (lawn 4 -> 3), Snow (lawn 5 -> 4), Mountain ground (lawn 6 -> 5): sculpted 3D biome rocks/crystals
-            const int biome = own->lawn == 4 ? 3 : own->lawn == 5 ? 4 : 5;
+        } else if (own->lawn == 4 || own->lawn == 6) {
+            // Desert sand (lawn 4 -> 3) & Mountain ground (lawn 6 -> 5): sculpted 3D biome rocks
+            // Snow surfaces (lawn 5) stay completely clean powdery snow (no rocks or ice spikes!)
+            const int biome = own->lawn == 4 ? 3 : 5;
             draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, true, biome + 20);
         }
     }

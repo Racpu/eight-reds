@@ -459,18 +459,25 @@ bool other_at(inout Particle o, uint n, vec4 r, vec4 q)
 	}
 	else if (layer == LAYER_SNOW)
 	{
-		float flutter = 0.6 + 1.1 * q.x;
-		float swing = 6.0 + 13.0 * q.y;
+		// Multi-scale realistic snow: fine airy powder motes + delicate tumbling 6-point ice crystals with helical wind drift
+		float flutter = 0.55 + 1.15 * q.x;
+		float swing = 8.0 + 18.0 * q.y;
 		o.p = in_box(r.xyz, travel);
-		o.p += vec3(sin(NOW * flutter + r.w * 6.28), 0.35 * sin(NOW * flutter * 1.7 + q.z * 6.28), cos(NOW * flutter * 0.83 + q.w * 6.28)) * swing;
-		o.width = BOX_SIZE > 3000.0 ? 4.0 + 4.0 * r.w : 1.7 + 3.4 * r.w * r.w * r.w + 1.1 * q.z;
-		float angle = q.w * 6.28 + NOW * (q.x - 0.5) * 2.0;
+		o.p += vec3(sin(NOW * flutter + r.w * 6.28) + 0.35 * cos(NOW * flutter * 0.55 + q.y * 6.28),
+		            0.32 * sin(NOW * flutter * 1.6 + q.z * 6.28),
+		            cos(NOW * flutter * 0.83 + q.w * 6.28)) * swing;
+		float flake_size = BOX_SIZE > 3000.0
+			? (2.6 + 3.4 * r.w * r.w)
+			: (1.05 + 2.95 * r.w * r.w * r.w + 0.75 * q.z);
+		o.width = flake_size;
+		float angle = q.w * 6.28 + NOW * (q.x - 0.5) * 2.6;
 		vec3 x = o.right * cos(angle) + o.up * sin(angle);
 		vec3 y = o.up * cos(angle) - o.right * sin(angle);
 		o.right = x;
 		o.up = y;
-		o.color = mix(vec3(0.90, 0.94, 1.0), vec3_splat(1.0), q.z) * LIGHT;
-		o.alpha = 0.92;
+		float glint = 0.88 + 0.20 * pow(0.5 + 0.5 * sin(NOW * (2.5 + 3.0 * q.x) + r.w * 19.0), 4.0);
+		o.color = mix(vec3(0.86, 0.93, 1.0), vec3(1.0, 1.0, 1.0), q.z) * LIGHT * glint;
+		o.alpha = (0.58 + 0.34 * smoothstep(0.1, 0.85, r.w)) * smoothstep(38.0, 145.0, in_front(o.p));
 		o.shape = SHAPE_FLAKE;
 		o.extra.x = r.w;
 		o.lands = true;

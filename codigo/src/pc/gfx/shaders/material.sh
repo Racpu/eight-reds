@@ -29,6 +29,7 @@ uniform vec4 u_material[7]; // Repeat (2), mode, relief; wetness, time, metal, r
 #define CHOSEN    u_material[4].z
 #define RAW_PUDDLES u_material[4].w
 #define SKY       u_material[5].rgb
+#define SNOW_MAT  u_material[5].w
 #define EYE       u_material[6].xy
 #define TRUE_SUN  u_material[6].zw
 #define MAPPING0  u_parts[1].y
@@ -727,7 +728,8 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 	{
 		float hemi = 0.5 + 0.5 * dot(bumped, world_up);
 		float shadow_side = 1.0 - saturate(dot(bumped, sun));
-		vec3 sky_norm = SKY / max(max(SKY.r, max(SKY.g, SKY.b)), 0.15);
+		float sky_max = max(SKY.r, max(SKY.g, SKY.b));
+		vec3 sky_norm = sky_max > 0.05 ? (SKY / max(sky_max, 0.15)) : vec3(0.84, 0.92, 1.04);
 		vec3 sky_bounce = mix(vec3(0.84, 0.92, 1.06), sky_norm * 1.04, 0.55);
 		vec3 ground_bounce = mix(vec3(1.04, 0.96, 0.82), vec3(0.92, 1.02, 0.80), smoothstep(0.02, 0.25, made.color.g - made.color.r));
 		vec3 hemi_tint = mix(ground_bounce, sky_bounce, hemi);
@@ -755,20 +757,69 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 		float hall_band = 0.62 + 0.38 * smoothstep(-0.1, 0.75, g_refl.y);
 		made.shine = GLOSS0 * l.hollow * (0.58 * pow(facing, 56.0) + 0.36 * glancing * hall_band) * mix(vec3(1.0, 0.98, 0.93), SKY, 0.32);
 	}
-	// Crisp icy crystalline sheen & Mario Odyssey-style sunlit diamond snow micro-sparkles (CCM, SL)
+	// Realistic alpine snow shading: wind-carved sastrugi drifts, glacial-blue subsurface scattering,
+	// velvety powder rim glow, crisp view-dependent diamond ice sparkles, and natural snow dusting on winter ledges!
+	BRANCH
+	if (SNOW_MAT > 0.01 && WETNESS < 0.1 && mud < 0.1)
 	{
-		float snow_bright = min(made.color.r, min(made.color.g, made.color.b));
-		float cool_ice = smoothstep(0.62, 0.86, snow_bright) * smoothstep(-0.02, 0.08, made.color.b - made.color.r + 0.05) * smoothstep(0.35, 0.85, level_up);
-		if (cool_ice > 0.05 && WETNESS < 0.1 && mud < 0.1)
+		float snow_str = saturate(SNOW_MAT);
+		float flat_snow = smoothstep(0.28, 0.78, level_up);
+		// Wind-sculpted snowdrift ripples (sastrugi) gently modulating snow slopes & crests
+		vec2 drift_uv = vec2(p.x * 0.0085 + p.z * 0.0032, p.z * 0.022 - p.x * 0.0085);
+		float drift_w = noise3(vec3(drift_uv, 4.0)) * 0.62 + noise3(vec3(drift_uv * 2.4 + vec2(3.1, 7.4), 11.0)) * 0.38;
+		float drift_dx = noise3(vec3(drift_uv + vec2(0.08, 0.0), 4.0)) - noise3(vec3(drift_uv - vec2(0.08, 0.0), 4.0));
+		float drift_dz = noise3(vec3(drift_uv + vec2(0.0, 0.08), 4.0)) - noise3(vec3(drift_uv - vec2(0.0, 0.08), 4.0));
+		vec3 snow_n = normalize(bumped + vec3(drift_dx, 0.0, drift_dz) * (0.55 * flat_snow));
+
+		float snow_sun = saturate(dot(snow_n, sun));
+		float snow_view = saturate(dot(snow_n, view));
+		float snow_half = saturate(dot(snow_n, halfway));
+
+		// Pure crisp alpine white in sunlight + cool glacial azure subsurface scattering in crevices & shade
+		float lum = dot(made.color, vec3(0.30, 0.59, 0.11));
+		float powder_val = clamp(0.76 + 0.24 * lum + 0.08 * (drift_w - 0.5), 0.70, 1.04);
+		vec3 sunlit_snow = vec3(0.96, 0.985, 1.03) * powder_val;
+		vec3 sss_blue = vec3(0.66, 0.82, 1.02) * (0.82 + 0.22 * lum);
+		float sss_amt = saturate((1.0 - snow_sun) * 0.62 + (1.0 - l.hollow) * 0.42 + (0.55 - drift_w) * 0.22);
+		vec3 alpine = mix(sunlit_snow, sss_blue, sss_amt * 0.65);
+		// Soft powdery velvet grazing rim (real snow back/forward scatters softly along crests)
+		float velvet = pow(1.0 - snow_view, 2.4) * (0.28 + 0.72 * snow_sun);
+		alpine = mix(alpine, vec3(0.98, 0.995, 1.04), velvet * 0.32);
+		made.color = mix(made.color, alpine, (0.62 + 0.24 * flat_snow) * snow_str);
+
+		// View-dependent sunlit diamond micro-sparkles (quantized 3D ice crystal facets!)
+		float near_glint = saturate(1.7 - away / 1550.0);
+		vec3 cell1 = floor(p * 0.42);
+		vec3 cell2 = floor(p * 0.88 + vec3_splat(37.0));
+		float h1a = hash1(cell1);
+		float h1b = hash1(cell1 + vec3(19.3, 47.1, 11.7));
+		float h1c = hash1(cell1 + vec3(71.9, 13.4, 53.2));
+		vec3 facet1 = normalize(snow_n + (vec3(h1a, h1b, h1c) - vec3_splat(0.5)) * 1.45);
+		float g1 = pow(saturate(dot(facet1, halfway)), 92.0) * smoothstep(0.68, 0.94, hash1(cell1 + vec3_splat(91.0)));
+
+		float h2a = hash1(cell2);
+		float h2b = hash1(cell2 + vec3(31.7, 17.2, 61.9));
+		float h2c = hash1(cell2 + vec3(5.3, 83.1, 29.4));
+		vec3 facet2 = normalize(snow_n + (vec3(h2a, h2b, h2c) - vec3_splat(0.5)) * 1.55);
+		float g2 = pow(saturate(dot(facet2, halfway)), 110.0) * smoothstep(0.62, 0.92, hash1(cell2 + vec3_splat(43.0)));
+
+		float glint = saturate(g1 * 1.35 + g2 * 1.10) * near_glint * (0.28 + 0.72 * snow_sun);
+		float soft_sheen = (0.14 * pow(snow_half, 28.0) + 0.16 * pow(1.0 - snow_view, 3.2)) * (0.4 + 0.6 * snow_sun);
+		vec3 crystal_col = mix(vec3(0.84, 0.95, 1.0), vec3(1.0, 1.0, 1.0), smoothstep(0.2, 0.8, glint));
+		made.shine += (soft_sheen * vec3(0.86, 0.94, 1.0) + glint * 1.15 * crystal_col) * snow_str;
+	}
+	else if (SNOW_MAT < -0.01 && WETNESS < 0.1 && mud < 0.1)
+	{
+		// Natural fresh snow dusting settling onto upward-facing rock cliff shelves, roofs & fences in snow levels
+		float winter = saturate(-SNOW_MAT);
+		float ledge_noise = noise3(p / 95.0) * 0.55 + noise3(p / 32.0 + vec3_splat(13.0)) * 0.45;
+		float dust_mask = smoothstep(0.54, 0.84, level_up + (l.height - 0.5) * 0.24 + (ledge_noise - 0.5) * 0.28) * winter;
+		if (dust_mask > 0.01)
 		{
-			float near_glint = saturate(1.8 - away / 1400.0);
-			float s1 = noise3(p * 0.24 + view * 9.5);
-			float s2 = noise3(p * 0.46 - view * 13.0 + vec3_splat(17.0));
-			float glint_pin = smoothstep(0.76, 0.93, s1 * s2 * 1.45) * near_glint;
-			float sun_face = smoothstep(0.15, 0.78, dot(bumped, sun));
-			float ice_spec = 0.24 * pow(facing, 42.0) + 0.20 * glancing + 0.88 * glint_pin * (0.35 + 0.65 * sun_face);
-			vec3 spark_col = mix(vec3(0.84, 0.93, 1.0), vec3(1.0, 0.99, 0.96), glint_pin);
-			made.shine += cool_ice * ice_spec * mix(spark_col, SKY, 0.32 * (1.0 - glint_pin)) * (1.0 - 0.5 * porous);
+			float s_sun = saturate(dot(bumped, sun));
+			vec3 frost = mix(vec3(0.76, 0.86, 0.98), vec3(0.95, 0.98, 1.02), 0.35 + 0.65 * s_sun);
+			made.color = mix(made.color, frost, dust_mask * 0.72);
+			made.shine += dust_mask * 0.12 * pow(1.0 - saturate(dot(bumped, view)), 3.0) * vec3(0.88, 0.95, 1.0);
 		}
 	}
 	if (WETNESS > 0.0)

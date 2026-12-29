@@ -33,10 +33,16 @@ void main()
 	}
 	else if (shape == int(SHAPE_FLAKE))
 	{
-		// Soft, with six short arms
-		float angle = atan2(uv.y, uv.x);
-		float edge = 0.88 + 0.08 * cos(angle * 6.0 + extra.x * 20.0) + 0.04 * cos(angle * 2.0 - extra.x * 31.0);
-		alpha *= falls(edge * 0.30, edge, d);
+		// Delicate 6-pointed crystalline snowflake with soft powdery halo (never uniform flat blobs)
+		float angle = atan2(uv.y, uv.x) + extra.x * 6.2832;
+		float arm = pow(0.5 + 0.5 * cos(angle * 6.0), 2.2);
+		float branch = 0.5 + 0.5 * cos(angle * 12.0 + d * 8.0);
+		float edge = 0.62 + 0.28 * arm + 0.08 * branch * smoothstep(0.25, 0.75, d);
+		float crystal = falls(edge * 0.22, edge, d);
+		float halo = falls(0.15, 0.95, d) * 0.38;
+		float core = falls(0.05, 0.32, d);
+		color = mix(color, vec3(1.0, 1.0, 1.0), core * 0.55);
+		alpha *= saturate(crystal * 0.85 + halo);
 	}
 	else if (shape == int(SHAPE_CLOUD))
 	{

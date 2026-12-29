@@ -146,9 +146,9 @@ static void draw_particles(void) {
             draw_particle_layer(LAYER_RAIN_SPLASH, 9600 * amount, 2048, 1024, 1.0f);
             break;
         case SCENE_WEATHER_SNOW:
-            draw_particle_layer(LAYER_SNOW, 9000 * amount, 8192, 4096, 1.0f);
-            draw_particle_layer(LAYER_DRIFT, 520, 4096, 1024, blow * blow);
-            draw_particle_layer(LAYER_SNOW, 10000 * amount, 2048, 1024, 1.0f);
+            draw_particle_layer(LAYER_SNOW, 9500 * amount, 8192, 4096, 1.0f);
+            draw_particle_layer(LAYER_DRIFT, 760, 4096, 1024, 0.28f + 0.72f * blow * blow);
+            draw_particle_layer(LAYER_SNOW, 11000 * amount, 2048, 1024, 1.0f);
             break;
         case SCENE_WEATHER_SAND:
             draw_particle_layer(LAYER_DUST, 70, 4096, 1024, amount);
