@@ -651,7 +651,7 @@ static void submit_vista_mesh(enum VistaMeshId id, const struct VistaInstance *l
     bgfx_set_index_buffer(m->ib, 0, m->num_indices);
     set_scene_uniforms();
     bgfx_set_uniform(sVista.uniform, u, 6);
-    bgfx_set_state(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_CULL_CCW | BGFX_STATE_MSAA, 0);
+    bgfx_set_state(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_CULL_CW | BGFX_STATE_MSAA, 0);
     bgfx_submit(sView, sVista.program, 0, BGFX_DISCARD_ALL);
 }
 
@@ -742,13 +742,13 @@ static void draw_world_beyond(const float sky_u[13][4]) {
             float sY   = (biome == 1 ? 4250.0f : 3400.0f) + 950.0f * (0.5f + 0.5f * cosf((float) k * 2.9f));
             float baseY = biome == 1 ? -520.0f : -1300.0f;
             float v = 0.5f + 0.5f * sinf((float) k * 2.3f);
-            // Natural olive-emerald meadow grass (harmonizes with Peach's Castle Grounds!)
+            // Natural lush Castle-harmonized meadow grass (seamless transition from Castle Grounds perimeter!)
             vista_push(foothills, &nFoot, cosf(a) * dist, baseY, sinf(a) * dist, sXZ, sY, a + 0.4f, 0.0f, 0.0f,
-                       0.21f + 0.05f * v, 0.45f + 0.06f * v, 0.16f + 0.04f * v, 7,
-                       0.36f, 0.31f, 0.23f, 0.0f);
+                       0.19f + 0.05f * v, 0.50f + 0.06f * v, 0.12f + 0.03f * v, 7,
+                       0.34f, 0.30f, 0.22f, 0.0f);
         }
 
-        // 3. Grounded Toad Town Village Clusters (anchored mathematically onto real foothill crests/shoulders!)
+        // 3. Grounded Toad Town Village Clusters (anchored mathematically onto gentle foothill crests!)
         static const float toadCols[4][3] = {
             { 0.78f, 0.22f, 0.20f }, // Tasteful storybook crimson
             { 0.22f, 0.46f, 0.76f }, // Soft storybook cerulean blue
@@ -760,8 +760,8 @@ static void draw_world_beyond(const float sky_u[13][4]) {
         static const int villageHillsOther[2]  = { 2, 9 };
         const int *vHills = (biome == 1) ? villageHillsCastle : villageHillsOther;
         const int nClusters = (biome == 1) ? 3 : 2;
-        static const float cOffX[3] = { -0.04f,  0.18f, -0.19f };
-        static const float cOffZ[3] = {  0.02f, -0.10f,  0.11f };
+        static const float cOffX[3] = { -0.02f,  0.12f, -0.13f };
+        static const float cOffZ[3] = {  0.01f, -0.06f,  0.07f };
         for (int c = 0; c < nClusters; c++) {
             int hi = vHills[c];
             if (hi >= nFoot) {
@@ -772,11 +772,11 @@ static void draw_world_beyond(const float sky_u[13][4]) {
             for (int h = 0; h < housesInHamlet; h++) {
                 float wx, wy, wz;
                 foothill_point_world(hill, cOffX[h], cOffZ[h], &wx, &wy, &wz);
-                float sc = 560.0f + 85.0f * (float) ((c + h) % 3);
+                float sc = 470.0f + 65.0f * (float) ((c + h) % 3);
                 // Face gently toward the Castle valley center (0, 0)
                 float faceYaw = atan2f(-wx, -wz) + 0.35f * (float) (h - 1);
                 const float *tc = toadCols[(c * 3 + h) % 4];
-                vista_push(houses, &nHouses, wx, wy - sc * 0.06f, wz, sc, sc, faceYaw, 0.0f, 0.0f,
+                vista_push(houses, &nHouses, wx, wy - sc * 0.14f, wz, sc, sc, faceYaw, 0.0f, 0.0f,
                            tc[0], tc[1], tc[2], 1, 0.96f, 0.94f, 0.90f, (float) (c * 3 + h));
             }
         }
@@ -793,11 +793,11 @@ static void draw_world_beyond(const float sky_u[13][4]) {
             }
             const struct VistaInstance *hill = &foothills[hi];
             float wx, wy, wz;
-            foothill_point_world(hill, 0.04f, -0.03f, &wx, &wy, &wz);
-            float sc = 650.0f + 100.0f * (float) (k & 1);
+            foothill_point_world(hill, 0.02f, -0.02f, &wx, &wy, &wz);
+            float sc = 560.0f + 85.0f * (float) (k & 1);
             bool redRoof = (k % 2 == 0);
             float faceYaw = atan2f(-wx, -wz);
-            vista_push(towers, &nTowers, wx, wy - sc * 0.08f, wz, sc, sc * 1.18f, faceYaw, 0.0f, 0.0f,
+            vista_push(towers, &nTowers, wx, wy - sc * 0.14f, wz, sc, sc * 1.18f, faceYaw, 0.0f, 0.0f,
                        redRoof ? 0.74f : 0.24f, redRoof ? 0.25f : 0.44f, redRoof ? 0.22f : 0.74f, 2,
                        0.94f, 0.80f, 0.32f, 0.0f);
         }

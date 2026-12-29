@@ -59,9 +59,10 @@ void main()
 	float hemi = 0.5 + 0.5 * n.y;
 	float rim = pow(1.0 - saturate(dot(n, view_dir)), 3.2) * saturate(dot(ray, sun_dir) * 0.5 + 0.5);
 
-	// World-space organic multi-scale noise (completely avoids repetitive UV/dome stripes!)
-	float fbm_macro = vista_fbm(world.xz * 0.00018);
-	float fbm_fine  = vista_fbm(world.xz * 0.00072 + vec2(world.y * 0.00035, -world.y * 0.00025));
+	// World-space organic multi-scale noise (adds crisp distant meadow, tree-tuft & rock-face texture!)
+	float fbm_macro  = vista_fbm(world.xz * 0.00018);
+	float fbm_fine   = vista_fbm(world.xz * 0.00078 + vec2(world.y * 0.00035, -world.y * 0.00025));
+	float fbm_detail = vista_fbm(world.xz * 0.0028 + vec2(-world.y * 0.0008, world.y * 0.0006));
 
 	vec3 albedo = primary;
 	float emissive = 0.0;
@@ -71,43 +72,44 @@ void main()
 
 	if (kind == 0)
 	{
-		// === FAR SCULPTED ALPINE MOUNTAINS (rock faces, tree-line valleys & organic wind-blown snow) ===
+		// === FAR SCULPTED ALPINE MOUNTAINS (craggy rock ribs, pine valleys & wind-sculpted snow) ===
 		float elev = saturate(lp.y);
-		float slope_flat = smoothstep(0.30, 0.74, n.y); // flat ledges vs steep granite cliffs
-		// Lower wooded/tundra slopes -> exposed stratified alpine granite rock
-		float rock_strata = 0.84 + 0.16 * sin(world.y * 0.0065 + fbm_macro * 5.0);
-		vec3 cliff_col = accent * rock_strata * mix(0.80, 1.12, fbm_fine);
-		vec3 forest_col = primary * mix(0.76, 1.14, fbm_fine);
-		// Steep faces expose rocky crags; gentler lower slopes hold alpine pines & meadows
-		float tree_line = (1.0 - smoothstep(0.28, 0.68, elev + (fbm_macro - 0.5) * 0.18)) * smoothstep(0.28, 0.62, n.y);
+		float slope_flat = smoothstep(0.34, 0.78, n.y);
+		// Stratified alpine granite with dramatic dark rock gullies & crevices
+		float rock_strata = 0.78 + 0.22 * sin(world.y * 0.0075 + fbm_macro * 5.5);
+		vec3 cliff_col = accent * rock_strata * mix(0.72, 1.14, fbm_fine * 0.65 + fbm_detail * 0.35);
+		vec3 forest_col = primary * mix(0.68, 1.16, fbm_detail * 0.55 + fbm_fine * 0.45);
+		// Wooded pine tree-line along lower third, craggy bare rock cliffs above
+		float tree_line = (1.0 - smoothstep(0.22, 0.56, elev + (fbm_macro - 0.5) * 0.20)) * smoothstep(0.28, 0.64, n.y);
 		albedo = mix(cliff_col, forest_col, tree_line);
 
-		// Organic alpine snow accumulation ONLY on high crests & upward-facing ledges (never a painted horizontal line!)
+		// Organic wind-blown snow on upper crests & ledges (steep granite cliffs show dark ribs through the snow!)
 		float snow_strength = max(extra, snows * 1.45);
 		if (snow_strength > 0.05)
 		{
-			float snow_line = (snow_strength > 1.5) ? 0.18 : mix(0.68, 0.44, saturate(snow_strength));
-			float drift = (fbm_macro - 0.5) * 0.22 + (fbm_fine - 0.5) * 0.10;
-			float height_snow = smoothstep(snow_line + drift - 0.09, snow_line + drift + 0.11, elev);
-			// Steep rock cliffs shed snow, leaving dramatic dark rock ribs through the snow cap!
-			float ledge_snow = smoothstep(0.24, 0.66, n.y + (fbm_fine - 0.5) * 0.18);
-			float snow_mask = saturate(height_snow * mix(ledge_snow, 1.0, smoothstep(0.84, 0.98, elev)));
-			vec3 snow_col = mix(vec3(0.82, 0.88, 0.95), vec3(0.95, 0.97, 1.0), slope_flat);
+			float snow_line = (snow_strength > 1.5) ? 0.22 : mix(0.74, 0.54, saturate(snow_strength));
+			float drift = (fbm_macro - 0.5) * 0.24 + (fbm_fine - 0.5) * 0.12;
+			float height_snow = smoothstep(snow_line + drift - 0.08, snow_line + drift + 0.12, elev);
+			float ledge_snow = smoothstep(0.42, 0.76, n.y + (fbm_detail - 0.5) * 0.22);
+			float snow_mask = saturate(height_snow * mix(ledge_snow, 1.0, smoothstep(0.88, 0.99, elev)));
+			// Subtle cool blue-white snow shadow contrast so peaks read as sculpted 3D alpine rock, not flat paper!
+			vec3 snow_col = mix(vec3(0.76, 0.84, 0.94), vec3(0.96, 0.98, 1.0), slope_flat * 0.6 + fbm_detail * 0.4);
 			albedo = mix(albedo, snow_col, snow_mask);
 			spec = snow_mask * 0.14;
 		}
 	}
 	else if (kind == 7)
 	{
-		// === ROLLING EMERALD FOOTHILLS (natural Castle-matched grass + dappled wooded groves) ===
+		// === ROLLING EMERALD FOOTHILLS (textured Castle-matched grass + dappled distant woodland groves) ===
 		float elev = saturate(lp.y);
-		float grove = smoothstep(0.42, 0.72, fbm_macro * 0.72 + fbm_fine * 0.28);
-		vec3 meadow = mix(primary * 0.88, primary * 1.12, elev * 0.6 + fbm_fine * 0.4);
-		vec3 woods  = primary * vec3(0.64, 0.78, 0.66) * (0.85 + 0.30 * fbm_fine);
-		albedo = mix(meadow, woods, grove * 0.62);
-		// Subtle warm earth/rock peeking on steeper sides
-		float steep = 1.0 - smoothstep(0.48, 0.80, n.y);
-		albedo = mix(albedo, accent * (0.85 + 0.25 * fbm_fine), steep * 0.38);
+		float grove = smoothstep(0.40, 0.68, fbm_macro * 0.60 + fbm_fine * 0.40);
+		float grass_grain = 0.86 + 0.28 * fbm_detail;
+		vec3 meadow = mix(primary * 0.86, primary * 1.14, elev * 0.45 + fbm_fine * 0.55) * grass_grain;
+		vec3 woods  = primary * vec3(0.58, 0.76, 0.62) * (0.76 + 0.48 * fbm_detail);
+		albedo = mix(meadow, woods, grove * 0.58);
+		// Subtle warm earth/stone peeking on steeper hillsides
+		float steep = 1.0 - smoothstep(0.52, 0.82, n.y);
+		albedo = mix(albedo, accent * (0.82 + 0.30 * fbm_detail), steep * 0.32);
 		// Frost & snow blanket in winter biomes or snowy weather
 		float winter = max(saturate(extra - 0.5), snows * 0.85);
 		if (winter > 0.05)
@@ -122,11 +124,13 @@ void main()
 		// === GROUNDED TOAD TOWN MUSHROOM HOUSE ===
 		if (part == 0)
 		{
-			// Grounded mossy cobblestone plinth at base (lp.y < 0.09) -> warm cream stucco plaster wall
+			// Submerged base (lp.y < 0.02) blends into hill grass -> subtle mossy stone lip -> warm cream stucco wall
 			float stone_pat = 0.88 + 0.12 * sin(lp.y * 42.0) * cos(atan2(lp.z, lp.x) * 10.0);
-			vec3 plinth = vec3(0.56, 0.54, 0.50) * stone_pat;
+			vec3 turf_blend = vec3(0.20, 0.48, 0.14) * (0.88 + 0.20 * fbm_detail);
+			vec3 plinth = vec3(0.54, 0.53, 0.48) * stone_pat;
 			vec3 plaster = vec3(0.93, 0.89, 0.80) * (0.94 + 0.06 * fbm_fine);
-			albedo = mix(plinth, plaster, smoothstep(0.05, 0.13, lp.y));
+			vec3 base_col = mix(turf_blend, plinth, smoothstep(-0.08, 0.04, lp.y));
+			albedo = mix(base_col, plaster, smoothstep(0.08, 0.15, lp.y));
 		}
 		else if (part == 1)
 		{
@@ -358,12 +362,12 @@ void main()
 	storm_atmo *= mix(0.82, 0.94, snows);
 	vec3 atmo_col = mix(sky_grad, storm_atmo, saturate(storm * 0.90));
 
-	// Physically-inspired exponential aerial fog (crisp & gentle in sun, moody & thick in rain/snow!)
-	float fog_scale = mix(64000.0, 23500.0, saturate(storm * 0.92 + wetness * 0.25 + snows * 0.35));
-	float d_fog = 1.0 - exp(-max(dist - 8500.0, 0.0) / fog_scale);
+	// Physically-inspired exponential aerial fog (seamless transition from Castle lawn -> hills -> far peaks!)
+	float fog_scale = mix(82000.0, 24000.0, saturate(storm * 0.92 + wetness * 0.25 + snows * 0.35));
+	float d_fog = 1.0 - exp(-max(dist - 14500.0, 0.0) / fog_scale);
 	// Slightly denser aerial perspective near the ground, clearer high up
-	float height_att = mix(1.12, 0.76, smoothstep(0.0, 0.22, ray_el));
-	float fog_amt = saturate(d_fog * height_att * mix(0.74, 0.94, storm));
+	float height_att = mix(1.08, 0.76, smoothstep(0.0, 0.22, ray_el));
+	float fog_amt = saturate(d_fog * height_att * mix(0.68, 0.94, storm));
 
 	// Soft animated valley mist hugging mountain bases + low rain-clouds curling around peaks in storms!
 	float mist_drift = vista_fbm(world.xz * 0.00011 + vec2(sky_time * 0.009, -sky_time * 0.006));
