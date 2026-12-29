@@ -48,16 +48,16 @@ void main()
 			float flap_env = mix(1.0, smoothstep(-0.32, 0.28, glide_cyc), glide_ratio) * (1.0 - perch);
 			float flap_phase = TIME_NOW * flap_freq + phase;
 
-			if (part > 3.5)
+			if (part > 3.5 && part < 4.5)
 			{
-				// Little 3D bird legs/feet (part == 4): visible & grounded when perched, tucked cleanly under tail in flight!
+				// Little 3D bird legs/feet (part == 4): visible & grounded when perched/hopping, tucked in flight!
 				vec3 fly_leg = vec3(lp.x * 0.5, -0.06, -0.35);
 				lp = mix(fly_leg, lp, perch);
 			}
-			else if (part > 2.5)
+			else if (part > 2.5 && part < 3.5)
 			{
-				// Articulated 3D swept wings: flap/glide in flight, fold smoothly along body sides when perched!
-				float span = saturate((abs(lp.x) - 0.12) / 1.66);
+				// Articulated 3D swept wings (part == 3): flap/glide in flight, fold neatly along plump sides when perched!
+				float span = saturate((abs(lp.x) - 0.14) / 1.72);
 				float beat = sin(flap_phase - span * 0.78);
 				float dihedral = (1.0 - flap_env) * (1.0 - perch) * 0.16 * span;
 				float dy = beat * 0.68 * flap_env * pow(span, 1.12) + dihedral;
@@ -66,10 +66,9 @@ void main()
 					lp.y + dy,
 					lp.z - 0.08 * cos(flap_phase - span * 0.60) * span * flap_env
 				);
-				// Folded perched wing: sweeps cleanly backward along flanks without inverting cross-section
 				vec3 fold_p = vec3(
-					sign(lp.x) * (0.20 + 0.08 * (1.0 - span * 0.55)),
-					0.06 - 0.10 * span + lp.y * 0.55,
+					sign(lp.x) * (0.28 + 0.09 * (1.0 - span * 0.55)),
+					0.08 - 0.10 * span + lp.y * 0.55,
 					0.12 - 0.80 * span + lp.z * 0.22
 				);
 				lp = mix(fly_p, fold_p, perch);
@@ -77,40 +76,41 @@ void main()
 			}
 			else
 			{
-				// Subtle body recoil in flight
+				// Body (0), beak (1), fan tail (2) & 3D glossy eyes (5): subtle aerodynamic recoil in flight
 				lp.y -= sin(flap_phase) * 0.055 * flap_env;
 				if (part > 1.5 && part < 2.5)
 				{
-					// Tail bounces softly in flight, angles down naturally when perched
 					lp.y += sin(flap_phase - 0.90) * 0.045 * flap_env - perch * 0.16 * saturate(-lp.z - 0.40);
 				}
 			}
 
-			// 2. Cute perched life: upright chest posture standing on legs, alert head-glances & pecking!
+			// 2. Cute Mario-style perched/walking posture: upright plump chest, curious head glances & ground pecking!
 			if (perch > 0.01)
 			{
-				float peck_wave = can_peck ? pow(max(sin(TIME_NOW * 1.85 + phase * 1.3), 0.0), 10.0) : 0.0;
-				float peck_double = can_peck ? pow(max(sin(TIME_NOW * 1.85 + phase * 1.3 - 0.42), 0.0), 10.0) : 0.0;
+				float peck_wave = can_peck ? pow(max(sin(TIME_NOW * 1.95 + phase * 1.3), 0.0), 10.0) : 0.0;
+				float peck_double = can_peck ? pow(max(sin(TIME_NOW * 1.95 + phase * 1.3 - 0.40), 0.0), 10.0) : 0.0;
 				float peck = saturate(peck_wave + peck_double * 0.85) * perch;
 
-				// Keep legs (part == 4) planted firmly while body/head pitch & peck above them!
-				float body_mask = (part > 3.5) ? 0.0 : 1.0;
-				float pitch = (0.28 - 0.96 * peck) * perch * body_mask;
+				// Keep legs (part == 4) planted firmly while body/head/eyes/beak pitch & peck above them!
+				float body_mask = (part > 3.5 && part < 4.5) ? 0.0 : 1.0;
+				float pitch = (0.28 - 0.92 * peck) * perch * body_mask;
 				float cp = cos(pitch);
 				float sp = sin(pitch);
-				vec3 pp = vec3(lp.x, lp.y * cp + lp.z * sp + (0.28 - 0.14 * peck) * perch * body_mask, -lp.y * sp + lp.z * cp);
+				vec3 pp = vec3(lp.x, lp.y * cp + lp.z * sp + (0.34 - 0.16 * peck) * perch * body_mask, -lp.y * sp + lp.z * cp);
 				vec3 pn = vec3(ln.x, ln.y * cp + ln.z * sp, -ln.y * sp + ln.z * cp);
 
-				// Curious side-to-side head glance when looking around (head & beak: z > 0.34)
-				float head_w = smoothstep(0.30, 0.48, lp.z) * perch * (1.0 - peck) * body_mask;
+				// Curious side-to-side head glance (head, crest, beak & 3D eyes: z > 0.28 or part == 5)
+				float head_w = max(smoothstep(0.26, 0.44, lp.z), (part > 4.5 ? 1.0 : 0.0)) * perch * (1.0 - peck) * body_mask;
 				if (head_w > 0.01)
 				{
-					float glance = sin(TIME_NOW * 1.35 + phase * 2.1) * 0.40 * head_w;
+					float glance = sin(TIME_NOW * 1.45 + phase * 2.1) * 0.36 * head_w;
 					float cg = cos(glance);
 					float sg = sin(glance);
-					float hz = pp.z - 0.36;
-					pp.x = pp.x * cg + hz * sg;
-					pp.z = 0.36 - pp.x * sg + hz * cg;
+					float hz = pp.z - 0.34;
+					float rx = pp.x * cg + hz * sg;
+					float rz = 0.34 - pp.x * sg + hz * cg;
+					pp.x = rx;
+					pp.z = rz;
 				}
 				lp = pp;
 				ln = normalize(pn + vec3(0.0, 1e-5, 0.0));

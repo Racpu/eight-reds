@@ -72,54 +72,54 @@ void main()
 
 		if (kind == 12)
 		{
-			// 3D Bird: solid, crisp natural plumage with realistic depth & contrast (never ghostly/washed-out!)
+			// 3D Stylized Mushroom-Kingdom Bird: clean vibrant plumage, soft cream belly, glossy 3D eyes & bright beak!
 			vec3 col_b = primary;
+			float eye_gloss = 0.0;
 			if (part == 0)
 			{
-				// Rich upper back/head plumage transitioning to warm lighter breast/belly + crisp dark eyes
-				vec3 belly = mix(vec3(0.90, 0.88, 0.82), primary * 0.88, 0.30);
-				col_b = mix(primary, belly, smoothstep(0.18, -0.42, n.y));
-				// Subtle dark neck collar / crown contrast so doves & songbirds read clearly even against bright stone!
-				float neck_band = smoothstep(0.24, 0.38, lp.z) * (1.0 - smoothstep(0.42, 0.54, lp.z));
-				col_b = mix(col_b, accent * 0.85, neck_band * 0.25);
-				if (lp.z > 0.44 && lp.z < 0.58 && lp.y > 0.01 && lp.y < 0.16 && abs(lp.x) > 0.065)
-				{
-					col_b = vec3(0.04, 0.04, 0.05);
-				}
+				// Vibrant upper back/head plumage transitioning to a clean soft-cream breast/belly!
+				vec3 belly = vec3(0.96, 0.94, 0.88);
+				float belly_mask = smoothstep(0.06, -0.36, n.y) * smoothstep(0.56, 0.24, lp.z);
+				col_b = mix(primary, belly, belly_mask * 0.82);
 			}
 			else if (part == 1)
 			{
-				// Crisp golden-orange pointed beak
-				col_b = vec3(0.92, 0.58, 0.12);
+				// Bright cheerful golden-orange Mario-style beak!
+				col_b = vec3(0.98, 0.66, 0.10);
 			}
 			else if (part == 2)
 			{
-				// Feathered fan tail with crisp dark terminal tail-band (classic realistic dove/bird detail!)
-				float tip = smoothstep(-0.66, -0.98, lp.z);
-				col_b = mix(primary * 0.90, accent * 0.72, tip * 0.88);
+				// Stylized fan tail with crisp accent tips
+				float tip = smoothstep(-0.66, -1.00, lp.z);
+				col_b = mix(primary * 0.92, accent, tip * 0.85);
 			}
 			else if (part == 4)
 			{
-				// Little grounded bird legs/feet
-				col_b = vec3(0.68, 0.42, 0.22);
+				// Sturdy golden-orange bird legs & feet
+				col_b = vec3(0.92, 0.56, 0.12);
+			}
+			else if (part == 5)
+			{
+				// Expressive glossy black 3D button eyes with bright white anime/Mario catchlight!
+				col_b = vec3(0.04, 0.04, 0.06);
+				vec3 h_eye = normalize(view_w + key_w);
+				eye_gloss = pow(saturate(dot(n, h_eye)), 22.0) * 1.15;
 			}
 			else
 			{
-				// Swept 3D airfoil wings: solid feather contrast, wingbars & crisp dark primary tips!
-				float span_t = smoothstep(0.74, 1.44, abs(lp.x));
-				float wing_bar = smoothstep(0.42, 0.56, abs(lp.x)) * (1.0 - smoothstep(0.62, 0.74, abs(lp.x)));
+				// Full stylized 3D airfoil wings with crisp feather contrast & accent wingtips
+				float span_t = smoothstep(0.76, 1.46, abs(lp.x));
 				float under_wing = smoothstep(0.10, -0.35, n.y);
-				vec3 top_wing = mix(primary, accent * 0.76, saturate(span_t * 0.92 + wing_bar * 0.45));
-				vec3 bot_wing = mix(primary * 0.74, accent * 0.62, span_t * 0.82);
+				vec3 top_wing = mix(primary, accent, span_t * 0.88);
+				vec3 bot_wing = mix(mix(primary, vec3(0.95, 0.94, 0.90), 0.35), accent * 0.80, span_t * 0.82);
 				col_b = mix(top_wing, bot_wing, under_wing);
 			}
 
-			// Solid grounded pre-DAY_LIGHT PBR lighting (stronger directional shadow contrast so 3D form pops!)
-			vec3 amb_b = mix(vec3(0.32, 0.36, 0.44), vec3(0.58, 0.64, 0.74), hemi_w) * mix(0.56, 0.78, storm);
-			float dir_b = 0.78 * wrap_w * (0.40 + 0.60 * SHADE) * (1.0 - 0.68 * storm);
-			vec3 lit_b = col_b * (amb_b + vec3_splat(dir_b));
-			// Subtle warm sunset edge catch ONLY at sunset (never milky white halo in midday sky!)
-			lit_b += vec3(1.0, 0.78, 0.52) * rim_w * 0.14 * warm * (1.0 - 0.75 * storm);
+			// Clean vibrant pre-DAY_LIGHT Nintendo-style soft 3D shading
+			vec3 amb_b = mix(vec3(0.38, 0.42, 0.50), vec3(0.64, 0.70, 0.78), hemi_w) * mix(0.60, 0.80, storm);
+			float dir_b = 0.76 * wrap_w * (0.42 + 0.58 * SHADE) * (1.0 - 0.65 * storm);
+			vec3 lit_b = col_b * (amb_b + vec3_splat(dir_b)) + vec3_splat(eye_gloss);
+			lit_b += vec3(1.0, 0.80, 0.54) * rim_w * 0.14 * warm * (1.0 - 0.75 * storm);
 			gl_FragColor = vec4(saturate(lit_b), 1.0);
 			return;
 		}
