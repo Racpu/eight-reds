@@ -1093,10 +1093,14 @@ static void gfx_bgfx_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t 
             if (own->lawn == 2 || detail > 0) {
                 draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, true, detail);
             }
+            if (detail > 0) {
+                // Sculpted 3D visible above-grass rock/pebble clusters across the whole level
+                draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, true, detail + 20);
+            }
         } else {
-            // Desert sand (lawn 4 -> detail 3), Snow (lawn 5 -> detail 4), Mountain ground (lawn 6 -> detail 5)
-            const int biome_detail = own->lawn == 4 ? 3 : own->lawn == 5 ? 4 : 5;
-            draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, true, biome_detail);
+            // Desert sand (lawn 4 -> 3), Snow (lawn 5 -> 4), Mountain ground (lawn 6 -> 5): sculpted 3D biome rocks/crystals
+            const int biome = own->lawn == 4 ? 3 : own->lawn == 5 ? 4 : 5;
+            draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, true, biome + 20);
         }
     }
 }

@@ -23,7 +23,7 @@ struct Shape {
 
 static struct {
     bgfx_vertex_layout_t layout, tree_layout;
-    struct Shape blades, flower, railing;
+    struct Shape blades, flower, rock, railing;
     bgfx_program_handle_t grass_program, flower_program, railing_program, tree_program, tree_shadow_program;
     bgfx_uniform_handle_t grass, pounds, tracks, tints, tree, leaves_uniform, bark, bark_relief;
     bgfx_texture_handle_t leaves; // One image for each kind
@@ -33,6 +33,38 @@ static struct {
 static struct Shape new_shape(const float (*vertices)[4], int num_vertices, const uint16_t *indices, int num_indices) {
     return (struct Shape) { bgfx_create_vertex_buffer(bgfx_copy(vertices, num_vertices * sizeof(*vertices)), &sPlants.layout, BGFX_BUFFER_NONE),
                             bgfx_create_index_buffer(bgfx_copy(indices, num_indices * sizeof(*indices)), BGFX_BUFFER_NONE), num_indices };
+}
+
+// Appends a closed 12-vertex, 20-triangle 3D icosahedron puff/boulder to a procedural prop mesh
+static void add_ico_puff(float (*verts)[4], int *nv, uint16_t *idx, int *ni,
+                         float cx, float cy, float cz, float rx, float ry, float rz, float part) {
+    static const float raw[12][3] = {
+        { -0.525731f,  0.850651f,  0.000000f }, {  0.525731f,  0.850651f,  0.000000f },
+        { -0.525731f, -0.850651f,  0.000000f }, {  0.525731f, -0.850651f,  0.000000f },
+        {  0.000000f, -0.525731f,  0.850651f }, {  0.000000f,  0.525731f,  0.850651f },
+        {  0.000000f, -0.525731f, -0.850651f }, {  0.000000f,  0.525731f, -0.850651f },
+        {  0.850651f,  0.000000f, -0.525731f }, {  0.850651f,  0.000000f,  0.525731f },
+        { -0.850651f,  0.000000f, -0.525731f }, { -0.850651f,  0.000000f,  0.525731f },
+    };
+    static const uint16_t faces[20][3] = {
+        { 0, 11, 5 }, { 0, 5, 1 }, { 0, 1, 7 }, { 0, 7, 10 }, { 0, 10, 11 },
+        { 1, 5, 9 }, { 5, 11, 4 }, { 11, 10, 2 }, { 10, 7, 6 }, { 7, 1, 8 },
+        { 3, 9, 4 }, { 3, 4, 2 }, { 3, 2, 6 }, { 3, 6, 8 }, { 3, 8, 9 },
+        { 4, 9, 5 }, { 2, 4, 11 }, { 6, 2, 10 }, { 8, 6, 7 }, { 9, 8, 1 },
+    };
+    const uint16_t base = (uint16_t) *nv;
+    for (int i = 0; i < 12; i++) {
+        verts[*nv][0] = cx + raw[i][0] * rx;
+        verts[*nv][1] = cy + raw[i][1] * ry;
+        verts[*nv][2] = cz + raw[i][2] * rz;
+        verts[*nv][3] = part;
+        (*nv)++;
+    }
+    for (int i = 0; i < 20; i++) {
+        idx[(*ni)++] = base + faces[i][0];
+        idx[(*ni)++] = base + faces[i][1];
+        idx[(*ni)++] = base + faces[i][2];
+    }
 }
 
 static void init_grass(enum Renderer renderer) {
@@ -66,8 +98,20 @@ static void init_grass(enum Renderer renderer) {
     }
     for (int i = 0; i < FLOWER_VERTICES; i++) {
         vertices[i][0] = i;
+        vertices[i][1] = vertices[i][2] = vertices[i][3] = 0.0f;
     }
     sPlants.flower = new_shape(vertices, FLOWER_VERTICES, indices, FLOWER_INDICES);
+
+    // Sculpted 3D closed multi-stone boulder & river-pebble cluster mesh (3 faceted stones, grounded below y=0)
+    {
+        float rv[3 * 12][4];
+        uint16_t ri[3 * 60];
+        int nv = 0, ni = 0;
+        add_ico_puff(rv, &nv, ri, &ni,  0.00f, 0.42f,  0.00f, 0.68f, 0.54f, 0.62f, 10.0f);
+        add_ico_puff(rv, &nv, ri, &ni,  0.62f, 0.28f,  0.26f, 0.44f, 0.36f, 0.40f, 11.0f);
+        add_ico_puff(rv, &nv, ri, &ni, -0.56f, 0.18f,  0.42f, 0.30f, 0.24f, 0.28f, 12.0f);
+        sPlants.rock = new_shape(rv, nv, ri, ni);
+    }
 
     sPlants.grass_program = new_program(SHADER(vs_grass), SHADER(fs_plain));
     sPlants.flower_program = new_program(SHADER(vs_flower), SHADER(fs_plain));
@@ -146,7 +190,7 @@ static struct HdMaterial *grass_photo(const struct Texture *texture) {
     return texture->lawn < 2 && material != NULL && material->mode < 3 && hd_material_ready(material) ? material : NULL;
 }
 
-static void set_grass_uniforms(const float *vertex, float spacing, int detail_mode) {
+static void set_grass_uniforms(const float *vertex, float spacing, float full, float range, int detail_mode) {
     const struct SceneEffects *scene = &gSceneEffects;
     const struct Texture *texture = &sTextures[sSelected[0]];
     const struct HdMaterial *material = grass_photo(texture);
@@ -164,8 +208,8 @@ static void set_grass_uniforms(const float *vertex, float spacing, int detail_mo
         memcpy(u[1], vertex + 6, 3 * sizeof(float));
     }
     u[1][3] = spacing;
-    u[3][0] = GRASS_FULL;
-    u[3][1] = GRASS_RANGE;
+    u[3][0] = full;
+    u[3][1] = range;
     u[3][2] = scene->flowers;
     u[3][3] = scene->droop;
     u[4][0] = (float) detail_mode;
@@ -196,24 +240,31 @@ static void set_grass_uniforms(const float *vertex, float spacing, int detail_mo
     bgfx_set_texture(0, sTexUniforms[0], material != NULL ? material->colors[0]->handle : sTextures[0].handle, 0);
 }
 
-static void submit_tufts(const float *vertex, float spacing, bool flowers, int detail_mode) {
-    const struct Shape *shape = flowers ? &sPlants.flower : &sPlants.blades;
+static void submit_tufts(const float *vertex, float spacing, float full, float range, bool flowers, int detail_mode) {
+    const struct Shape *shape = !flowers ? &sPlants.blades
+                              : detail_mode >= 20 ? &sPlants.rock
+                              : &sPlants.flower;
     if (sNumTufts > 0 && set_copies(shape, sTufts, sNumTufts, sizeof(*sTufts), shape->num_indices) > 0) {
-        set_grass_uniforms(vertex, spacing, detail_mode);
+        set_grass_uniforms(vertex, spacing, full, range, detail_mode);
         submit_plants(flowers ? sPlants.flower_program : sPlants.grass_program);
     }
     sNumTufts = 0;
 }
 
-// Lets grass, bushes, rocks and flowers grow on the triangles that were just drawn
+// Lets grass, sculpted 3D rocks and flowers grow on the triangles that were just drawn
 static void draw_grass(const float *vertices, size_t num_floats, size_t num_triangles, bool flowers, int detail_mode) {
     const struct SceneEffects *scene = &gSceneEffects;
     const struct CCFeatures *cc = &sProgram->cc;
     const size_t fog = 6, inputs = cc->opt_fog ? 10 : 6, surface = num_floats - SURFACE_FLOATS;
-    const float spacing = (configGrass == 1 ? 8.5f : 6.5f) * (detail_mode >= 3 ? 3.2f : detail_mode == 2 ? 2.7f : detail_mode == 1 ? 2.2f : flowers ? 1.1f : 1.0f);
+    const bool is_rock_pass = flowers && detail_mode >= 20;
+    const float base_sp = configGrass == 1 ? 8.5f : 6.5f;
+    const float spacing = is_rock_pass ? 76.0f
+                        : base_sp * (detail_mode == 2 ? 2.6f : detail_mode == 1 ? 2.2f : flowers ? 1.15f : 1.0f);
+    const float full = flowers ? PROP_FULL : GRASS_FULL;
+    const float range = flowers ? PROP_RANGE : GRASS_RANGE;
     const bool sides = sTextures[sSelected[0]].lawn == 3;
 
-    grass_begin((float) sSceneWidth / sSceneHeight, spacing);
+    grass_begin((float) sSceneWidth / sSceneHeight, spacing, full, range);
     sNumTufts = 0;
     for (size_t i = 0; i < num_triangles; i++) {
         const float *v = vertices + 3 * i * num_floats;
@@ -244,22 +295,22 @@ static void draw_grass(const float *vertices, size_t num_floats, size_t num_tria
             count = grass_keep_meadows(count);
         } else if (detail_mode == 2) {
             count = grass_keep_wild_details(count);
-        } else if (detail_mode >= 3) {
-            count = grass_keep_biome_props(count);
+        } else if (is_rock_pass) {
+            count = grass_keep_rocks(count, scene->chosen_pools, detail_mode >= 23);
         }
         if (count == 0) {
             continue;
         }
         const float place[4] = { origin[0], origin[2], c, s };
         if (memcmp(place, sGrassPlace, sizeof(place)) != 0) {
-            submit_tufts(vertices, spacing, flowers, detail_mode); // Those of another object
+            submit_tufts(vertices, spacing, full, range, flowers, detail_mode); // Those of another object
             memcpy(sGrassPlace, place, sizeof(place));
         }
         if (!pack_tufts(tufts, count)) {
             break;
         }
     }
-    submit_tufts(vertices, spacing, flowers, detail_mode);
+    submit_tufts(vertices, spacing, full, range, flowers, detail_mode);
 }
 
 /* Railings. The original is a flat image of posts under a handrail. */

@@ -35,12 +35,14 @@ static struct {
     float slope[2];   // Of the sides of the view
     float length[2];  // Of the vectors (1, slope)
     float cell;
+    float full;
+    float range;
 } view;
 
 static struct GrassTuft *tufts;
 static size_t num_tufts, max_tufts;
 
-void grass_begin(float aspect, float spacing) {
+void grass_begin(float aspect, float spacing, float full, float range) {
     const struct SceneEffects *scene = &gSceneEffects;
     for (int i = 0; i < 3; i++) {
         view.camera[i] = scene->camera[i];
@@ -54,7 +56,10 @@ void grass_begin(float aspect, float spacing) {
         view.length[i] = sqrtf(1.0f + view.slope[i] * view.slope[i]);
     }
     view.cell = spacing;
-    if (spacing != sCacheCell) {
+    view.full = full;
+    view.range = range;
+    // Keep the dense grass blade cache warm instead of thrashing it when wider flower/bush/rock passes run
+    if (spacing <= 12.0f && spacing != sCacheCell) {
         sCacheCell = spacing;
         sCacheUsed = 0;
         if (++sCacheGen == 0) {
@@ -66,8 +71,8 @@ void grass_begin(float aspect, float spacing) {
 
 // The part of the tufts that is left at a distance. The same as in the shader.
 static float density(float distance) {
-    float d = distance <= GRASS_FULL ? 1.0f : powf(GRASS_FULL / distance, 1.4f);
-    float end = (GRASS_RANGE - distance) / (0.3f * GRASS_RANGE);
+    float d = distance <= view.full ? 1.0f : powf(view.full / distance, 1.4f);
+    float end = (view.range - distance) / (0.3f * view.range);
     return end >= 1.0f ? d : end > 0.0f ? d * end : 0.0f;
 }
 
@@ -156,7 +161,7 @@ static const struct GrassTuft *emit_cached_tufts(const struct GrassCacheEntry *e
     float dy = e->center[1] - view.camera[1];
     float dz = e->center[2] - view.camera[2];
     float dist = sqrtf(dx * dx + dy * dy + dz * dz);
-    if (dist - e->radius > GRASS_RANGE || !in_view(e->center, e->radius)) {
+    if (dist - e->radius > view.range || !in_view(e->center, e->radius)) {
         return tufts;
     }
     float nearest = dist - e->radius;
@@ -195,7 +200,7 @@ static const struct GrassTuft *emit_cached_tufts(const struct GrassCacheEntry *e
 const struct GrassTuft *grass_on_triangle(const float origin[3], const float turn[2], const float p[3][3], const float shades[3][4], size_t *count) {
     num_tufts = *count = 0;
 
-    bool is_static = origin[0] == 0.0f && origin[1] == 0.0f && origin[2] == 0.0f
+    bool is_static = view.cell <= 12.0f && origin[0] == 0.0f && origin[1] == 0.0f && origin[2] == 0.0f
                      && turn[0] == 1.0f && turn[1] == 0.0f;
     uint32_t slot = 0;
     if (is_static) {
@@ -253,7 +258,7 @@ const struct GrassTuft *grass_on_triangle(const float origin[3], const float tur
         float tri_radius = sqrtf(rx * rx + ry * ry + rz * rz) + 30.0f;
         float tri_center[3] = { cx0, cy0, cz0 };
         float cdx = cx0 - view.camera[0], cdy = cy0 - view.camera[1], cdz = cz0 - view.camera[2];
-        if (sqrtf(cdx * cdx + cdy * cdy + cdz * cdz) - tri_radius > GRASS_RANGE || !in_view(tri_center, tri_radius)) {
+        if (sqrtf(cdx * cdx + cdy * cdy + cdz * cdz) - tri_radius > view.range || !in_view(tri_center, tri_radius)) {
             return tufts;
         }
         int ix0 = (int) floorf(min_x / cell), ix1 = (int) floorf(max_x / cell);
@@ -329,8 +334,8 @@ const struct GrassTuft *grass_on_triangle(const float origin[3], const float tur
     int first[2], last[2];
     for (int i = 0; i < 2; i++) {
         float lo = fminf(flat[0][i], fminf(flat[1][i], flat[2][i])), hi = fmaxf(flat[0][i], fmaxf(flat[1][i], flat[2][i]));
-        lo = fmaxf(lo, flat[3][i] - GRASS_RANGE);
-        hi = fminf(hi, flat[3][i] + GRASS_RANGE);
+        lo = fmaxf(lo, flat[3][i] - view.range);
+        hi = fminf(hi, flat[3][i] + view.range);
         if (lo > hi) {
             return tufts;
         }
@@ -421,10 +426,7 @@ size_t grass_keep_meadows(size_t count) {
     size_t kept = 0;
     for (size_t i = 0; i < count; i++) {
         const float x = tufts[i].position[0], z = tufts[i].position[2];
-        // Organic clusters of shrubs, berry bushes, ferns, pebbles and rocks across lawns, leaving open clearings
-        float patch = 0.5f + 0.5f * (0.60f * sinf(x * 0.0062f + 0.9f) * cosf(z * 0.0058f - 1.1f)
-                                     + 0.40f * sinf((x + z) * 0.0105f + 1.7f));
-        float chance = patch > 0.54f ? 0.068f + 0.145f * (patch - 0.54f) / 0.46f : 0.042f;
+        float chance = 0.025f; // Scattered wildflowers outside the main flower beds
         for (int k = 0; k < NUM_CASTLE_FLOWERS; k++) {
             float dx = x - meadows[k][0], dz = z - meadows[k][1], distance = sqrtf(dx * dx + dz * dz) / meadows[k][2];
             // No round beds
@@ -448,10 +450,10 @@ size_t grass_keep_wild_details(size_t count) {
     size_t kept = 0;
     for (size_t i = 0; i < count; i++) {
         const float x = tufts[i].position[0], z = tufts[i].position[2];
-        // Natural organic clusters of bushes, ferns, mushrooms and rocks with clean open clearings between them
+        // Natural organic clusters of wildflowers on outdoor lawns
         float patch = 0.5f + 0.5f * (0.62f * sinf(x * 0.0058f + 1.3f) * cosf(z * 0.0061f - 0.7f)
                                      + 0.38f * sinf((x - z) * 0.0115f + 2.1f));
-        float chance = patch > 0.55f ? 0.055f + 0.28f * (patch - 0.55f) / 0.45f : 0.036f;
+        float chance = patch > 0.56f ? 0.042f + 0.22f * (patch - 0.56f) / 0.44f : 0.024f;
         if ((scramble(tufts[i].random * 0x9E3779B1u + 131u) & 0xFFFF) < chance * 65535.0f) {
             tufts[kept++] = tufts[i];
         }
@@ -459,14 +461,26 @@ size_t grass_keep_wild_details(size_t count) {
     return kept;
 }
 
-size_t grass_keep_biome_props(size_t count) {
+size_t grass_keep_rocks(size_t count, bool castle_grounds, bool sparse_biome) {
+    static const float pools[NUM_CASTLE_POOLS][3] = { CASTLE_POOLS };
     size_t kept = 0;
     for (size_t i = 0; i < count; i++) {
         const float x = tufts[i].position[0], z = tufts[i].position[2];
-        float patch = 0.5f + 0.5f * (0.60f * sinf(x * 0.0048f - 0.9f) * cosf(z * 0.0052f + 1.4f)
-                                     + 0.40f * sinf((x + z) * 0.0095f + 0.5f));
-        float chance = patch > 0.54f ? 0.045f + 0.20f * (patch - 0.54f) / 0.46f : 0.025f;
-        if ((scramble(tufts[i].random * 0x9E3779B1u + 211u) & 0xFFFF) < chance * 65535.0f) {
+        // Distinct rock/pebble groupings (offset phase from bushes so rocks and bushes complement each other naturally)
+        float patch = 0.5f + 0.5f * (0.60f * sinf(x * 0.0052f - 2.1f) * cosf(z * 0.0044f + 1.8f)
+                                     + 0.40f * cosf((x - z) * 0.0092f - 0.6f));
+        float chance = sparse_biome
+            ? (patch > 0.48f ? 0.075f + 0.22f * (patch - 0.48f) / 0.52f : 0.034f)
+            : (patch > 0.52f ? 0.065f + 0.20f * (patch - 0.52f) / 0.48f : 0.028f);
+        if (castle_grounds) {
+            for (int k = 0; k < NUM_CASTLE_POOLS; k++) {
+                float dx = x - pools[k][0], dz = z - pools[k][1];
+                if (dx * dx + dz * dz < 1.15f * pools[k][2] * pools[k][2]) {
+                    chance = 0.0f;
+                }
+            }
+        }
+        if ((scramble(tufts[i].random * 0x9E3779B1u + 521u) & 0xFFFF) < chance * 65535.0f) {
             tufts[kept++] = tufts[i];
         }
     }
