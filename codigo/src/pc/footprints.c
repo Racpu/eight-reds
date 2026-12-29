@@ -232,6 +232,95 @@ void footprints_land(struct MarioState *m) {
     add_print(m, false, 18.0f, 21.0f, false);
 }
 
+static void add_crater(struct MarioState *m, int kind) {
+    struct Surface *floor = m->floor;
+    if (!configFootprints || floor == NULL || floor->normal.y < 0.2f || in_water(m)) {
+        return;
+    }
+    if (kind != PRINT_SNOW && kind != PRINT_SAND) {
+        return;
+    }
+    float px = m->pos[0], pz = m->pos[2];
+    const float *n = &floor->normal.x;
+    float x = sins(m->faceAngle[1]), z = coss(m->faceAngle[1]);
+    float seed = 2.0f + 0.41f * (gGlobalTimer % 19);
+
+    int slot = sNext;
+    for (int i = 0; i < MAX_PRINTS; i++) {
+        float dx = sPrints[i].print.position[0] - px, dz = sPrints[i].print.position[2] - pz;
+        if (sPrints[i].used && sPrints[i].print.kind >= PRINT_CRATER && dx * dx + dz * dz < 35.0f * 35.0f) {
+            slot = i;
+            break;
+        }
+    }
+    struct ScenePrint *p = &sPrints[slot].print;
+    p->position[0] = px;
+    p->position[2] = pz;
+    p->position[1] = -(n[0] * px + n[2] * pz + floor->originOffset) / n[1];
+    float y = -(n[0] * x + n[2] * z) / n[1], length = sqrtf(x * x + y * y + z * z);
+    p->forward[0] = x / length, p->forward[1] = y / length, p->forward[2] = z / length;
+    memcpy(p->normal, n, sizeof(p->normal));
+    p->side = seed;
+    p->kind = (float) (kind + PRINT_CRATER);
+    sPrints[slot].age = 0;
+    sPrints[slot].used = true;
+    if (slot == sNext) {
+        sNext = (sNext + 1) % MAX_PRINTS;
+    }
+}
+
+void footprints_stuck_in_ground(struct MarioState *m, s32 stage) {
+    if (m->floor == NULL || in_water(m)) {
+        return;
+    }
+    float x = m->pos[0], y = m->floorHeight, z = m->pos[2];
+    int kind = print_kind(m, x, z);
+    bool isSnow = (kind == PRINT_SNOW) || ((m->terrainSoundAddend >> 16) == SOUND_TERRAIN_SNOW)
+                  || gCurrLevelNum == LEVEL_CCM || gCurrLevelNum == LEVEL_SL;
+    bool isSand = !isSnow && ((kind == PRINT_SAND) || ((m->terrainSoundAddend >> 16) == SOUND_TERRAIN_SAND));
+    if (!isSnow && !isSand) {
+        return;
+    }
+    int matKind = isSnow ? PRINT_SNOW : PRINT_SAND;
+
+    if (stage == 0) {
+        // Dramatic plunge impact: carve deep crater, blast radial snow shockwave & coat Mario in snow!
+        add_crater(m, matKind);
+        if (isSnow) {
+            particles_burst(BURST_SNOW_PLUNGE, x, y + 3.0f, z, 1.35f);
+            particles_burst(BURST_SNOW, x, y + 4.0f, z, 1.45f);
+            player_weather_snow_bury(m, 0);
+        } else {
+            particles_burst(BURST_SAND, x, y + 4.0f, z, 1.55f);
+            player_weather_snow_bury(m, 0);
+        }
+        weather_footstep_sound(isSnow ? STEP_SURF_SNOW : STEP_SURF_SAND, 1.6f);
+    } else if (stage == 1) {
+        // Wiggling/struggling inside the snow hole: lively puffs kicked out from the crater rim
+        float ang = (float) (gGlobalTimer * 131 & 255) * (6.2831853f / 256.0f);
+        float ox = cosf(ang) * 24.0f, oz = sinf(ang) * 24.0f;
+        particles_burst(isSnow ? BURST_SNOW : BURST_SAND, x + ox, y + 6.0f, z + oz, 0.58f);
+        player_weather_snow_bury(m, 1);
+    } else if (stage == 2) {
+        // Popping free out of the hole: triumphant upward snow fountain leaving the empty crater behind!
+        add_crater(m, matKind);
+        if (isSnow) {
+            particles_burst(BURST_SNOW_POPOUT, x, y + 6.0f, z, 1.35f);
+            particles_burst(BURST_SNOW, x, y + 10.0f, z, 1.10f);
+        } else {
+            particles_burst(BURST_SAND, x, y + 8.0f, z, 1.25f);
+        }
+        weather_footstep_sound(isSnow ? STEP_SURF_SNOW : STEP_SURF_SAND, 1.35f);
+        player_weather_snow_bury(m, 2);
+    } else if (stage == 3) {
+        // Landing back on his feet beside the crater
+        particles_burst(isSnow ? BURST_SNOW : BURST_SAND, x, y + 3.0f, z, 0.72f);
+        add_print(m, true, 14.0f, 18.0f, false);
+        add_print(m, false, 14.0f, 18.0f, false);
+        weather_footstep_sound(isSnow ? STEP_SURF_SNOW : STEP_SURF_SAND, 1.0f);
+    }
+}
+
 bool footprints_splashes(struct MarioState *m) {
     return gCanDrawParticles && (puddles_water_under(m) > 0.35f || puddles_mud_under(m) > 0.4f);
 }
@@ -484,7 +573,8 @@ void footprints_update(struct MarioState *m) {
         if (!sPrints[i].used) {
             continue;
         }
-        float t = sPrints[i].age++ / (sLifetimes[(int) sPrints[i].print.kind % PRINT_ROUND] * UPDATES_PER_SECOND);
+        float lifeScale = sPrints[i].print.kind >= PRINT_CRATER ? 1.55f : 1.0f;
+        float t = sPrints[i].age++ / (sLifetimes[(int) sPrints[i].print.kind % PRINT_ROUND] * lifeScale * UPDATES_PER_SECOND);
         if (t >= 1.0f || !configFootprints) {
             sPrints[i].used = false;
             continue;

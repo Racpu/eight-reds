@@ -1,10 +1,10 @@
 // Footprints, and where he slid: the same as in effects_source of gfx_metal.m
 #include "scene.sh"
 
-// Half, with some space around the sole. Those from 8 on are round: he fell on his behind. From 16 on he slid.
+// Half, with some space around the sole. 8..12 = round pound, 16..28 = slide tracks, 32+ = deep impact crater.
 vec2 print_size(float kind, float side)
 {
-	return kind > 15.5 ? vec2(46.0, side + 26.0) : kind > 7.5 ? vec2(66.0, 62.0) : vec2(24.0, 36.0);
+	return kind > 31.5 ? vec2(96.0, 96.0) : kind > 15.5 ? vec2(46.0, side + 26.0) : kind > 7.5 ? vec2(66.0, 62.0) : vec2(24.0, 36.0);
 }
 
 // More than 0 inside of the sole. The arch is on the inner side.
@@ -64,6 +64,36 @@ vec2 track_height(float x, float s, float rim, bool feet)
 	float lumps = 0.55 + 0.9 * track_noise(vec2(s / 9.0, x / 6.0 + 20.0));
 	float pushed = rim * lumps * smoothstep(-11.0, -5.0, f) * falls(-4.0, 1.5, f);
 	return vec2((0.30 * lines - (feet ? 0.8 : 0.72 + 0.16 * cos(x * 0.12))) * inside + pushed, inside);
+}
+
+// Deep sculpted snow/sand impact crater: steep ragged cavity + chunky pushed-up collar + radial cracks
+// Returns (height, hole_depth_01, bank_rim_01)
+vec3 crater_profile(vec2 p, float seed)
+{
+	float r = length(p);
+	float ang = atan2(p.y, p.x);
+	float jag = 0.052 * sin(ang * 5.0 + seed * 2.1)
+		+ 0.036 * cos(ang * 9.0 - seed * 3.4)
+		+ 0.020 * sin(ang * 14.0 + seed * 4.7);
+	float r_hole = 0.43 + jag;
+	float lumps = 0.62 + 0.76 * track_noise(p * 6.8 + vec2_splat(seed * 1.9));
+	float micro = (track_noise(p * 15.5 - vec2_splat(seed * 2.7)) - 0.5) * 0.24;
+
+	// Steep sunken cavity with deep dark center pit
+	float inside = smoothstep(r_hole + 0.05, r_hole - 0.14, r);
+	float deep_core = smoothstep(r_hole * 0.78, 0.02, r);
+	float hole_depth = saturate(inside * (0.58 + 0.42 * deep_core));
+
+	// Thick chunky pushed-up collar of displaced snow surrounding the hole
+	float bank_env = smoothstep(r_hole - 0.04, r_hole + 0.11, r) * falls(r_hole + 0.14, r_hole + 0.44, r);
+	float bank = bank_env * lumps;
+
+	// Subtle irregular radial fracture crevices radiating slightly into the snow collar
+	float crack_wave = pow(0.5 + 0.5 * sin(ang * 11.0 + seed * 3.1 + 1.8 * track_noise(p * 4.0)), 6.0);
+	float cracks = crack_wave * smoothstep(r_hole + 0.34, r_hole + 0.02, r) * smoothstep(r_hole - 0.06, r_hole + 0.06, r);
+
+	float h = -1.75 * hole_depth + 1.18 * bank - 0.32 * cracks + micro * (bank_env + 0.35 * inside);
+	return vec3(h, hole_depth, saturate(bank));
 }
 
 // One of five: sand, snow, grass, earth, mud

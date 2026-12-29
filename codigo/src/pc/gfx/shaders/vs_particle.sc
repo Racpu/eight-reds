@@ -366,6 +366,98 @@ bool burst_at(inout Particle o, uint n)
 		o.extra = vec2(1.0, r.w * 6.2832 + NOW * 1.4);
 		return true;
 	}
+	if (kind == 10)
+	{
+		// Dramatic deep-snow plunge impact: billowing powder shockwave ring + high-arcing snow clumps & flakes!
+		bool cloud = (part % 3u == 0u);
+		float life = cloud ? (0.85 + 0.60 * r.y) : (0.72 + 0.65 * r.y);
+		float t = age / life;
+		if (t >= 1.0)
+		{
+			return false;
+		}
+		float s_root = sqrt(max(strength, 0.5));
+		if (cloud)
+		{
+			float drag = (1.0 - exp(-2.8 * age)) / 2.8;
+			float radial = (72.0 + 185.0 * r.z) * s_root;
+			float upward = (42.0 + 115.0 * r.w) * s_root;
+			o.p = start + direction * (20.0 + radial * drag) + vec3(0.0, upward * drag + 8.0, 0.0) + WIND_SPEED * age * 0.40;
+			o.width = (22.0 + 28.0 * t) * (0.65 + 0.60 * q.x) * s_root;
+			o.color = mix(vec3(0.86, 0.93, 1.0), vec3(1.0, 1.0, 1.0), q.y) * LIGHT;
+			o.alpha = sin(t * 3.14159) * (1.0 - 0.35 * t) * 0.52;
+			o.shape = SHAPE_CLOUD;
+			o.extra = vec2(r.w * 10.0, age * 0.35);
+			return true;
+		}
+		float radial = (55.0 + 215.0 * r.z) * s_root;
+		float upward = (195.0 + 420.0 * r.w) * s_root;
+		vec3 v = direction * radial + vec3(0.0, upward, 0.0);
+		o.p = start + direction * (14.0 + 18.0 * q.x) + v * age - vec3(0.0, 560.0 * age * age, 0.0) + WIND_SPEED * age * 0.32;
+		if (o.p.y < start.y - 4.0)
+		{
+			return false;
+		}
+		bool clump = (part % 5u == 1u);
+		o.width = (clump ? (3.2 + 3.4 * q.x) : (1.8 + 2.8 * q.x)) * s_root * (1.0 - 0.25 * t);
+		float ang = q.w * 6.2832 + age * (3.2 + 3.5 * q.y);
+		vec3 rx = o.right * cos(ang) + o.up * sin(ang);
+		vec3 ry = o.up * cos(ang) - o.right * sin(ang);
+		o.right = rx;
+		o.up = ry;
+		o.color = mix(vec3(0.88, 0.95, 1.0), vec3(1.0, 1.0, 1.0), q.z) * LIGHT;
+		o.alpha = (1.0 - t * t) * (clump ? 0.95 : 0.88);
+		o.shape = clump ? SHAPE_DOT : SHAPE_FLAKE;
+		o.extra.x = r.w;
+		return true;
+	}
+	if (kind == 11)
+	{
+		// Triumphant upward snow fountain erupting out of the crater as Mario pops free!
+		bool cloud = (part % 3u == 0u);
+		float life = cloud ? (0.80 + 0.55 * r.y) : (0.90 + 0.80 * r.y);
+		float t = age / life;
+		if (t >= 1.0)
+		{
+			return false;
+		}
+		float s_root = sqrt(max(strength, 0.5));
+		if (cloud)
+		{
+			float drag = (1.0 - exp(-2.4 * age)) / 2.4;
+			float radial = (22.0 + 78.0 * r.z) * s_root;
+			float upward = (110.0 + 225.0 * r.w) * s_root;
+			o.p = start + direction * (10.0 + radial * drag) + vec3(0.0, upward * drag + 12.0, 0.0) + WIND_SPEED * age * 0.45;
+			o.width = (18.0 + 26.0 * t) * (0.65 + 0.55 * q.x) * s_root;
+			o.color = mix(vec3(0.88, 0.95, 1.0), vec3(1.0, 1.0, 1.0), q.y) * LIGHT;
+			o.alpha = sin(t * 3.14159) * (1.0 - 0.35 * t) * 0.48;
+			o.shape = SHAPE_CLOUD;
+			o.extra = vec2(r.w * 10.0, age * 0.40);
+			return true;
+		}
+		// Tight vertical geyser of spinning crystalline snowflakes that flutter down gently
+		float drag = (1.0 - exp(-1.55 * age)) / 1.55;
+		float radial = (28.0 + 125.0 * r.z) * s_root;
+		float upward = (260.0 + 490.0 * r.w) * s_root;
+		o.p = start + direction * (8.0 + radial * drag) + vec3(0.0, upward * drag - 265.0 * age * age + 10.0, 0.0) + WIND_SPEED * age * 0.50;
+		o.p.x += sin(NOW * (2.5 + 2.0 * q.y) + r.w * 6.2832) * 12.0 * t;
+		o.p.z += cos(NOW * (2.2 + 1.8 * q.w) + q.x * 6.2832) * 12.0 * t;
+		if (o.p.y < start.y - 4.0)
+		{
+			return false;
+		}
+		o.width = (2.0 + 3.4 * q.x) * s_root * (1.0 - 0.20 * t);
+		float ang = q.w * 6.2832 + age * (4.0 + 3.8 * q.y);
+		vec3 rx = o.right * cos(ang) + o.up * sin(ang);
+		vec3 ry = o.up * cos(ang) - o.right * sin(ang);
+		o.right = rx;
+		o.up = ry;
+		o.color = mix(vec3(0.88, 0.96, 1.0), vec3(1.0, 1.0, 1.0), q.z) * LIGHT;
+		o.alpha = (1.0 - t * t) * 0.92;
+		o.shape = SHAPE_FLAKE;
+		o.extra.x = r.w;
+		return true;
+	}
 	bool mud = kind == 5;
 	bool liquid = kind == 0 || mud;
 	float life = (liquid ? 0.55 : 0.75) + 0.55 * r.y;

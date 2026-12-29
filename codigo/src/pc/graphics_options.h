@@ -81,7 +81,7 @@ struct SceneCaster {
 #define MAX_SCENE_CASTERS 256   // The first one means none
 #define SHADOW_AREA 1700.0f     // Half of the size of the square around the center where there are such shadows
 
-enum PrintKind { PRINT_SAND, PRINT_SNOW, PRINT_GRASS, PRINT_EARTH, PRINT_MUD, PRINT_ROUND = 8, PRINT_SLIDE = 16, PRINT_SLIDE_FEET = 24 };
+enum PrintKind { PRINT_SAND, PRINT_SNOW, PRINT_GRASS, PRINT_EARTH, PRINT_MUD, PRINT_ROUND = 8, PRINT_SLIDE = 16, PRINT_SLIDE_FEET = 24, PRINT_CRATER = 32 };
 struct ScenePrint {
     float position[3], strength;
     float forward[3], side;     // 1 = left foot, -1 = right foot
@@ -127,7 +127,7 @@ struct SceneTreasure {
 #define MAX_SCENE_TREASURES 128
 
 enum SceneWeatherKind { SCENE_WEATHER_NONE, SCENE_WEATHER_RAIN, SCENE_WEATHER_SNOW, SCENE_WEATHER_SAND, SCENE_WEATHER_EMBERS, SCENE_WEATHER_SKY, SCENE_WEATHER_CAVE };
-enum BurstKind { BURST_WATER, BURST_SNOW, BURST_SAND, BURST_EARTH, BURST_WATERFALL, BURST_MUD, BURST_GRASS, BURST_BREATH, BURST_ASH };
+enum BurstKind { BURST_WATER, BURST_SNOW, BURST_SAND, BURST_EARTH, BURST_WATERFALL, BURST_MUD, BURST_GRASS, BURST_BREATH, BURST_ASH, BURST_BUBBLES, BURST_SNOW_PLUNGE, BURST_SNOW_POPOUT };
 
 #define PARTICLE_GROUPS 8           // With speeds of their own
 #define PARTICLE_CELLS 64           // On each side of the square around the camera where the height of the ground is known

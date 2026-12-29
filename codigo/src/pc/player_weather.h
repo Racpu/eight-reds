@@ -9,6 +9,7 @@
 // A foot comes down. The strength is 1 when he runs, and more when he lands.
 void player_weather_step(struct MarioState *m, float strength);
 void player_weather_pound(struct MarioState *m); // A ground pound
+void player_weather_snow_bury(struct MarioState *m, s32 stage); // 0=plunge, 1=wiggle, 2=pop-out
 
 void player_weather_update(struct MarioState *m); // Once per update of the game
 

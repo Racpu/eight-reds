@@ -353,6 +353,28 @@ void player_weather_pound(struct MarioState *m) {
     }
 }
 
+// Mario plunged deep into snow (or sand), wiggles inside the hole, or pops back out!
+void player_weather_snow_bury(struct MarioState *m, s32 stage) {
+    bool isSnow = (gCurrLevelNum == LEVEL_CCM || gCurrLevelNum == LEVEL_SL
+                   || (m->terrainSoundAddend >> 16) == SOUND_TERRAIN_SNOW);
+    if (stage == 0) {
+        controls_rumble(0.85f, 0.50f, 185);
+        if (configPlayerWeather && isSnow) {
+            sSnow = MOST_SNOW;
+        }
+    } else if (stage == 1) {
+        controls_rumble(0.14f, 0.24f, 50);
+        if (configPlayerWeather && isSnow) {
+            sSnow = fmaxf(sSnow, MOST_SNOW * 0.90f);
+        }
+    } else if (stage == 2) {
+        controls_rumble(0.55f, 0.35f, 115);
+        if (configPlayerWeather && isSnow) {
+            sSnow = MOST_SNOW;
+        }
+    }
+}
+
 static void update_mud(struct MarioState *m, const struct WeatherHere *here) {
     float deep = m->waterLevel - m->pos[1];
     bool swims = (m->action & ACT_GROUP_MASK) == ACT_GROUP_SUBMERGED;
