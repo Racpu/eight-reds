@@ -1394,17 +1394,19 @@ static void draw_world_beyond(const float sky_u[13][4]) {
         }
     }
 
-    // Distant Horizon Bird Flocks: sweeping V-formations soaring far across mountain ridges, valleys & ocean!
+    // Distant Horizon Bird Flocks: sweeping world-anchored V-formations gliding smoothly across valleys & ocean!
     if (balloonVis > 0.02f && biome >= 1 && biome <= 6) {
         const float ht = sTime;
         const float liftH = (1.0f - balloonVis) * 3200.0f;
         const float scH = 0.45f + 0.55f * balloonVis;
-        const float baseY = (biome == 6) ? (seaY + 4600.0f)
-                          : (biome == 3) ? (camY * 0.75f + 2600.0f)
-                          : (biome == 4 || biome == 5) ? (camY + 2800.0f)
-                          : 4600.0f;
-        const float ctrX = (biome == 1 || biome == 2 || biome == 6) ? 0.0f : camX;
-        const float ctrZ = (biome == 1 || biome == 2 || biome == 6) ? 0.0f : camZ;
+        // Fixed world-space center & altitude (never tracks camera movement so flocks NEVER drift sideways!)
+        const float baseY = (biome == 6) ? (seaY + 4200.0f)
+                          : (biome == 3) ? 3800.0f
+                          : (biome == 4) ? 3600.0f
+                          : (biome == 5) ? 3300.0f
+                          : 4300.0f;
+        const float ctrX = 0.0f;
+        const float ctrZ = 0.0f;
 
         // Biome-matched crisp silhouettes & sunlit wing colors that read clearly against blue skies & golden sunsets
         float p1[3] = { 0.88f, 0.24f, 0.18f }, a1[3] = { 0.14f, 0.22f, 0.36f }; // Scarlet/dark-tipped valley flock
@@ -1420,29 +1422,29 @@ static void draw_world_beyond(const float sky_u[13][4]) {
             p2[0] = 0.96f; p2[1] = 0.80f; p2[2] = 0.32f; a2[0] = 0.42f; a2[1] = 0.24f; a2[2] = 0.14f;
         }
 
-        // Flock 1: Wide majestic 8-bird V-formation gliding clockwise across the distant mountain range
+        // Flock 1: Wide majestic 8-bird V-formation gliding steadily across the distant mountain range
         wildlife_push_vflock(horizonBirds, &nHorBirds, 8, 16.0f, ht,
-                             ctrX, baseY + 1200.0f + liftH, ctrZ, 23500.0f, 21000.0f,
-                             0.022f, 0.35f, 1600.0f, 650.0f,
-                             245.0f * scH, 5.2f, 0.64f, 940.0f,
+                             ctrX, baseY + 1100.0f + liftH, ctrZ, 23500.0f, 21000.0f,
+                             0.036f, 0.35f, 1100.0f, 380.0f,
+                             235.0f * scH, 4.2f, 0.72f, 740.0f,
                              p1[0], p1[1], p1[2], a1[0], a1[1], a1[2]);
         // Flock 2: Counter-orbiting 7-bird V-formation crossing the opposite valley & foothills
         wildlife_push_vflock(horizonBirds, &nHorBirds, 7, 16.0f, ht,
-                             ctrX, baseY + 2600.0f + liftH, ctrZ, 27000.0f, 24500.0f,
-                             -0.019f, 2.45f, 1800.0f, 750.0f,
-                             265.0f * scH, 4.8f, 0.68f, 1020.0f,
+                             ctrX, baseY + 2400.0f + liftH, ctrZ, 27000.0f, 24500.0f,
+                             -0.032f, 2.45f, 1200.0f, 420.0f,
+                             255.0f * scH, 3.9f, 0.76f, 800.0f,
                              p2[0], p2[1], p2[2], a2[0], a2[1], a2[2]);
         // Flock 3: High silhouette 7-bird migratory V soaring near the far horizon clouds
         wildlife_push_vflock(horizonBirds, &nHorBirds, 7, 16.0f, ht,
-                             ctrX, baseY + 4200.0f + liftH, ctrZ, 30500.0f, 28500.0f,
-                             0.016f, 4.30f, 2100.0f, 820.0f,
-                             290.0f * scH, 4.5f, 0.72f, 1140.0f,
+                             ctrX, baseY + 3900.0f + liftH, ctrZ, 30500.0f, 28500.0f,
+                             0.028f, 4.30f, 1350.0f, 460.0f,
+                             275.0f * scH, 3.6f, 0.80f, 860.0f,
                              0.24f, 0.28f, 0.36f, 0.12f, 0.14f, 0.20f);
-        // Flock 4: Mid-horizon 6-bird V weaving gracefully above Toad Town / coastal islands / sky castles
+        // Flock 4: Mid-horizon 6-bird V gliding gracefully above the distant valley / coastal islands
         wildlife_push_vflock(horizonBirds, &nHorBirds, 6, 16.0f, ht,
                              ctrX, baseY + 400.0f + liftH, ctrZ, 19500.0f, 18000.0f,
-                             -0.025f, 5.40f, 1400.0f, 520.0f,
-                             220.0f * scH, 5.6f, 0.60f, 860.0f,
+                             -0.042f, 5.40f, 950.0f, 320.0f,
+                             210.0f * scH, 4.5f, 0.68f, 680.0f,
                              p2[0], p2[1], p2[2], a1[0], a1[1], a1[2]);
     }
 
@@ -1474,24 +1476,50 @@ static void draw_world_beyond(const float sky_u[13][4]) {
     sViewportChanged = true;
 }
 
-// Evaluates a smooth organic 3D flight trajectory (elliptical soaring + figure-8 weave + thermal undulations)
+// Evaluates a smooth, organic sweeping 3D thermal flight trajectory (zero S-kinks or pinched loops!)
 static void wildlife_eval_path(float t, float cx, float cy, float cz, float rx, float rz,
                                float speed, float phase, float weave, float yAmp, float *ox, float *oy, float *oz) {
     float a = t * speed + phase;
-    float w = sinf(a * 2.0f + phase * 0.7f) * weave;
-    *ox = cx + cosf(a) * rx + sinf(a * 0.5f + phase) * w * 0.45f;
-    *oz = cz + sinf(a) * rz + cosf(a * 1.5f - phase * 0.5f) * w;
-    *oy = cy + sinf(a * 1.3f + phase * 1.1f) * yAmp + cosf(a * 2.7f + phase) * (yAmp * 0.30f);
+    float rMod = 1.0f + (weave / fmaxf(rx, 1000.0f)) * sinf(a * 2.0f + phase * 0.7f) * 0.60f;
+    *ox = cx + cosf(a) * (rx * rMod);
+    *oz = cz + sinf(a) * (rz * rMod);
+    *oy = cy + sinf(a + phase * 1.1f) * yAmp + cosf(a * 2.0f + phase * 0.5f) * (yAmp * 0.22f);
+}
+
+// Evaluates an individual V-formation bird's exact curved-path position at time t (trails the leader along
+// the spline at time lag tLag + smooth lateral wing-lane offset -> guarantees true forward nose alignment!)
+static void wildlife_eval_vbird(float t, float tLag, float lat, int k,
+                                float cx, float cy, float cz, float rx, float rz,
+                                float speed, float phase, float weave, float yAmp,
+                                float *ox, float *oy, float *oz) {
+    const float eps = 0.06f;
+    float tk = t - tLag;
+    float px, py, pz, xm, ym, zm, xp, yp, zp;
+    wildlife_eval_path(tk,       cx, cy, cz, rx, rz, speed, phase, weave, yAmp, &px, &py, &pz);
+    wildlife_eval_path(tk - eps, cx, cy, cz, rx, rz, speed, phase, weave, yAmp, &xm, &ym, &zm);
+    wildlife_eval_path(tk + eps, cx, cy, cz, rx, rz, speed, phase, weave, yAmp, &xp, &yp, &zp);
+    float tx = xp - xm;
+    float tz = zp - zm;
+    float tLen = sqrtf(tx * tx + tz * tz);
+    float fx = (tLen > 1e-4f) ? (tx / tLen) : 0.0f;
+    float fz = (tLen > 1e-4f) ? (tz / tLen) : 1.0f;
+    float rxv = fz, rzv = -fx;
+    // Gentle slow breathing in formation so birds feel alive without ever sliding sideways
+    float driftL = 14.0f * sinf(t * 0.28f + (float) k * 1.7f);
+    float driftY = 16.0f * sinf(t * 0.34f + (float) k * 2.3f) - (float) ((k + 1) / 2) * 14.0f;
+    *ox = px + rxv * (lat + driftL);
+    *oy = py + driftY;
+    *oz = pz + rzv * (lat + driftL);
 }
 
 // Smooth flap-then-glide wing hinge angle (radians) at 60 FPS — crisp, solid, never blurry!
 static float wildlife_flap_angle(float t, float freq, float phase, float glideRatio, bool isBat) {
-    float cyc = sinf(t * 0.62f + phase * 1.37f);
-    float g = fminf(fmaxf((cyc + 0.32f) / 0.56f, 0.0f), 1.0f);
+    float cyc = sinf(t * 0.52f + phase * 1.37f);
+    float g = fminf(fmaxf((cyc + 0.28f) / 0.56f, 0.0f), 1.0f);
     g = g * g * (3.0f - 2.0f * g);
     float env = 1.0f - glideRatio * (1.0f - g);
     float beat = sinf(t * freq + phase);
-    float amp = isBat ? 0.78f : 0.68f;
+    float amp = isBat ? 0.74f : 0.62f;
     float dihedral = isBat ? 0.05f : 0.14f;
     return beat * amp * env + dihedral * (1.0f - env);
 }
@@ -1521,56 +1549,54 @@ static void wildlife_push_flyer(struct VistaInstance *list, int *count, float ki
     float az = (zp - 2.0f * z0 + zm) / (dt * dt);
     float spd = sqrtf(vx * vx + vz * vz);
     float yaw = (spd > 1e-3f) ? atan2f(vx, vz) : 0.0f;
-    float pitch = fminf(fmaxf(atan2f(vy, fmaxf(spd, 20.0f)), -0.45f), 0.45f);
+    float pitch = fminf(fmaxf(atan2f(vy, fmaxf(spd, 20.0f)), -0.34f), 0.34f);
 
     float aLeft = (spd > 1e-3f) ? ((ax * vz - az * vx) / spd) : 0.0f;
     bool isBat = (kindCode > 12.5f);
-    float bank = fminf(fmaxf(-aLeft * (isBat ? 0.00055f : 0.00072f), -0.52f), 0.52f);
+    float bank = fminf(fmaxf(-aLeft * (isBat ? 0.00050f : 0.00068f), -0.44f), 0.44f);
     float wingAng = wildlife_flap_angle(t, flapFreq, phase * 3.17f, glideRatio, isBat);
 
     vista_push(list, count, x0, y0, z0, scale, pitch, yaw, bank, wingAng,
                pr, pg, pb, kindCode, ar, ag, ab, 0.0f);
 }
 
-// Pushes a cohesive distant V-formation flock of Odyssey 3D birds soaring far across the horizon!
+// Pushes a cohesive V-formation where EACH bird follows its own staggered curve & computes its OWN exact
+// 3D velocity tangent (yaw, pitch, bank) — mathematically impossible to fly sideways on any curve!
 static void wildlife_push_vflock(struct VistaInstance *list, int *count, int nBirds, float kindCode,
                                  float t, float cx, float cy, float cz, float rx, float rz,
                                  float speed, float phase, float weave, float yAmp,
                                  float scale, float flapFreq, float glideRatio, float spacing,
                                  float pr, float pg, float pb, float ar, float ag, float ab) {
     const float dt = 0.08f;
-    float lx, ly, lz, xm, ym, zm, xp, yp, zp;
-    wildlife_eval_path(t,      cx, cy, cz, rx, rz, speed, phase, weave, yAmp, &lx, &ly, &lz);
-    wildlife_eval_path(t - dt, cx, cy, cz, rx, rz, speed, phase, weave, yAmp, &xm, &ym, &zm);
-    wildlife_eval_path(t + dt, cx, cy, cz, rx, rz, speed, phase, weave, yAmp, &xp, &yp, &zp);
-
-    float vx = (xp - xm) / (2.0f * dt);
-    float vy = (yp - ym) / (2.0f * dt);
-    float vz = (zp - zm) / (2.0f * dt);
-    float ax = (xp - 2.0f * lx + xm) / (dt * dt);
-    float az = (zp - 2.0f * lz + zm) / (dt * dt);
-    float spd = sqrtf(vx * vx + vz * vz);
-    float fx = (spd > 1e-3f) ? (vx / spd) : 0.0f;
-    float fz = (spd > 1e-3f) ? (vz / spd) : 1.0f;
-    float rxv = fz, rzv = -fx;
-    float yaw = atan2f(fx, fz);
-    float pitch = fminf(fmaxf(atan2f(vy, fmaxf(spd, 20.0f)), -0.40f), 0.40f);
-    float aLeft = (spd > 1e-3f) ? ((ax * vz - az * vx) / spd) : 0.0f;
-    float bank = fminf(fmaxf(-aLeft * 0.00072f, -0.48f), 0.48f);
+    // Reference linear cruise speed along the oval so each rank trails cleanly by `back` world units
+    float avgR = 0.5f * (rx + rz);
+    float refSpd = fmaxf(fabsf(speed) * avgR, 120.0f);
 
     for (int k = 0; k < nBirds; k++) {
         int rank = (k + 1) / 2;
         float side = (k == 0) ? 0.0f : ((k & 1) ? 1.0f : -1.0f);
-        float back = (float) rank * spacing * 1.12f;
-        float lat  = side * (float) rank * spacing * 0.92f;
-        float driftB = 24.0f * sinf(t * 0.85f + (float) k * 2.1f);
-        float driftL = 20.0f * cosf(t * 0.72f + (float) k * 1.7f);
-        float driftY = 18.0f * sinf(t * 1.05f + (float) k * 2.5f) - (float) rank * 14.0f;
-        float bx = lx - fx * (back + driftB) + rxv * (lat + driftL);
-        float bz = lz - fz * (back + driftB) + rzv * (lat + driftL);
-        float by = ly + driftY;
+        float back = (float) rank * spacing * 1.15f;
+        float lat  = side * (float) rank * spacing * 0.88f;
+        float tLag = back / refSpd;
+
+        float bx, by, bz, xm, ym, zm, xp, yp, zp;
+        wildlife_eval_vbird(t,      tLag, lat, k, cx, cy, cz, rx, rz, speed, phase, weave, yAmp, &bx, &by, &bz);
+        wildlife_eval_vbird(t - dt, tLag, lat, k, cx, cy, cz, rx, rz, speed, phase, weave, yAmp, &xm, &ym, &zm);
+        wildlife_eval_vbird(t + dt, tLag, lat, k, cx, cy, cz, rx, rz, speed, phase, weave, yAmp, &xp, &yp, &zp);
+
+        float vx = (xp - xm) / (2.0f * dt);
+        float vy = (yp - ym) / (2.0f * dt);
+        float vz = (zp - zm) / (2.0f * dt);
+        float ax = (xp - 2.0f * bx + xm) / (dt * dt);
+        float az = (zp - 2.0f * bz + zm) / (dt * dt);
+        float spd = sqrtf(vx * vx + vz * vz);
+        float yaw = (spd > 1e-3f) ? atan2f(vx, vz) : 0.0f;
+        float pitch = fminf(fmaxf(atan2f(vy, fmaxf(spd, 20.0f)), -0.32f), 0.32f);
+        float aLeft = (spd > 1e-3f) ? ((ax * vz - az * vx) / spd) : 0.0f;
+        float bank = fminf(fmaxf(-aLeft * 0.00068f, -0.42f), 0.42f);
+
         float sc = scale * (0.94f + 0.06f * cosf((float) k * 1.9f));
-        float fq = flapFreq * (0.94f + 0.07f * sinf((float) k * 2.3f));
+        float fq = flapFreq * (0.94f + 0.06f * sinf((float) k * 2.3f));
         float wingAng = wildlife_flap_angle(t, fq, phase * 3.17f + (float) k * 1.35f, glideRatio, false);
         vista_push(list, count, bx, by, bz, sc, pitch, yaw, bank, wingAng,
                    pr, pg, pb, kindCode, ar, ag, ab, 0.0f);
@@ -1592,6 +1618,9 @@ struct WildlifePerch {
     float pos[3];
     float vel[3];
     float yaw, pitch, bank;
+    float airspeed;      // Smooth forward aerodynamic speed along nose (eliminates sideways skidding!)
+    float yawRate;       // Smoothly filtered turn rate (rad/s) for natural jitter-free banking!
+    float flightPitch;   // Smooth aerodynamic flight-path climb/glide angle (rad)
     float foldAmt;       // 1.0 = neatly folded against plump sides, 0.0 = wide open wings!
     float flapPhase;     // Continuous 60 FPS wing phase (zero jumps when changing speed!)
     float wingAngle;     // Smooth instantaneous rigid shoulder hinge angle (rad)
@@ -2341,24 +2370,36 @@ static void wildlife_start_takeoff(struct WildlifePerch *p, const float player[3
     if (p->state == PERCH_TAKEOFF || p->state == PERCH_SOARING) {
         return;
     }
+    bool wasAirborne = (p->state == PERCH_RETURNING);
     p->state = PERCH_TAKEOFF;
-    p->stateTimer = 0.0f;
     p->scareDelay = 0.0f;
     float dx = p->pos[0] - player[0];
     float dz = p->pos[2] - player[2];
     float len = sqrtf(dx * dx + dz * dz);
-    float awayAng = (len > 10.0f) ? atan2f(dx, dz) : p->homeYaw;
-    awayAng += p->fleeTurn * 0.45f;
+    float awayAng = (len > 10.0f) ? atan2f(dx, dz) : p->yaw;
+    awayAng = wildlife_angle_wrap(awayAng + p->fleeTurn * 0.45f);
     p->orbitAng = awayAng;
-    // Start ON THE GROUND (zero instant levitation!): bird crouches & snaps wings high overhead first,
-    // then explodes upward on its first powerful downstroke!
-    p->vel[0] = 0.0f;
-    p->vel[1] = 0.0f;
-    p->vel[2] = 0.0f;
-    p->launchBurstDone = false;
     p->dustCooldown = 0.0f;
-    // Synchronize flapPhase at PI/2 (wings raised high) so the very first beat is a BIG POWERFUL DOWNSTROKE!
-    p->flapPhase = 1.5707963f;
+
+    if (wasAirborne) {
+        // Already flying (aborted landing): pull smoothly into climb without freezing or crouching mid-air!
+        p->stateTimer = 0.14f;
+        p->launchBurstDone = true;
+        p->airspeed = fmaxf(p->airspeed, 260.0f);
+        p->flightPitch = fmaxf(p->flightPitch, 0.12f);
+    } else {
+        // Start ON THE GROUND (zero instant levitation!): brief leg-coil crouch + wings raised high overhead,
+        // then smooth aerodynamic spring-launch on the first strong downstroke!
+        p->stateTimer = 0.0f;
+        p->vel[0] = 0.0f;
+        p->vel[1] = 0.0f;
+        p->vel[2] = 0.0f;
+        p->airspeed = 0.0f;
+        p->yawRate = 0.0f;
+        p->flightPitch = 0.0f;
+        p->launchBurstDone = false;
+        p->flapPhase = 1.5707963f; // Wings raised high ready for first powerful downstroke
+    }
     if (triggerSound && !p->isBat && sPerches.soundCooldown <= 0.0f) {
         gSceneEffects.bird_scare_sound = true;
         sPerches.soundCooldown = 3.5f;
@@ -2406,9 +2447,6 @@ static void draw_wildlife(void) {
     const float wetness = fminf(fmaxf(scene->wetness, 0.0f), 1.0f);
     const float snows = scene->snow > 0.0f ? 1.0f : 0.0f;
     const float warm = day->active ? (day->own_haze * (1.0f - night)) : 0.0f;
-    const float camX = scene->camera[0];
-    const float camY = scene->camera[1];
-    const float camZ = scene->camera[2];
 
     float badWeather = storm * 1.05f + wetness * 0.85f + snows * 1.15f;
     if (lvl == 12) {
@@ -2681,133 +2719,136 @@ static void draw_wildlife(void) {
                 }
             }
         } else if (p->state == PERCH_TAKEOFF) {
-            // STAGE 2A — PHYSICAL CROUCH-LAUNCH + GRAVITY & DOWNSTROKE AERODYNAMIC LIFT + WING-WASH DUST!
+            // STAGE 2A — SMOOTH AERODYNAMIC CROUCH-LAUNCH & NOSE-ALIGNED CLIMB-OUT!
             p->stateTimer += dt;
-            const float launchDelay = 0.14f; // Brief grounded leg-coil anticipation: squat down + snap wings high overhead!
+            const float launchDelay = 0.13f;
             targetFold = 0.0f;
 
             if (p->stateTimer < launchDelay) {
                 float uCrouch = p->stateTimer / launchDelay;
-                bodyYOffset = -6.5f * sinf(uCrouch * 3.1415926f);
+                bodyYOffset = -5.5f * sinf(uCrouch * 3.1415926f);
                 float wantYaw = p->orbitAng;
-                p->yaw = wildlife_angle_wrap(p->yaw + wildlife_angle_wrap(wantYaw - p->yaw) * fminf(1.0f, dt * 12.0f));
-                targetPitch = -0.24f;
+                p->yaw = wildlife_angle_wrap(p->yaw + wildlife_angle_wrap(wantYaw - p->yaw) * fminf(1.0f, dt * 14.0f));
+                targetPitch = -0.20f;
                 targetBank = 0.0f;
                 flapFreq = 0.0f;
                 flapAmp = 0.0f;
-                p->flapPhase = 1.5707963f; // High upstroke peak ready for explosive downstroke!
+                p->flapPhase = 1.5707963f; // Wings raised high ready for first clean downstroke
                 p->foldAmt += (0.0f - p->foldAmt) * fminf(1.0f, dt * 24.0f);
-                p->wingAngle += (1.14f - p->wingAngle) * fminf(1.0f, dt * 22.0f);
+                p->wingAngle += (1.08f - p->wingAngle) * fminf(1.0f, dt * 22.0f);
             } else {
                 float airT = p->stateTimer - launchDelay;
-                // Explosive launch frame: spring legs off ground + blast radial wing-wash dust & 2 fluttering feathers!
                 if (!p->launchBurstDone) {
                     p->launchBurstDone = true;
-                    float initFwd = p->isBat ? 220.0f : 195.0f;
-                    p->vel[0] = sinf(p->orbitAng) * initFwd;
-                    p->vel[1] = p->isBat ? 215.0f : 295.0f;
-                    p->vel[2] = cosf(p->orbitAng) * initFwd;
+                    p->airspeed = p->isBat ? 255.0f : 240.0f;
+                    p->flightPitch = p->isBat ? 0.42f : 0.50f;
+                    p->pitch = p->flightPitch;
+                    p->yawRate = p->fleeTurn * 0.40f;
                     if (!p->isBat && p->spotKind != 1) {
                         uint32_t dsd = (uint32_t) (t * 1000.0f) ^ ((uint32_t) i * 2654435761u);
-                        wildlife_spawn_wing_burst(scene, lvl, p->pos[0], p->pos[1], p->pos[2], 1.0f,
+                        wildlife_spawn_wing_burst(scene, lvl, p->pos[0], p->pos[1], p->pos[2], 0.95f,
                                                   p->colorP, p->colorA, true, dsd);
-                        p->dustCooldown = 0.22f;
+                        p->dustCooldown = 0.24f;
                     }
                 }
 
-                // Rapid, deep, powerful takeoff wingbeats (18.8 rad/s -> easing to 12.2 rad/s as bird reaches cruise!)
-                float climbFrac = fminf(airT / 2.25f, 1.0f);
-                flapFreq = p->isBat ? (17.8f - 4.2f * climbFrac) : (18.8f - 6.4f * climbFrac);
-                flapAmp  = p->isBat ? (1.06f - 0.22f * climbFrac) : (1.14f - 0.30f * climbFrac);
+                // Strong, rhythmic takeoff wingbeats easing naturally into cruise cadence
+                float climbFrac = fminf(airT / 2.20f, 1.0f);
+                flapFreq = p->isBat ? (15.5f - 4.0f * climbFrac) : (16.4f - 5.8f * climbFrac);
+                flapAmp  = p->isBat ? (0.96f - 0.20f * climbFrac) : (1.04f - 0.28f * climbFrac);
 
-                // True physical gravity + asymmetric downstroke aerodynamic lift:
-                // Body surges UP on every strong downstroke and dips subtly under gravity on upstroke recovery!
                 float rawDown = fmaxf(0.0f, -cosf(p->flapPhase));
                 float downStroke = rawDown * sqrtf(rawDown);
-                float climbTargetY = p->home[1] + p->orbitH;
-                float remainY = climbTargetY - p->pos[1];
-                float awayAng = p->orbitAng + p->fleeTurn * airT * 0.44f;
-                float cruiseSpd = (p->isBat ? 405.0f : 395.0f) * (0.64f + 0.36f * climbFrac);
-                float dvx = sinf(awayAng) * cruiseSpd;
-                float dvz = cosf(awayAng) * cruiseSpd;
 
-                // Secondary ground-wash dust puff kicked up by the first 2 low power-strokes!
-                if (!p->isBat && downStroke > 0.72f && p->dustCooldown <= 0.0f) {
+                // Secondary low-altitude wing-wash dust puff on the first power-stroke near the ground
+                if (!p->isBat && downStroke > 0.76f && p->dustCooldown <= 0.0f) {
                     float gy = p->home[1];
-                    if (wildlife_surface_y(scene, p->pos[0], p->pos[2], &gy) && p->pos[1] - gy < 165.0f) {
-                        float wash = 1.0f - fminf(fmaxf((p->pos[1] - gy) / 165.0f, 0.0f), 1.0f);
+                    if (wildlife_surface_y(scene, p->pos[0], p->pos[2], &gy) && p->pos[1] - gy < 155.0f) {
+                        float wash = 1.0f - fminf(fmaxf((p->pos[1] - gy) / 155.0f, 0.0f), 1.0f);
                         uint32_t dsd = (uint32_t) (t * 1000.0f) ^ ((uint32_t) i * 16777619u);
-                        wildlife_spawn_wing_burst(scene, lvl, p->pos[0], gy, p->pos[2], 0.45f + 0.45f * wash,
+                        wildlife_spawn_wing_burst(scene, lvl, p->pos[0], gy, p->pos[2], 0.42f + 0.42f * wash,
                                                   p->colorP, p->colorA, false, dsd);
-                        p->dustCooldown = 0.28f;
+                        p->dustCooldown = 0.30f;
                     }
                 }
 
-                // Real vertical force balance: gravity pulls down, wing downstrokes & climb thrust lift up!
-                float gravity = 440.0f;
-                float climbNeed = fminf(fmaxf(remainY * 0.95f, 80.0f), 340.0f);
-                float wingLift = downStroke * (p->isBat ? 920.0f : 1180.0f) * (1.0f - 0.38f * climbFrac);
-                float vertAcc = wingLift + climbNeed - gravity - p->vel[1] * 1.85f;
-                float prevVx = p->vel[0], prevVz = p->vel[2];
-                p->vel[0] += (dvx - p->vel[0]) * fminf(1.0f, dt * 3.4f);
-                p->vel[1] = fminf(fmaxf(p->vel[1] + vertAcc * dt, -90.0f), 370.0f);
-                p->vel[2] += (dvz - p->vel[2]) * fminf(1.0f, dt * 3.4f);
+                // Pure nose-aligned aerodynamic climb: velocity ALWAYS follows (yaw, flightPitch, airspeed)!
+                float climbTargetY = p->home[1] + p->orbitH;
+                float remainY = climbTargetY - p->pos[1];
+                float targetSpd = (p->isBat ? 375.0f : 360.0f) * (0.72f + 0.28f * climbFrac);
+                float wantPitch = fminf(fmaxf(remainY / 680.0f, 0.04f), 0.50f);
+                float wantYawRate = p->fleeTurn * 0.52f;
+
+                p->airspeed    += (targetSpd   - p->airspeed)    * fminf(1.0f, dt * 2.8f);
+                p->flightPitch += (wantPitch   - p->flightPitch) * fminf(1.0f, dt * 3.0f);
+                p->yawRate     += (wantYawRate - p->yawRate)     * fminf(1.0f, dt * 3.6f);
+                p->yaw = wildlife_angle_wrap(p->yaw + p->yawRate * dt);
+
+                float cpF = cosf(p->flightPitch), spF = sinf(p->flightPitch);
+                p->vel[0] = sinf(p->yaw) * cpF * p->airspeed;
+                p->vel[1] = spF * p->airspeed;
+                p->vel[2] = cosf(p->yaw) * cpF * p->airspeed;
                 p->pos[0] += p->vel[0] * dt;
                 p->pos[1] += p->vel[1] * dt;
                 p->pos[2] += p->vel[2] * dt;
 
-                float spdXZ = sqrtf(p->vel[0] * p->vel[0] + p->vel[2] * p->vel[2]);
-                float wantYaw = atan2f(p->vel[0], p->vel[2]);
-                float dyaw = wildlife_angle_wrap(wantYaw - p->yaw);
-                p->yaw = wildlife_angle_wrap(p->yaw + dyaw * fminf(1.0f, dt * 7.8f));
-                // Dynamic aerodynamic pitch & centripetal bank derived directly from lateral acceleration!
-                float axLat = ((p->vel[0] - prevVx) * p->vel[2] - (p->vel[2] - prevVz) * p->vel[0]) / fmaxf(spdXZ * dt, 10.0f);
-                targetPitch = fminf(fmaxf(atan2f(p->vel[1], fmaxf(spdXZ, 95.0f)) + 0.14f * downStroke, -0.32f), 0.64f);
-                targetBank = fminf(fmaxf(-axLat * 0.0018f - p->fleeTurn * 0.42f, -0.52f), 0.52f);
+                // Subtle physical vertical heave on strong downstrokes (never corrupts flightPitch!)
+                bodyYOffset = downStroke * 4.5f * (1.0f - 0.55f * climbFrac);
+                targetPitch = p->flightPitch;
+                targetBank = fminf(fmaxf(-p->yawRate * 0.44f, -0.46f), 0.46f);
 
-                if (airT > 2.40f || remainY < 55.0f) {
+                if (airT > 2.35f || remainY < 60.0f) {
                     p->state = PERCH_SOARING;
                     p->stateTimer = 0.0f;
-                    p->orbitAng = atan2f(p->pos[2] - p->home[2], p->pos[0] - p->home[0]);
                 }
             }
         } else if (p->state == PERCH_SOARING) {
-            // STAGE 2B — GRACEFUL HIGH SOARING & GLIDING (wingbeat lift vs natural glide sink!)
+            // STAGE 2B — GRACEFUL TANGENT-GUIDED SOARING & FLAP-GLIDE CYCLES (ZERO S-KINKS OR WOBBLE!)
             p->stateTimer += dt;
             targetFold = 0.0f;
-            float orbitDir = (p->fleeTurn >= 0.0f) ? 1.0f : -1.0f;
-            float angSpd = orbitDir * (335.0f / fmaxf(p->orbitRad, 400.0f));
-            p->orbitAng += angSpd * dt;
-            float gx = p->home[0] + cosf(p->orbitAng) * p->orbitRad;
-            float gz = p->home[2] + sinf(p->orbitAng) * p->orbitRad;
-            float gy = p->home[1] + p->orbitH + 68.0f * sinf(t * 0.9f + p->phase);
 
-            // Alternate smooth wingbeats (climbing slightly) and outstretched glides (sinking gently)!
-            float glideCyc = sinf(t * 0.72f + p->phase);
-            float glideEnv = fminf(fmaxf((glideCyc + 0.25f) / 0.50f, 0.0f), 1.0f);
-            flapFreq = p->isBat ? 10.6f : 7.8f;
-            flapAmp = (p->isBat ? 0.74f : 0.62f) * (0.14f + 0.86f * glideEnv);
-            float downStroke = fmaxf(0.0f, -cosf(p->flapPhase)) * glideEnv;
+            // Tangent vector matches the EXACT curve sign of fleeTurn so takeoff flows seamlessly into orbit!
+            float turnSign = (p->fleeTurn >= 0.0f) ? 1.0f : -1.0f;
+            float rx = p->pos[0] - p->home[0];
+            float rz = p->pos[2] - p->home[2];
+            float r = sqrtf(rx * rx + rz * rz);
+            float urx = (r > 10.0f) ? (rx / r) : sinf(p->yaw);
+            float urz = (r > 10.0f) ? (rz / r) : cosf(p->yaw);
+            float tanX =  turnSign * urz;
+            float tanZ = -turnSign * urx;
+            float radErr = fminf(fmaxf((r - p->orbitRad) / 560.0f, -0.78f), 0.78f);
+            float wantYaw = atan2f(tanX - urx * radErr, tanZ - urz * radErr);
+            float dyaw = wildlife_angle_wrap(wantYaw - p->yaw);
+            float wantYawRate = fminf(fmaxf(dyaw * 1.45f, -1.25f), 1.25f);
 
-            float tx = gx - p->pos[0], ty = gy - p->pos[1], tz = gz - p->pos[2];
-            float dist = sqrtf(tx * tx + ty * ty + tz * tz);
-            float spd = 345.0f;
-            float dvx = (dist > 1.0f) ? (tx / dist * spd) : p->vel[0];
-            float dvy = (dist > 1.0f) ? (ty / dist * spd) : 0.0f;
-            dvy += (downStroke * 58.0f - (1.0f - glideEnv) * 28.0f);
-            float dvz = (dist > 1.0f) ? (tz / dist * spd) : p->vel[2];
-            p->vel[0] += (dvx - p->vel[0]) * fminf(1.0f, dt * 2.4f);
-            p->vel[1] += (dvy - p->vel[1]) * fminf(1.0f, dt * 2.6f);
-            p->vel[2] += (dvz - p->vel[2]) * fminf(1.0f, dt * 2.4f);
+            // Smooth slow thermal altitude wave
+            float targetY = p->home[1] + p->orbitH + 55.0f * sinf(t * 0.55f + p->phase);
+            float wantPitch = fminf(fmaxf((targetY - p->pos[1]) / 540.0f, -0.22f), 0.24f);
+            // Natural energy conservation: glides slightly faster when pitching down, eases when climbing
+            float targetSpd = (p->isBat ? 360.0f : 335.0f) - p->flightPitch * 55.0f;
+
+            p->airspeed    += (targetSpd   - p->airspeed)    * fminf(1.0f, dt * 2.4f);
+            p->flightPitch += (wantPitch   - p->flightPitch) * fminf(1.0f, dt * 2.4f);
+            p->yawRate     += (wantYawRate - p->yawRate)     * fminf(1.0f, dt * 3.2f);
+            p->yaw = wildlife_angle_wrap(p->yaw + p->yawRate * dt);
+
+            float cpF = cosf(p->flightPitch), spF = sinf(p->flightPitch);
+            p->vel[0] = sinf(p->yaw) * cpF * p->airspeed;
+            p->vel[1] = spF * p->airspeed;
+            p->vel[2] = cosf(p->yaw) * cpF * p->airspeed;
             p->pos[0] += p->vel[0] * dt;
             p->pos[1] += p->vel[1] * dt;
             p->pos[2] += p->vel[2] * dt;
 
-            float spdXZ = sqrtf(p->vel[0] * p->vel[0] + p->vel[2] * p->vel[2]);
-            float wantYaw = atan2f(p->vel[0], p->vel[2]);
-            p->yaw = wildlife_angle_wrap(p->yaw + wildlife_angle_wrap(wantYaw - p->yaw) * fminf(1.0f, dt * 5.0f));
-            targetPitch = fminf(fmaxf(atan2f(p->vel[1], fmaxf(spdXZ, 80.0f)), -0.30f), 0.35f);
-            targetBank = fminf(fmaxf(orbitDir * 0.36f, -0.45f), 0.45f);
+            // Authentic bird flap-then-glide rhythm (steady beats alternating with calm outstretched glides)
+            float glideCyc = sinf(t * 0.56f + p->phase);
+            float glideEnv = fminf(fmaxf((glideCyc + 0.20f) / 0.48f, 0.0f), 1.0f);
+            glideEnv = glideEnv * glideEnv * (3.0f - 2.0f * glideEnv);
+            flapFreq = p->isBat ? 10.2f : 7.4f;
+            flapAmp = (p->isBat ? 0.72f : 0.60f) * (0.08f + 0.92f * glideEnv);
+
+            targetPitch = p->flightPitch;
+            targetBank = fminf(fmaxf(-p->yawRate * 0.44f, -0.46f), 0.46f);
 
             float hdx = p->home[0] - scene->player[0];
             float hdz = p->home[2] - scene->player[2];
@@ -2817,7 +2858,7 @@ static void draw_wildlife(void) {
                 p->stateTimer = 0.0f;
             }
         } else if (p->state == PERCH_RETURNING) {
-            // STAGE 3 — DESCENDING GLIDE, AERODYNAMIC BRAKING FLARE & SOFT LANDING DUST + LEG CUSHION!
+            // STAGE 3 — SMOOTH CURVED APPROACH, AERODYNAMIC LANDING FLARE & SEAMLESS TOUCHDOWN!
             p->stateTimer += dt;
             float tx = p->home[0] - p->pos[0];
             float ty = p->home[1] - p->pos[1];
@@ -2827,57 +2868,80 @@ static void draw_wildlife(void) {
 
             if (mDist3D < 340.0f || vis < 0.25f) {
                 wildlife_start_takeoff(p, scene->player, false);
-            } else if (dist3 < 22.0f || p->stateTimer > 15.0f) {
+            } else if (dist3 < 20.0f || p->stateTimer > 16.0f) {
+                // Seamless touchdown: preserve arrival heading (no 180-deg snap!), cushion legs & puff dust!
                 p->pos[0] = p->home[0]; p->pos[1] = p->home[1]; p->pos[2] = p->home[2];
-                p->yaw = p->homeYaw;
-                p->pitch = -0.10f;
+                p->homeYaw = p->yaw;
+                p->vel[0] = p->vel[1] = p->vel[2] = 0.0f;
+                p->airspeed = 0.0f;
+                p->yawRate = 0.0f;
+                p->flightPitch = 0.0f;
                 p->bank = 0.0f;
-                p->foldAmt = 1.0f;
-                p->landingDip = 1.0f; // Soft leg-bend cushion absorbing touchdown impact!
+                p->landingDip = 1.0f;
                 p->state = PERCH_IDLE;
                 p->idleAct = IDLE_LOOK;
                 p->actTimer = 2.0f;
                 p->stateTimer = 0.0f;
                 if (!p->isBat && p->spotKind != 1) {
                     uint32_t dsd = (uint32_t) (t * 1000.0f) ^ ((uint32_t) i * 1103515245u);
-                    wildlife_spawn_wing_burst(scene, lvl, p->pos[0], p->pos[1], p->pos[2], 0.72f,
+                    wildlife_spawn_wing_burst(scene, lvl, p->pos[0], p->pos[1], p->pos[2], 0.68f,
                                               p->colorP, p->colorA, false, dsd);
                 }
             } else {
-                // Aerodynamic braking curve: decelerates smoothly as flare engages in final 170u
-                float flare = 1.0f - fminf(fmaxf((dist3 - 28.0f) / 155.0f, 0.0f), 1.0f);
-                float speed = fminf(345.0f, 65.0f + dist3 * (0.48f - 0.12f * flare));
-                float inv = 1.0f / fmaxf(dist3, 1.0f);
-                float dvx = tx * inv * speed;
-                float dvy = ty * inv * speed + (distH > 200.0f ? 36.0f : 10.0f * flare);
-                float dvz = tz * inv * speed;
-                p->vel[0] += (dvx - p->vel[0]) * fminf(1.0f, dt * 3.4f);
-                p->vel[1] += (dvy - p->vel[1]) * fminf(1.0f, dt * 3.4f);
-                p->vel[2] += (dvz - p->vel[2]) * fminf(1.0f, dt * 3.4f);
+                // Smooth flare factor 0 (cruise descent) -> 1 (final braking hover-touchdown in last 180u)
+                float flare = 1.0f - fminf(fmaxf((dist3 - 24.0f) / 160.0f, 0.0f), 1.0f);
+                flare = flare * flare * (3.0f - 2.0f * flare);
+
+                // Steer smoothly toward home with capped turn rate (wide graceful banking turn, never jerky!)
+                if (distH > 12.0f) {
+                    float wantYaw = atan2f(tx, tz);
+                    float dyaw = wildlife_angle_wrap(wantYaw - p->yaw);
+                    float maxRate = 1.85f + 1.20f * flare;
+                    float wantYawRate = fminf(fmaxf(dyaw * (2.2f + 2.6f * flare), -maxRate), maxRate);
+                    p->yawRate += (wantYawRate - p->yawRate) * fminf(1.0f, dt * 4.5f);
+                } else {
+                    p->yawRate *= fmaxf(0.0f, 1.0f - dt * 6.0f);
+                }
+                p->yaw = wildlife_angle_wrap(p->yaw + p->yawRate * dt);
+
+                // Smooth speed & glide-slope profile
+                float targetSpd = fminf(335.0f, 82.0f + dist3 * 0.42f);
+                float wantPitch = fminf(fmaxf(atan2f(ty, fmaxf(distH, 55.0f)), -0.34f), 0.14f);
+                p->airspeed    += (targetSpd - p->airspeed)    * fminf(1.0f, dt * 3.4f);
+                p->flightPitch += (wantPitch - p->flightPitch) * fminf(1.0f, dt * 3.6f);
+
+                // Cruise along nose vector; in final flare smoothly guide directly onto exact perch point
+                float cpF = cosf(p->flightPitch), spF = sinf(p->flightPitch);
+                float noseVx = sinf(p->yaw) * cpF * p->airspeed;
+                float noseVy = spF * p->airspeed;
+                float noseVz = cosf(p->yaw) * cpF * p->airspeed;
+                float inv3 = 1.0f / fmaxf(dist3, 1.0f);
+                float directVx = tx * inv3 * p->airspeed;
+                float directVy = ty * inv3 * p->airspeed;
+                float directVz = tz * inv3 * p->airspeed;
+                float guide = flare * 0.85f;
+
+                p->vel[0] = noseVx + (directVx - noseVx) * guide;
+                p->vel[1] = noseVy + (directVy - noseVy) * guide;
+                p->vel[2] = noseVz + (directVz - noseVz) * guide;
                 p->pos[0] += p->vel[0] * dt;
                 p->pos[1] += p->vel[1] * dt;
                 p->pos[2] += p->vel[2] * dt;
 
-                float spdXZ = sqrtf(p->vel[0] * p->vel[0] + p->vel[2] * p->vel[2]);
-                float wantYaw = atan2f(p->vel[0], p->vel[2]);
-                float dyaw = wildlife_angle_wrap(wantYaw - p->yaw);
-                p->yaw = wildlife_angle_wrap(p->yaw + dyaw * fminf(1.0f, dt * 6.5f));
-
-                // Pre-touchdown wing-braking downwash puff right before feet hit the ground/platform!
-                if (!p->isBat && p->spotKind != 1 && dist3 < 95.0f && p->dustCooldown <= 0.0f) {
+                // Pre-touchdown wing-braking downwash puff right before feet touch down
+                if (!p->isBat && p->spotKind != 1 && dist3 < 92.0f && p->dustCooldown <= 0.0f) {
                     uint32_t dsd = (uint32_t) (t * 1000.0f) ^ ((uint32_t) i * 2246822519u);
-                    wildlife_spawn_wing_burst(scene, lvl, p->home[0], p->home[1], p->home[2], 0.52f,
+                    wildlife_spawn_wing_burst(scene, lvl, p->home[0], p->home[1], p->home[2], 0.48f,
                                               p->colorP, p->colorA, false, dsd);
                     p->dustCooldown = 0.36f;
                 }
 
-                // Final 170u: REAL LANDING FLARE (body pitches UP +0.46 rad, strong braking beats, then smooth fold!)
-                float glidePitch = fminf(fmaxf(atan2f(p->vel[1], fmaxf(spdXZ, 80.0f)), -0.32f), 0.20f);
-                targetPitch = glidePitch * (1.0f - flare) + 0.46f * flare;
-                targetBank = fminf(fmaxf(-dyaw * 1.8f, -0.40f), 0.40f) * (1.0f - flare);
-                targetFold = fminf(fmaxf(1.0f - (dist3 - 18.0f) / 62.0f, 0.0f), 1.0f);
-                flapFreq = 8.8f + 7.4f * flare;
-                flapAmp = 0.58f + 0.44f * flare;
+                // Graceful aerodynamic braking flare: nose rises smoothly, wings level & beat to brake, then fold!
+                targetPitch = p->flightPitch * (1.0f - flare) + 0.38f * flare;
+                targetBank = fminf(fmaxf(-p->yawRate * 0.42f, -0.42f), 0.42f) * (1.0f - flare);
+                targetFold = fminf(fmaxf(1.0f - (dist3 - 18.0f) / 60.0f, 0.0f), 1.0f);
+                flapFreq = 8.2f + 6.8f * flare;
+                flapAmp = 0.54f + 0.36f * flare;
             }
         }
 
@@ -2996,36 +3060,38 @@ static void draw_wildlife(void) {
                                  94.0f * scVis, 5.4f, 0.68f, 410.0f,
                                  0.14f, 0.58f, 0.96f, 0.10f, 0.28f, 0.72f);
         } else if (lvl == 4 || lvl == 5 || lvl == 12) {
-            float baseH = (lvl == 12) ? 2100.0f : fmaxf(camY + 1150.0f, scene->vista_sea_y + 2400.0f);
+            float baseH = (lvl == 12) ? 2350.0f : fmaxf(2500.0f, scene->vista_sea_y + 2400.0f);
             wildlife_push_vflock(birds, &nBirds, 5, 12.4f, t,
-                                 camX * 0.35f, baseH + 550.0f + liftY, camZ * 0.35f,
-                                 5800.0f, 5200.0f, 0.058f, 0.6f, 420.0f, 240.0f,
-                                 98.0f * scVis, 5.6f, 0.68f, 440.0f,
+                                 0.0f, baseH + 550.0f + liftY, 0.0f,
+                                 5800.0f, 5200.0f, 0.058f, 0.6f, 340.0f, 200.0f,
+                                 98.0f * scVis, 5.4f, 0.70f, 380.0f,
                                  0.96f, 0.97f, 0.98f, 0.20f, 0.24f, 0.32f);
             wildlife_push_vflock(birds, &nBirds, 3, 12.0f, t,
-                                 camX * 0.35f + 800.0f, baseH + 1150.0f + liftY, camZ * 0.35f - 600.0f,
-                                 6600.0f, 5900.0f, -0.050f, 3.2f, 440.0f, 240.0f,
-                                 96.0f * scVis, 5.8f, 0.66f, 450.0f,
+                                 600.0f, baseH + 1150.0f + liftY, -500.0f,
+                                 6600.0f, 5900.0f, -0.050f, 3.2f, 360.0f, 210.0f,
+                                 96.0f * scVis, 5.6f, 0.68f, 390.0f,
                                  0.96f, 0.24f, 0.16f, 0.14f, 0.60f, 0.98f);
         } else if (lvl == 3 || lvl == 8) {
+            float skyH = (lvl == 8) ? 4300.0f : 3800.0f;
             wildlife_push_vflock(birds, &nBirds, 5, 12.3f, t,
-                                 camX * 0.45f, camY + 1450.0f + liftY, camZ * 0.45f,
-                                 6000.0f, 5400.0f, 0.056f, 1.0f, 420.0f, 240.0f,
-                                 96.0f * scVis, 5.6f, 0.70f, 430.0f,
+                                 0.0f, skyH + liftY, 0.0f,
+                                 6000.0f, 5400.0f, 0.056f, 1.0f, 340.0f, 200.0f,
+                                 96.0f * scVis, 5.4f, 0.72f, 380.0f,
                                  0.97f, 0.96f, 0.95f, 0.38f, 0.52f, 0.76f);
             for (int k = 0; k < 2; k++) {
                 wildlife_push_flyer(birds, &nBirds, 12.2f, t,
-                                    camX * 0.50f, camY + 1050.0f + 420.0f * (float) k + liftY, camZ * 0.50f,
+                                    0.0f, skyH - 400.0f + 420.0f * (float) k + liftY, 0.0f,
                                     4800.0f + 700.0f * (float) k, 4400.0f,
-                                    0.052f * (k == 0 ? 1.0f : -1.0f), (float) k * 2.9f + 0.4f, 360.0f, 200.0f,
-                                    94.0f * scVis, 5.2f, 0.76f,
+                                    0.052f * (k == 0 ? 1.0f : -1.0f), (float) k * 2.9f + 0.4f, 280.0f, 180.0f,
+                                    94.0f * scVis, 5.0f, 0.76f,
                                     0.99f, 0.80f, 0.14f, 0.94f, 0.28f, 0.18f);
             }
         } else if (lvl == 6 || lvl == 7) {
+            float snowSkyH = (lvl == 6) ? 3100.0f : 2550.0f;
             wildlife_push_vflock(birds, &nBirds, 4, 12.3f, t,
-                                 camX * 0.40f, fmaxf(camY + 1200.0f, 1900.0f) + liftY, camZ * 0.40f,
-                                 5400.0f, 4800.0f, 0.062f, 0.9f, 320.0f, 180.0f,
-                                 86.0f * scVis, 6.2f, 0.56f, 400.0f,
+                                 0.0f, snowSkyH + liftY, 0.0f,
+                                 5400.0f, 4800.0f, 0.060f, 0.9f, 280.0f, 160.0f,
+                                 86.0f * scVis, 5.8f, 0.62f, 360.0f,
                                  0.96f, 0.97f, 1.00f, 0.34f, 0.50f, 0.78f);
         } else if (lvl == 9) {
             for (int k = 0; k < 3; k++) {
@@ -3033,8 +3099,8 @@ static void draw_wildlife(void) {
                 wildlife_push_flyer(birds, &nBirds, 12.2f, t,
                                     0.0f, 2450.0f + 340.0f * (float) k + liftY, 0.0f,
                                     4800.0f + 680.0f * (float) k, 4400.0f + 520.0f * (float) (k & 1),
-                                    dir * (0.050f + 0.008f * (float) k), (float) k * 2.1f + 0.2f, 300.0f, 180.0f,
-                                    96.0f * scVis, 5.0f, 0.82f,
+                                    dir * (0.050f + 0.008f * (float) k), (float) k * 2.1f + 0.2f, 260.0f, 160.0f,
+                                    96.0f * scVis, 4.8f, 0.82f,
                                     0.99f, 0.80f, 0.14f, 0.94f, 0.28f, 0.18f);
             }
         }
@@ -3056,17 +3122,17 @@ static void draw_wildlife(void) {
                 rx = 4200.0f + 480.0f * (float) (k % 3);
                 rz = 3600.0f + 420.0f * (float) ((k + 1) % 3);
             } else if (lvl == 10 || lvl == 11) {
-                cx = camX * 0.35f;
-                cz = camZ * 0.35f;
-                cy = fmaxf(camY + 420.0f, 650.0f) + 165.0f * (float) (k % 4) + dropY;
-                rx = 1450.0f + 320.0f * (float) (k % 3);
-                rz = 1300.0f + 280.0f * (float) ((k + 1) % 3);
+                cx = 0.0f;
+                cz = (lvl == 11) ? -800.0f : 0.0f;
+                cy = 900.0f + 165.0f * (float) (k % 4) + dropY;
+                rx = 1650.0f + 320.0f * (float) (k % 3);
+                rz = 1500.0f + 280.0f * (float) ((k + 1) % 3);
             } else {
-                cx = camX * 0.45f;
-                cz = camZ * 0.45f;
-                cy = fmaxf(camY + 850.0f, 1200.0f) + 220.0f * (float) (k % 3) + dropY;
-                rx = 2900.0f + 480.0f * (float) (k % 3);
-                rz = 2600.0f + 420.0f * (float) ((k + 1) % 3);
+                cx = 0.0f;
+                cz = 0.0f;
+                cy = 1850.0f + 220.0f * (float) (k % 3) + dropY;
+                rx = 3200.0f + 480.0f * (float) (k % 3);
+                rz = 2900.0f + 420.0f * (float) ((k + 1) % 3);
             }
 
             float spd = dir * (0.14f + 0.022f * (float) (k % 3));

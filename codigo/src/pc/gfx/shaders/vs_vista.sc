@@ -78,8 +78,8 @@ void main()
 				vec3 w = lp - piv;
 				float span = saturate(abs(w.x) / 1.32);
 
-				// Real birds bend their elbow & wrist when folding wings so the folded wing fits neatly along the flank!
-				w.x *= mix(1.0, 0.48, fold);
+				// Real birds bend their elbow & wrist when folding wings; distant horizon birds get a sleeker gliding wingspan
+				w.x *= is_horizon_bird ? 1.12 : mix(1.0, 0.48, fold);
 				w.z *= mix(1.0, 0.72, fold);
 
 				// 1. Open-flight flapping rotation around local +Z shoulder hinge (deep powerful strokes!)
@@ -107,9 +107,9 @@ void main()
 			else
 			{
 				// Body (0), curved beak (1), long tapered tail (2) & glossy 3D eyes (5):
-				// Crisp aerodynamic lift recoil: body visibly surges UP as wings slam DOWN!
+				// Subtle aerodynamic lift recoil: smooth body rise on wing downstroke without visual bouncing
 				float open_w = 1.0 - fold;
-				lp.y -= sin(wing_ang) * 0.085 * open_w;
+				lp.y -= sin(wing_ang) * 0.045 * open_w;
 				// Subtle lively head glance when perched/alert (around head center z=0.42, y=0.60)
 				if (fold > 0.35 && abs(pitch) < 0.35)
 				{
