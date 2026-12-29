@@ -2,9 +2,10 @@
 // window with shadows and with what being under water does. The HUD is drawn on top of that.
 
 #define SHADOW_MAP_SIZE 2048
-#define SUN_SHADOW_AREA 4800.0f
+#define SUN_SHADOW_AREA 5600.0f
 #define MAX_CASTER_DRAWS 4096
 #define MAX_WORLD_SHADOW_DRAWS 2048
+#define MAX_HIDDEN_SHADOW_VERTS (16384 * 3)
 #define SCREEN_FLAGS (BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP | BGFX_SAMPLER_W_CLAMP)
 #define POINT_FLAGS (SCREEN_FLAGS | BGFX_SAMPLER_MIN_POINT | BGFX_SAMPLER_MAG_POINT | BGFX_SAMPLER_MIP_POINT)
 #define DEPTH_FORMAT BGFX_TEXTURE_FORMAT_D32F
@@ -26,6 +27,12 @@ struct CasterDraw {
     int caster;
 };
 
+// Culled/back-facing opaque level vertices retained so off-screen roofs/towers still cast stable sun shadows
+struct ShadowVertex {
+    float position[4];
+    float tex[2];
+};
+
 static struct {
     uint32_t width, height;
     int samples;           // For each pixel: 1, 2 or 4
@@ -41,6 +48,9 @@ static struct {
     struct CasterDraw draws[MAX_CASTER_DRAWS];
     int num_world_draws;
     struct CasterDraw world_draws[MAX_WORLD_SHADOW_DRAWS];
+    struct ShadowVertex *hidden_world;
+    uint32_t num_hidden_world;
+    bgfx_vertex_layout_t shadow_layout;
     float blown;           // The sum of the wind over time. Multiplying them would make everything jump when the wind changes.
     bgfx_vertex_buffer_handle_t triangle;
     bgfx_program_handle_t resolve, resolve_smooth, coarse_program, shadow_program, final, water_program;
@@ -77,6 +87,10 @@ static void init_scene(enum Renderer renderer) {
     bgfx_vertex_layout_add(&layout, BGFX_ATTRIB_POSITION, 4, BGFX_ATTRIB_TYPE_FLOAT, false, false);
     bgfx_vertex_layout_end(&layout);
     sScene.triangle = bgfx_create_vertex_buffer(bgfx_make_ref(corners, sizeof(corners)), &layout, BGFX_BUFFER_NONE);
+    bgfx_vertex_layout_begin(&sScene.shadow_layout, bgfx_get_renderer_type());
+    bgfx_vertex_layout_add(&sScene.shadow_layout, BGFX_ATTRIB_POSITION, 4, BGFX_ATTRIB_TYPE_FLOAT, false, false);
+    bgfx_vertex_layout_add(&sScene.shadow_layout, BGFX_ATTRIB_TEXCOORD0, 2, BGFX_ATTRIB_TYPE_FLOAT, false, false);
+    bgfx_vertex_layout_end(&sScene.shadow_layout);
 
     sScene.resolve = new_program(SHADER(vs_screen), SHADER(fs_resolve));
     sScene.resolve_smooth = new_program(SHADER(vs_screen), SHADER(fs_resolve_smooth));
@@ -360,9 +374,30 @@ static void keep_for_sun_shadow(const bgfx_transient_vertex_buffer_t *vertices, 
     }
 }
 
+// Records culled/back-facing opaque level triangles so off-screen roofs, towers, and arches never stop casting sun shadows
+static void gfx_bgfx_add_world_shadow(const float vertices[12]) {
+    if (sScene.caster != 0 || !sInScene || !gSceneEffects.valid || !gSceneEffects.open_sky || !configShadows
+        || sScene.num_hidden_world + 3 > MAX_HIDDEN_SHADOW_VERTS) {
+        return;
+    }
+    if (sScene.hidden_world == NULL) {
+        sScene.hidden_world = malloc(MAX_HIDDEN_SHADOW_VERTS * sizeof(*sScene.hidden_world));
+        if (sScene.hidden_world == NULL) {
+            return;
+        }
+    }
+    for (int i = 0; i < 3; i++) {
+        struct ShadowVertex *v = &sScene.hidden_world[sScene.num_hidden_world++];
+        memcpy(v->position, vertices + 4 * i, sizeof(v->position));
+        v->tex[0] = 0.0f;
+        v->tex[1] = 0.0f;
+    }
+}
+
 // Directional Sun Shadow Map of the outdoor level geometry (Peach's Castle, bridges, towers, cliffs)
 static bool draw_sun_shadow_map(void) {
-    if (!gSceneEffects.valid || !gSceneEffects.open_sky || !configShadows || sScene.num_world_draws == 0) {
+    if (!gSceneEffects.valid || !gSceneEffects.open_sky || !configShadows
+        || (sScene.num_world_draws == 0 && sScene.num_hidden_world == 0)) {
         return false;
     }
     const float u[4] = { SUN_SHADOW_AREA, 0.0f, 0.0f, 1.0f };
@@ -375,6 +410,23 @@ static bool draw_sun_shadow_map(void) {
         bgfx_set_state(WRITE_COLOR | BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LESS, 0);
         bgfx_set_transient_vertex_buffer(0, &draw->vertices, 0, draw->count);
         bgfx_submit(sView, sScene.shadow_program, 0, BGFX_DISCARD_ALL);
+    }
+    for (uint32_t off = 0; off < sScene.num_hidden_world; ) {
+        uint32_t avail = bgfx_get_avail_transient_vertex_buffer(sScene.num_hidden_world - off, &sScene.shadow_layout);
+        uint32_t batch = (avail / 3) * 3;
+        if (batch == 0) {
+            break;
+        }
+        bgfx_transient_vertex_buffer_t tvb;
+        bgfx_alloc_transient_vertex_buffer(&tvb, batch, &sScene.shadow_layout);
+        memcpy(tvb.data, sScene.hidden_world + off, (size_t) batch * sizeof(*sScene.hidden_world));
+        set_scene_uniforms();
+        bgfx_set_uniform(sScene.caster_uniform, u, 1);
+        bgfx_set_texture(0, sTexUniforms[0], sTextures[0].handle, 0);
+        bgfx_set_state(WRITE_COLOR | BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LESS, 0);
+        bgfx_set_transient_vertex_buffer(0, &tvb, 0, batch);
+        bgfx_submit(sView, sScene.shadow_program, 0, BGFX_DISCARD_ALL);
+        off += batch;
     }
     bgfx_touch(sView);
     return true;
@@ -551,6 +603,7 @@ static void gfx_bgfx_scene_end(void) {
     sScene.caster = 0;
     sScene.num_draws = 0;
     sScene.num_world_draws = 0;
+    sScene.num_hidden_world = 0;
 }
 
 static void begin_scene(void) {
@@ -559,6 +612,7 @@ static void begin_scene(void) {
     sScene.caster = 0;
     sScene.num_draws = 0;
     sScene.num_world_draws = 0;
+    sScene.num_hidden_world = 0;
     sInScene = true;
     sSceneWidth = sWidth;
     sSceneHeight = sHeight;

@@ -67,20 +67,28 @@ float sun_shadow_at(vec3 p, vec3 geo_n, vec2 frag_xy)
 {
 	vec3 s_dir = normalize(SUN);
 	float ndl = dot(geo_n, s_dir);
+	float sun_facing = smoothstep(0.02, 0.18, ndl);
+	if (sun_facing <= 0.001)
+	{
+		return 0.0;
+	}
 	// Normal offset + slope bias eliminates self-shadow acne on slopes and walls
-	vec3 sp = p + geo_n * 14.0;
+	vec3 sp = p + geo_n * 16.0;
 	vec3 s_right = normalize(cross(vec3(0.0, 1.0, 0.0), s_dir));
 	vec3 s_up = cross(s_dir, s_right);
-	vec3 rel = sp - MAP_CENTER;
-	vec2 ndc = vec2(dot(rel, s_right), dot(rel, s_up)) / 4800.0;
-	float edge_fade = 1.0 - smoothstep(0.80, 0.98, max(abs(ndc.x), abs(ndc.y)));
+	float size = u_air.z;
+	float area = 5600.0;
+	float texel = (2.0 * area) / size;
+	vec2 origin_su = floor(vec2(dot(MAP_CENTER, s_right), dot(MAP_CENTER, s_up)) / texel) * texel;
+	float origin_z = dot(MAP_CENTER, s_dir);
+	vec2 ndc = (vec2(dot(sp, s_right), dot(sp, s_up)) - origin_su) / area;
+	float edge_fade = 1.0 - smoothstep(0.84, 0.99, max(abs(ndc.x), abs(ndc.y)));
 	if (edge_fade <= 0.001)
 	{
 		return 0.0;
 	}
-	float my_z = dot(rel, s_dir) + 16000.0;
-	float bias = 24.0 + 44.0 * (1.0 - saturate(ndl));
-	float size = u_air.z;
+	float my_z = dot(sp, s_dir) - origin_z + 16000.0;
+	float bias = 26.0 + 38.0 * (1.0 - saturate(ndl));
 	int end_i = int(size) - 1;
 	vec2 tc = (ndc * 0.5 + vec2_splat(0.5)) * size;
 	float ang0 = fract(52.9829189 * fract(dot(floor(frag_xy), vec2(0.06711056, 0.00583715)))) * 6.2831853;
@@ -96,7 +104,7 @@ float sun_shadow_at(vec3 p, vec3 geo_n, vec2 frag_xy)
 			sum += smoothstep(bias, bias + 36.0, occ - my_z);
 		}
 	}
-	return (sum / 9.0) * edge_fade * (1.0 - 0.55 * RAIN);
+	return (sum / 9.0) * edge_fade * sun_facing * (1.0 - 0.55 * RAIN);
 }
 
 void main()

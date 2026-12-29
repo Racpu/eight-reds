@@ -1189,6 +1189,7 @@ struct GfxRenderingAPI gfx_bgfx_api = {
     .draw_tree = gfx_bgfx_draw_tree,
     .draw_sky = gfx_bgfx_draw_sky,
     .seam_color = gfx_bgfx_seam_color,
+    .add_world_shadow = gfx_bgfx_add_world_shadow,
     .wants_surface = true,
 };
 
