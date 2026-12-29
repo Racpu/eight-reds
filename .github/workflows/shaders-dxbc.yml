@@ -53,7 +53,7 @@ jobs:
             MSBUILD=$("$VSWHERE" -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | tr -d '\r' | head -n 1)
           fi
           [ -n "$MSBUILD" ] || { echo "MSBuild.exe not found" >&2; exit 1; }
-          MSYS_NO_PATHCONV=1 "$MSBUILD" .build/projects/vs2022/bgfx.sln -t:shaderc -p:Configuration=Release -p:Platform=x64 -m
+          MSYS_NO_PATHCONV=1 "$MSBUILD" .build/projects/vs2022/bgfx.sln '-t:tools\shaderc' -p:Configuration=Release -p:Platform=x64 -m
 
       - name: Compile all desktop shaders (DXBC, GLSL 430, SPIR-V)
         run: |
