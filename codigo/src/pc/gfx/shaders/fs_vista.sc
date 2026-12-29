@@ -72,71 +72,77 @@ void main()
 
 		if (kind == 12)
 		{
-			// 3D Bird: streamlined plumage (doves, seagulls, songbirds, alpine birds & desert hawks)
+			// 3D Bird: solid, crisp natural plumage with realistic depth & contrast (never ghostly/washed-out!)
 			vec3 col_b = primary;
 			if (part == 0)
 			{
-				// Soft lighter belly underneath + tiny crisp dark eyes on sides of head
-				vec3 belly = mix(vec3(0.95, 0.94, 0.90), primary, 0.25);
-				col_b = mix(primary, belly, smoothstep(0.12, -0.48, n.y));
-				if (lp.z > 0.44 && lp.z < 0.56 && lp.y > 0.02 && lp.y < 0.14 && abs(lp.x) > 0.065)
+				// Rich upper back/head plumage transitioning to warm lighter breast/belly + crisp dark eyes
+				vec3 belly = mix(vec3(0.90, 0.88, 0.82), primary * 0.88, 0.30);
+				col_b = mix(primary, belly, smoothstep(0.18, -0.42, n.y));
+				// Subtle dark neck collar / crown contrast so doves & songbirds read clearly even against bright stone!
+				float neck_band = smoothstep(0.24, 0.38, lp.z) * (1.0 - smoothstep(0.42, 0.54, lp.z));
+				col_b = mix(col_b, accent * 0.85, neck_band * 0.25);
+				if (lp.z > 0.44 && lp.z < 0.58 && lp.y > 0.01 && lp.y < 0.16 && abs(lp.x) > 0.065)
 				{
-					col_b = vec3(0.05, 0.05, 0.06);
+					col_b = vec3(0.04, 0.04, 0.05);
 				}
 			}
 			else if (part == 1)
 			{
-				// Warm golden-amber pointed beak
-				col_b = vec3(0.94, 0.66, 0.16);
+				// Crisp golden-orange pointed beak
+				col_b = vec3(0.92, 0.58, 0.12);
 			}
 			else if (part == 2)
 			{
-				// Feathered fan tail with subtle tip accent
-				float tip = smoothstep(-0.68, -1.04, lp.z);
-				col_b = mix(primary, accent, tip * 0.72);
+				// Feathered fan tail with crisp dark terminal tail-band (classic realistic dove/bird detail!)
+				float tip = smoothstep(-0.66, -0.98, lp.z);
+				col_b = mix(primary * 0.90, accent * 0.72, tip * 0.88);
+			}
+			else if (part == 4)
+			{
+				// Little grounded bird legs/feet
+				col_b = vec3(0.68, 0.42, 0.22);
 			}
 			else
 			{
-				// Swept 3D airfoil wings: primary inner feathers blending to crisp accent primary tips!
-				float span_t = smoothstep(0.84, 1.48, abs(lp.x));
-				float under_wing = smoothstep(0.08, -0.35, n.y);
-				vec3 top_wing = mix(primary, accent, span_t * 0.88);
-				vec3 bot_wing = mix(mix(primary, vec3(0.94, 0.94, 0.92), 0.42), accent * 0.85, span_t * 0.78);
+				// Swept 3D airfoil wings: solid feather contrast, wingbars & crisp dark primary tips!
+				float span_t = smoothstep(0.74, 1.44, abs(lp.x));
+				float wing_bar = smoothstep(0.42, 0.56, abs(lp.x)) * (1.0 - smoothstep(0.62, 0.74, abs(lp.x)));
+				float under_wing = smoothstep(0.10, -0.35, n.y);
+				vec3 top_wing = mix(primary, accent * 0.76, saturate(span_t * 0.92 + wing_bar * 0.45));
+				vec3 bot_wing = mix(primary * 0.74, accent * 0.62, span_t * 0.82);
 				col_b = mix(top_wing, bot_wing, under_wing);
 			}
 
-			// Natural pre-DAY_LIGHT sky/ground hemisphere fill + crisp sunlit feather rim glow
-			vec3 amb_b = mix(vec3(0.42, 0.46, 0.54), vec3(0.68, 0.74, 0.84), hemi_w) * mix(0.62, 0.82, storm);
-			float dir_b = 0.72 * wrap_w * (0.40 + 0.60 * SHADE) * (1.0 - 0.70 * storm);
+			// Solid grounded pre-DAY_LIGHT PBR lighting (stronger directional shadow contrast so 3D form pops!)
+			vec3 amb_b = mix(vec3(0.32, 0.36, 0.44), vec3(0.58, 0.64, 0.74), hemi_w) * mix(0.56, 0.78, storm);
+			float dir_b = 0.78 * wrap_w * (0.40 + 0.60 * SHADE) * (1.0 - 0.68 * storm);
 			vec3 lit_b = col_b * (amb_b + vec3_splat(dir_b));
-			// Translucent sunlit feather edge gleam (makes bright doves & seagulls pop cleanly against the sky!)
-			lit_b += mix(vec3(1.0, 0.98, 0.92), vec3(1.0, 0.84, 0.62), warm) * rim_w * 0.22 * (1.0 - 0.75 * storm);
-			gl_FragColor = vec4(saturate(lit_b), 0.0);
+			// Subtle warm sunset edge catch ONLY at sunset (never milky white halo in midday sky!)
+			lit_b += vec3(1.0, 0.78, 0.52) * rim_w * 0.14 * warm * (1.0 - 0.75 * storm);
+			gl_FragColor = vec4(saturate(lit_b), 1.0);
 			return;
 		}
 		else
 		{
-			// 3D Nocturnal Bat: velvety dark fur, pointed ears & moonlit scalloped leathery wings!
+			// 3D Nocturnal Bat: solid dark midnight fur, pointed ears & moonlit scalloped leathery wings!
 			vec3 col_bat = primary;
 			if (part == 1)
 			{
-				// Subtle dark plum-grey inner ear tint
-				col_bat = mix(primary, accent * 1.15, 0.45);
+				col_bat = mix(primary, accent * 1.10, 0.40);
 			}
 			else if (part == 2)
 			{
-				// Scalloped leathery wing membrane with subtle finger-rib shading & backlit moonlight sheen
-				float rib = 0.86 + 0.14 * abs(sin(abs(lp.x) * 8.5));
+				float rib = 0.84 + 0.16 * abs(sin(abs(lp.x) * 8.5));
 				col_bat = accent * rib;
 			}
 
-			vec3 amb_bat = mix(vec3(0.32, 0.34, 0.46), vec3(0.54, 0.58, 0.76), hemi_w);
-			float dir_bat = 0.64 * wrap_w * (1.0 - 0.55 * storm);
+			vec3 amb_bat = mix(vec3(0.28, 0.30, 0.42), vec3(0.48, 0.52, 0.68), hemi_w);
+			float dir_bat = 0.62 * wrap_w * (1.0 - 0.55 * storm);
 			vec3 lit_bat = col_bat * (amb_bat + vec3_splat(dir_bat));
-			// Cool silver-indigo moonlight rim so bats remain crisp, legible silhouettes against night sky & BBH mist!
 			float moon_back = 0.45 + 0.55 * saturate(dot(ray_w, key_w) * 0.5 + 0.5);
-			lit_bat += vec3(0.36, 0.46, 0.72) * rim_w * moon_back * (part == 2 ? 0.52 : 0.30);
-			gl_FragColor = vec4(saturate(lit_bat), 0.0);
+			lit_bat += vec3(0.32, 0.42, 0.68) * rim_w * moon_back * (part == 2 ? 0.38 : 0.22);
+			gl_FragColor = vec4(saturate(lit_bat), 1.0);
 			return;
 		}
 	}
