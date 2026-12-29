@@ -7,17 +7,21 @@ on:
     paths:
       - 'codigo/src/pc/gfx/shaders/**'
       - 'codigo/tools/compile_shaders.sh'
+      - '.github/workflows/shaders-dxbc.yml'
 
 jobs:
   compile-desktop-shaders:
     name: Compile DXBC + GLSL + SPIR-V shaders (Windows)
-    runs-on: windows-latest
+    runs-on: windows-2022
     defaults:
       run:
         shell: bash
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
 
       - name: Cache bgfx shaderc binary
         id: cache-shaderc
@@ -43,7 +47,13 @@ jobs:
           done
           cd /c/bgfx-build/bgfx
           ../bx/tools/bin/windows/genie.exe --with-tools vs2022
-          msbuild.exe .build/projects/vs2022/bgfx.sln /t:shaderc /p:Configuration=Release /p:Platform=x64 /m
+          MSBUILD=$(command -v msbuild.exe || command -v MSBuild.exe || true)
+          if [ -z "$MSBUILD" ]; then
+            VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+            MSBUILD=$("$VSWHERE" -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | tr -d '\r' | head -n 1)
+          fi
+          [ -n "$MSBUILD" ] || { echo "MSBuild.exe not found" >&2; exit 1; }
+          MSYS_NO_PATHCONV=1 "$MSBUILD" .build/projects/vs2022/bgfx.sln -t:shaderc -p:Configuration=Release -p:Platform=x64 -m
 
       - name: Compile all desktop shaders (DXBC, GLSL 430, SPIR-V)
         run: |
