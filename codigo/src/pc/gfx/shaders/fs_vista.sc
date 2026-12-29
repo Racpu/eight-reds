@@ -104,19 +104,43 @@ void main()
 		float tree_line = (1.0 - smoothstep(0.24, tree_top, elev + organic_warp)) * smoothstep(0.22, 0.60, n.y + (fbm_fine - 0.5) * 0.18);
 		albedo = mix(cliff_col, forest_col, saturate(tree_line));
 
-		// True 3D world-space sandy/rocky coast, wet tidal rim & gentle surf right where mountains meet y=seaY!
-		if (has_3d_sea > 0.5)
+		// True 3D world-space sandy/rocky coast, glistening wet tidal zone & rhythmic crashing waves!
+		if (has_3d_sea > 0.5 && above_sea < 680.0)
 		{
-			float coast_sand = 1.0 - smoothstep(40.0, 420.0, above_sea);
-			vec3 sand_col = mix(vec3(0.74, 0.68, 0.52), vec3(0.54, 0.52, 0.48), fbm_detail);
-			albedo = mix(albedo, sand_col, coast_sand * 0.52);
-			// Wet darker rock rim right where waves lap the shoreline
-			float wet_rim = 1.0 - smoothstep(10.0, 140.0, above_sea);
-			albedo *= (1.0 - 0.24 * wet_rim);
-			// Gentle animated white coastal surf foam right along world.y == seaY
-			float surf_wave = 0.5 + 0.5 * sin(world.x * 0.0022 + world.z * 0.0019 + sky_time * 1.5 + fbm_fine * 5.0);
-			float surf = (1.0 - smoothstep(0.0, 130.0, max(above_sea, 0.0))) * (0.40 + 0.60 * surf_wave);
-			albedo = mix(albedo, vec3(0.92, 0.96, 1.0), surf * 0.62);
+			float wave_energy = 1.0 + 0.75 * storm + 0.35 * wetness;
+			// Organic shoreline variation so waves never break in a uniform straight line
+			float phase_j = fbm_macro * 5.5 + fbm_fine * 2.4;
+			// Rhythmic wave surge rising & receding along the coast + 2 incoming surf lines rolling inward!
+			float surge = 0.5 + 0.5 * sin(sky_time * 1.75 + world.x * 0.00038 - world.z * 0.00032 + phase_j);
+			float runup_h = (130.0 + 175.0 * surge) * wave_energy;
+			// Incoming parallel foam bands marching up the lower mountain slope
+			float bands = 0.5 + 0.5 * sin(above_sea * 0.036 - sky_time * 2.85 + phase_j * 1.6);
+			float lacy_foam = smoothstep(0.36, 0.84, bands * (0.55 + 0.45 * fbm_detail));
+
+			// Warm coastal rock/sand strip just above high-tide mark
+			float coast_sand = 1.0 - smoothstep(40.0, 480.0, above_sea);
+			vec3 sand_col = mix(vec3(0.74, 0.68, 0.52), vec3(0.52, 0.50, 0.46), fbm_detail);
+			albedo = mix(albedo, sand_col, coast_sand * 0.50);
+
+			// Wet glistening dark rock band constantly splashed by waves
+			float wet_zone = 1.0 - smoothstep(40.0, runup_h * 1.35 + 110.0, above_sea);
+			albedo *= (1.0 - 0.30 * wet_zone);
+			spec = max(spec, wet_zone * 0.24);
+
+			// Bright white breaking surf foam surging up & pulling back along the shoreline
+			float break_mask = (1.0 - smoothstep(0.0, runup_h, max(above_sea, 0.0)));
+			float foam_core = saturate(break_mask * (0.48 + 0.52 * lacy_foam) + (1.0 - smoothstep(0.0, 72.0 * wave_energy, max(above_sea, 0.0))) * 0.65);
+
+			// Tall dramatic white splash/spray bursts where swells slam into steeper rocky cliffs!
+			float cliff_steep = 1.0 - smoothstep(0.38, 0.78, n.y);
+			float crash_pulse = pow(0.5 + 0.5 * sin(sky_time * 2.15 + world.x * 0.00075 + world.z * 0.00068 + phase_j * 2.0), 3.0);
+			float splash_h = (220.0 + 260.0 * crash_pulse) * wave_energy * cliff_steep;
+			float splash_mist = (1.0 - smoothstep(20.0, max(splash_h, 40.0), max(above_sea, 0.0))) * cliff_steep * crash_pulse * smoothstep(0.26, 0.78, fbm_detail);
+
+			vec3 surf_col = mix(vec3(0.76, 0.90, 0.96), vec3(0.96, 0.98, 1.0), saturate(foam_core * 0.7 + splash_mist));
+			albedo = mix(albedo, surf_col, saturate(foam_core * 0.85 + splash_mist * 0.75));
+			emissive = max(emissive, (foam_core * 0.05 + splash_mist * 0.08) * (1.0 - 0.65 * night));
+			emissive_col = mix(vec3(0.84, 0.93, 1.0), vec3(1.0, 0.86, 0.70), warm);
 		}
 
 		// Organic wind-blown snow on upper crests & ledges
@@ -145,17 +169,36 @@ void main()
 		// Subtle warm earth/stone peeking on steeper hillsides
 		float steep = 1.0 - smoothstep(0.52, 0.82, n.y);
 		albedo = mix(albedo, accent * (0.82 + 0.30 * fbm_detail), steep * 0.32);
-		// True 3D world-space sandy coast & surf right where rolling hills meet the 3D ocean!
-		if (has_3d_sea > 0.5)
+		// True 3D world-space sandy beach, wet tidal zone & rhythmic crashing waves on coastal hills!
+		if (has_3d_sea > 0.5 && above_sea < 640.0)
 		{
-			float coast_sand = 1.0 - smoothstep(40.0, 380.0, above_sea);
-			vec3 sand_col = mix(vec3(0.72, 0.66, 0.50), vec3(0.54, 0.52, 0.46), fbm_detail);
+			float wave_energy = 1.0 + 0.75 * storm + 0.35 * wetness;
+			float phase_j = fbm_macro * 5.5 + fbm_fine * 2.4;
+			float surge = 0.5 + 0.5 * sin(sky_time * 1.75 + world.x * 0.00040 - world.z * 0.00034 + phase_j);
+			float runup_h = (120.0 + 165.0 * surge) * wave_energy;
+			float bands = 0.5 + 0.5 * sin(above_sea * 0.038 - sky_time * 2.85 + phase_j * 1.6);
+			float lacy_foam = smoothstep(0.36, 0.84, bands * (0.55 + 0.45 * fbm_detail));
+
+			float coast_sand = 1.0 - smoothstep(40.0, 440.0, above_sea);
+			vec3 sand_col = mix(vec3(0.74, 0.68, 0.50), vec3(0.54, 0.52, 0.46), fbm_detail);
 			albedo = mix(albedo, sand_col, coast_sand * 0.54);
-			float wet_rim = 1.0 - smoothstep(10.0, 130.0, above_sea);
-			albedo *= (1.0 - 0.24 * wet_rim);
-			float surf_wave = 0.5 + 0.5 * sin(world.x * 0.0024 + world.z * 0.0020 + sky_time * 1.5 + fbm_fine * 5.0);
-			float surf = (1.0 - smoothstep(0.0, 120.0, max(above_sea, 0.0))) * (0.40 + 0.60 * surf_wave);
-			albedo = mix(albedo, vec3(0.92, 0.96, 1.0), surf * 0.60);
+
+			float wet_zone = 1.0 - smoothstep(30.0, runup_h * 1.35 + 100.0, above_sea);
+			albedo *= (1.0 - 0.28 * wet_zone);
+			spec = max(spec, wet_zone * 0.22);
+
+			float break_mask = (1.0 - smoothstep(0.0, runup_h, max(above_sea, 0.0)));
+			float foam_core = saturate(break_mask * (0.48 + 0.52 * lacy_foam) + (1.0 - smoothstep(0.0, 68.0 * wave_energy, max(above_sea, 0.0))) * 0.62);
+
+			float cliff_steep = 1.0 - smoothstep(0.45, 0.82, n.y);
+			float crash_pulse = pow(0.5 + 0.5 * sin(sky_time * 2.10 + world.x * 0.00072 + world.z * 0.00064 + phase_j * 2.0), 3.0);
+			float splash_h = (190.0 + 230.0 * crash_pulse) * wave_energy * cliff_steep;
+			float splash_mist = (1.0 - smoothstep(20.0, max(splash_h, 40.0), max(above_sea, 0.0))) * cliff_steep * crash_pulse * smoothstep(0.28, 0.78, fbm_detail);
+
+			vec3 surf_col = mix(vec3(0.76, 0.90, 0.96), vec3(0.96, 0.98, 1.0), saturate(foam_core * 0.7 + splash_mist));
+			albedo = mix(albedo, surf_col, saturate(foam_core * 0.84 + splash_mist * 0.70));
+			emissive = max(emissive, (foam_core * 0.05 + splash_mist * 0.07) * (1.0 - 0.65 * night));
+			emissive_col = mix(vec3(0.84, 0.93, 1.0), vec3(1.0, 0.86, 0.70), warm);
 		}
 		// Frost & snow blanket in winter biomes or snowy weather
 		float winter = max(saturate(extra - 0.5), snows * 0.85);
@@ -449,12 +492,25 @@ void main()
 	}
 	else if (kind == 11)
 	{
-		// === REAL 3D DISTANT HORIZON OCEAN (100% pitch-locked to mountains & full weather/day-night shading!) ===
-		vec2 w1 = water_noise(world.xz * 0.00055 + vec2(sky_time * 0.14, sky_time * 0.09)).yz;
-		vec2 w2 = water_noise(world.xz * 0.00145 - vec2(sky_time * 0.22, -sky_time * 0.16)).yz;
-		float wave_damp = 1.0 - smoothstep(18000.0, 72000.0, dist);
-		vec3 wn = normalize(vec3((w1.x + 0.55 * w2.x) * 0.09 * wave_damp, 1.0, (w1.y + 0.55 * w2.y) * 0.09 * wave_damp));
-		float fresnel = 0.08 + 0.88 * pow(1.0 - saturate(dot(wn, view_dir)), 4.2);
+		// === REAL 3D ANIMATED HORIZON OCEAN (rolling wave trains, foaming whitecaps & live weather/day-night!) ===
+		float sea_energy = 1.0 + 0.85 * storm + 0.40 * WIND;
+		float wave_damp = 1.0 - smoothstep(22000.0, 82000.0, dist);
+		// 3 multi-directional traveling ocean wave layers (rolling swells + cross-chop + wind ripples)
+		vec2 p1 = world.xz * 0.00058 + vec2(sky_time * 0.34, sky_time * 0.22);
+		vec2 p2 = vec2(world.x * 0.00125 - world.z * 0.00055, world.z * 0.00125 + world.x * 0.00055) + vec2(-sky_time * 0.48, sky_time * 0.30);
+		vec2 p3 = world.xz * 0.00290 + vec2(sky_time * 0.72, -sky_time * 0.52);
+		vec3 n1 = water_noise(p1);
+		vec3 n2 = water_noise(p2);
+		vec3 n3 = water_noise(p3);
+		// Traveling directional ocean swell ridges (clearly visible moving waves across the water!)
+		float swell_phase = world.x * 0.0016 + world.z * 0.0011 - sky_time * 2.1 + n1.x * 2.2;
+		float swell_h = 0.5 + 0.5 * sin(swell_phase);
+		float swell_sharp = pow(swell_h, 2.4);
+		float swell_slope = cos(swell_phase) * 0.14 * sea_energy;
+
+		vec2 grad = (n1.yz * 0.14 + n2.yz * 0.10 + n3.yz * 0.06) * sea_energy + vec2(swell_slope, swell_slope * 0.68);
+		vec3 wn = normalize(vec3(grad.x * wave_damp, 1.0, grad.y * wave_damp));
+		float fresnel = 0.07 + 0.89 * pow(1.0 - saturate(dot(wn, view_dir)), 3.8);
 
 		// Compute exact matching sky reflection color (sunny blue / golden sunset / stormy slate / starry night!)
 		vec3 sea_sky = mix(sky_horizon, sky_top, 0.24);
@@ -465,24 +521,33 @@ void main()
 		vec3 storm_sea_sky = mix(haze_col * 0.58, haze_col * 0.82, snows) * mix(bright, bright * 0.52, night);
 		vec3 refl_sky = mix(sea_sky, storm_sea_sky, saturate(storm * 0.90));
 
-		// Deep water body color adapts naturally to sun, storm, sunset & midnight!
-		vec3 deep_day   = vec3(0.025, 0.21, 0.54);
-		vec3 deep_storm = mix(vec3(0.05, 0.11, 0.18), vec3(0.03, 0.06, 0.10), night) * mix(bright, 0.7, night);
-		vec3 deep_night = vec3(0.012, 0.038, 0.11);
+		// Deep water body color + sunlit turquoise subsurface glow inside rolling wave crests!
+		vec3 deep_day   = vec3(0.022, 0.19, 0.52);
+		vec3 deep_storm = mix(vec3(0.045, 0.105, 0.175), vec3(0.028, 0.055, 0.095), night) * mix(bright, 0.7, night);
+		vec3 deep_night = vec3(0.012, 0.036, 0.105);
 		vec3 deep_col   = mix(mix(deep_day, deep_night, night), deep_storm, storm * 0.88);
-		// Subtle sunlit wave crest luminance
-		float crest = saturate(0.5 + 0.5 * (w1.x - w2.y));
-		deep_col += vec3(0.02, 0.07, 0.11) * crest * (1.0 - storm * 0.75) * (1.0 - night * 0.85) * wave_damp;
+		float crest = saturate(swell_sharp * 0.58 + (0.5 + 0.5 * n2.x) * 0.42);
+		vec3 sss_col = mix(vec3(0.04, 0.28, 0.36), vec3(0.08, 0.16, 0.20), storm);
+		deep_col += sss_col * crest * (1.0 - night * 0.82) * wave_damp * 0.55;
 
-		vec3 sea_col = mix(deep_col, refl_sky * mix(0.92, 0.72, storm), fresnel * 0.78);
+		vec3 sea_col = mix(deep_col, refl_sky * mix(0.94, 0.74, storm), fresnel * 0.76);
 
-		// Sparkling Sun & Moon glitter path shimmering across the animated 3D waves!
+		// Animated foaming whitecaps dancing on the tallest moving wave crests (stronger in wind & storms!)
+		float cap_thresh = mix(0.76, 0.56, saturate(storm * 0.75 + WIND * 0.55));
+		float foam_noise = 0.5 + 0.5 * (n2.x * 0.55 + n3.x * 0.45);
+		float whitecap = smoothstep(cap_thresh, cap_thresh + 0.18, crest * (0.68 + 0.48 * foam_noise)) * wave_damp;
+		vec3 cap_col = mix(vec3(0.88, 0.94, 0.98), vec3(0.68, 0.74, 0.80), storm * 0.65);
+		cap_col = mix(cap_col, vec3(1.0, 0.82, 0.62), warm * 0.55);
+		cap_col *= mix(1.0, 0.34, night);
+		sea_col = mix(sea_col, cap_col, whitecap * mix(0.58, 0.82, storm));
+
+		// Sparkling Sun & Moon glitter path dancing across the animated 3D waves!
 		vec3 rdir = reflect(-view_dir, wn);
 		float glint_dir = saturate(dot(rdir, key_dir));
-		float sparkle = pow(glint_dir, mix(90.0, 48.0, warm)) * (0.45 + 0.55 * crest) * (1.0 - 0.88 * storm);
+		float sparkle = pow(glint_dir, mix(72.0, 40.0, warm)) * (0.35 + 0.65 * crest) * (1.0 - 0.86 * storm);
 		vec3 glint_col = mix(vec3(1.0, 0.94, 0.78), vec3(1.0, 0.66, 0.30), warm);
-		glint_col = mix(glint_col, vec3(0.66, 0.78, 1.0), night);
-		sea_col += glint_col * sparkle * mix(0.75, 0.42, night) * (0.35 + 0.65 * SHADE);
+		glint_col = mix(glint_col, vec3(0.68, 0.80, 1.0), night);
+		sea_col += glint_col * sparkle * mix(0.82, 0.46, night) * (0.35 + 0.65 * SHADE);
 
 		// Match playable level haze & dissolve seamlessly into the distant sky horizon!
 		vec3 level_haze_col = u_vista[7].rgb;

@@ -746,10 +746,10 @@ static void init_vista(enum Renderer renderer) {
         sVista.meshes[VISTA_MESH_SPIRAL_PEAK] = finish_vista_mesh(&b);
     }
 
-    // 13. MESH_SEA: True 3D distant ocean plane (depth-intersects physically with mountains & islands!)
+    // 13. MESH_SEA: True 3D distant ocean plane (higher radial tessellation for rolling 3D wave swells!)
     {
         b.nv = b.ni = 0;
-        vb_add_terrain_grid(&b, 10, 32, sea_flat_y, 0.0f);
+        vb_add_terrain_grid(&b, 18, 48, sea_flat_y, 0.0f);
         sVista.meshes[VISTA_MESH_SEA] = finish_vista_mesh(&b);
     }
 

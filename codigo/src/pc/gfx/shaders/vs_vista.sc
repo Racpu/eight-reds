@@ -54,6 +54,17 @@ void main()
 	float bob = bob_amp * sin(TIME_NOW * 0.65 + bob_phase);
 	vec3 world = pos + rot_p + vec3(0.0, bob, 0.0);
 
+	// Gentle living 3D ocean swells on VISTA_MESH_SEA (kind == 11), tapering smoothly to 0 at the far horizon
+	if (kind > 10.5 && kind < 11.5)
+	{
+		float r_sea = length(lp.xz);
+		float swell_env = smoothstep(0.02, 0.14, r_sea) * (1.0 - smoothstep(0.55, 0.94, r_sea));
+		float w_amp = (48.0 + 75.0 * WIND) * swell_env;
+		float s1 = sin(world.x * 0.00055 + world.z * 0.00038 - TIME_NOW * 1.35);
+		float s2 = cos(world.x * 0.00042 - world.z * 0.00062 - TIME_NOW * 1.05);
+		world.y += (s1 * 0.62 + s2 * 0.38) * w_amp;
+	}
+
 	// Dedicated far-distance 3D perspective projection (near=250, far=115000) so distant
 	// alpine ranges never clip and sort cleanly before the playable SM64 level renders.
 	vec3 v = seen(world - CAMERA);
