@@ -976,17 +976,24 @@ void main()
 	albedo *= (1.0 - 0.15 * wetness);
 
 	// === EXACT CASTLE-UNIFIED DAY / SUNSET / TWILIGHT / NIGHT / WEATHER LIGHTING ===
-	// Uses DAY_LIGHT & SHADE (identical to Peach's Castle & playable grass!) + sky_under (exact shadow tone!)
-	vec3 storm_amb = mix(haze_col * 0.58, haze_col * 0.82, snows) * mix(bright, bright * 0.55, night);
-	vec3 sky_fill = mix(sky_under * mix(0.92, 0.72, night), storm_amb, storm * 0.86);
-	vec3 ground_fill = mix(sky_under * vec3(0.76, 0.74, 0.64) * mix(0.78, 0.45, night), storm_amb * 0.56, storm * 0.86);
+	// Uses DAY_LIGHT & SHADE (identical to playable snow/grass!) + sky_under (exact shadow tone!)
+	vec3 storm_amb = mix(haze_col * 0.58, haze_col * 0.78, snows) * mix(bright, bright * 0.34, night);
+	vec3 sky_fill = mix(sky_under * mix(0.92, 0.48, night), storm_amb, storm * 0.86);
+	vec3 ground_fill = mix(sky_under * vec3(0.76, 0.74, 0.64) * mix(0.78, 0.32, night), storm_amb * 0.52, storm * 0.86);
 
-	vec3 ambient = mix(ground_fill, sky_fill, hemi) * mix(0.56, 0.74, storm);
+	vec3 ambient = mix(ground_fill, sky_fill, hemi) * mix(0.56, 0.70, storm);
 	// Direct light uses exact DAY_LIGHT & SHADE from daytime.c, softening smoothly under clouds & storms
 	float cloud_soft = 1.0 - 0.22 * cloud_cov * (1.0 - storm);
-	float direct_str = mix(0.84, 0.32, night) * (0.35 + 0.65 * SHADE) * cloud_soft * (1.0 - 0.84 * storm);
+	float direct_str = mix(0.84, 0.24, night) * (0.35 + 0.65 * SHADE) * cloud_soft * (1.0 - 0.84 * storm);
 	vec3 direct = DAY_LIGHT * wrap_lit * direct_str;
 	vec3 lit_col = albedo * (ambient + direct);
+	// Alpine sunset alpenglow on snowy peaks + subtle emerald-blue Aurora bounce on snowy nights!
+	if (winter_env > 0.35)
+	{
+		float peak_catch = saturate(wrap_lit * 0.7 + hemi * 0.3) * smoothstep(0.15, 0.75, lp.y);
+		lit_col += vec3(1.00, 0.56, 0.34) * peak_catch * warm * (1.0 - night) * (1.0 - 0.75 * storm) * 0.24;
+		lit_col += vec3(0.08, 0.34, 0.38) * hemi * night * (1.0 - 0.70 * storm) * 0.14;
+	}
 
 	// Crisp specular highlight on sunlit snow/roofs (softens under clouds, vanishes in rain)
 	if (spec > 0.001)

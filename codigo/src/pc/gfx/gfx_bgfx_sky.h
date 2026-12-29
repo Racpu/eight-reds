@@ -93,10 +93,14 @@ static void gfx_bgfx_draw_sky(int background) {
         u[8][3] = day->own_haze * (1.0f - day->night);
         memcpy(u[9], day->moon, sizeof(day->moon));
     }
-    // Cloud sea (+1) below sky stages, 3D ocean vista (-1) on ocean-skybox levels, land/snow/desert (+0.25) with no sea ripples
+    // Cloud sea (+1) below sky stages; full 360 live procedural sky (-1) on 3D Ocean & 3D Alpine Snow vistas (zero bright daytime skybox bleed!);
+    // Desert (+0.25) keeps painted dunes with enhanced sunset/night tinting and no sea ripples
     const bool vista_enhanced = (configTrees || configHaze || configClouds);
-    const bool vista_ocean_3d = vista_enhanced && background == 0 && (scene->vista_biome == 1 || scene->vista_biome == 2 || scene->vista_biome == 6);
-    u[10][3] = (background == 3 || background == 8) ? 1.0f : (vista_ocean_3d ? -1.0f : ((background == 4 || background == 5) ? 0.25f : 0.0f));
+    const bool vista_full_sky = vista_enhanced && (
+        (background == 0 && (scene->vista_biome == 1 || scene->vista_biome == 2 || scene->vista_biome == 6))
+        || (background == 4 && day->active && scene->vista_biome == 4)
+    );
+    u[10][3] = (background == 3 || background == 8) ? 1.0f : (vista_full_sky ? -1.0f : ((background == 4 || background == 5) ? 0.25f : 0.0f));
     // Natural rainbow after rain showers (while puddles glisten and sun returns) or during light sunshowers
     if (scene->open_sky && scene->snow <= 0.0f && configRain && configWeather != 1 && day->night < 0.38f) {
         const float day_vis = fmaxf(0.0f, 1.0f - day->night / 0.38f);

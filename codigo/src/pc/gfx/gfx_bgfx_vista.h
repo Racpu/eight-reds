@@ -1144,9 +1144,10 @@ static void draw_world_beyond(const float sky_u[13][4]) {
         u[6][2] = 0.70f;
         u[6][3] = 0.0f;
     } else if (biome == 4) {
+        // Full 3D alpine snow panorama with zero vertical clip so looking down from high cliffs stays seamless at sunset & night!
         u[6][0] = sky_center;
-        u[6][1] = -0.20f;
-        u[6][2] = 0.50f;
+        u[6][1] = -10.0f;
+        u[6][2] = 0.0f;
         u[6][3] = 0.0f;
     } else {
         u[6][0] = sky_center;
@@ -1427,24 +1428,26 @@ static void draw_world_beyond(const float sky_u[13][4]) {
             }
         }
     } else if (biome == 4) {
-        // === BIOME 4 (CCM & SL): SNOWY ALPINE PEAKS & WINTER COTTAGES (pure camY tracking, ZERO pitch wobble!) ===
-        for (int k = 0; k < 16; k++) {
-            float a = (float) k * (6.2831853f / 16.0f) + 0.14f * sinf((float) k * 2.5f);
-            float dist = 34000.0f + 8500.0f * (float) (k % 3);
-            float sXZ  = 12400.0f + 4000.0f * (float) (k % 2);
-            float sY   = 7600.0f + 3800.0f * (0.5f + 0.5f * sinf((float) k * 2.9f));
-            vista_push(mountains, &nMtn, camX + cosf(a) * dist, camY - 2400.0f, camZ + sinf(a) * dist, sXZ, sY, a + 0.5f * k, 0.0f, 0.0f,
-                       0.34f, 0.44f, 0.58f, 0, 0.30f, 0.36f, 0.48f, 2.0f);
+        // === BIOME 4 (CCM & SL): FULL 360 DEEP-SKIRT ALPINE SNOW PEAKS & WINTER COTTAGES ===
+        // Deep-rooted valley skirts ensure looking down from CCM's high cliffs reveals sweeping snowy valleys (zero seams!)
+        for (int k = 0; k < 18; k++) {
+            float a = (float) k * (6.2831853f / 18.0f) + 0.12f * sinf((float) k * 2.5f);
+            float dist = 33500.0f + 8500.0f * (float) (k % 3);
+            float sXZ  = 14800.0f + 4200.0f * (float) (k % 2);
+            float sY   = 18500.0f + 4800.0f * (0.5f + 0.5f * sinf((float) k * 2.9f));
+            vista_push(mountains, &nMtn, camX + cosf(a) * dist, camY - 12200.0f, camZ + sinf(a) * dist, sXZ, sY, a + 0.5f * k, 0.0f, 0.0f,
+                       0.32f, 0.42f, 0.56f, 0, 0.28f, 0.34f, 0.46f, 2.0f);
         }
-        for (int k = 0; k < 8; k++) {
-            float a = (float) k * (6.2831853f / 8.0f) + 0.35f;
-            float dist = 21500.0f + 3000.0f * (float) (k & 1);
-            vista_push(foothills, &nFoot, camX + cosf(a) * dist, camY - 1700.0f, camZ + sinf(a) * dist, 7800.0f, 3000.0f, a, 0.0f, 0.0f,
-                       0.72f, 0.80f, 0.88f, 7, 0.38f, 0.44f, 0.56f, 2.0f);
-            if (k % 2 == 0) {
+        for (int k = 0; k < 12; k++) {
+            float a = (float) k * (6.2831853f / 12.0f) + 0.30f;
+            float dist = 21000.0f + 3600.0f * (float) (k & 1);
+            float sY   = 9600.0f + 1600.0f * (float) (k % 2);
+            vista_push(foothills, &nFoot, camX + cosf(a) * dist, camY - 8200.0f, camZ + sinf(a) * dist, 10800.0f, sY, a, 0.0f, 0.0f,
+                       0.72f, 0.80f, 0.88f, 7, 0.36f, 0.42f, 0.54f, 2.0f);
+            if (k % 3 == 0) {
                 float wx, wy, wz;
                 foothill_point_world(&foothills[nFoot - 1], 0.0f, 0.0f, &wx, &wy, &wz);
-                float sc = 500.0f;
+                float sc = 520.0f;
                 vista_push(houses, &nHouses, wx, wy - sc * 0.14f, wz, sc, sc, atan2f(camX - wx, camZ - wz), 0.0f, 0.0f,
                            0.24f, 0.46f, 0.76f, 1, 0.96f, 0.96f, 0.98f, (float) k);
             }
