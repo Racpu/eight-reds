@@ -64,6 +64,66 @@ void main()
 	float shore_mist = u_vista[6].z;
 	float has_3d_sea = u_vista[6].w;
 
+	// === SILKY-SMOOTH IRIDESCENT LIQUID SOAP / WATER BUBBLE (kind == 20) ===
+	if (kind == 20)
+	{
+		bool is_front = (primary.x > 0.5);
+		vec3 view_b = normalize(CAMERA - world);
+		vec3 nb = is_front ? n : -n;
+		float ndv = saturate(dot(nb, view_b));
+		float fresnel = pow(1.0 - ndv, 2.25);
+		float rim_tight = pow(1.0 - ndv, 4.4);
+
+		// Swirling thin-film soap interference: optical path difference creates organic pastel rainbow bands!
+		float swirl = vista_fbm(lp.xz * 2.1 + vec2(lp.y * 1.5 - sky_time * 0.32, extra * 2.3))
+			+ 0.42 * sin(lp.y * 4.8 - sky_time * 1.35 + extra * 3.1 + lp.x * 2.5);
+		float opd = (1.55 + 1.35 * swirl) * (0.42 + 0.58 * ndv) * 6.2832;
+		vec3 rainbow = vec3(
+			0.56 + 0.44 * cos(opd + 0.0),
+			0.56 + 0.44 * cos(opd + 2.094),
+			0.56 + 0.44 * cos(opd + 4.189)
+		);
+		vec3 water_tint = mix(vec3(0.56, 0.88, 1.00), vec3(0.76, 0.92, 0.99), storm * 0.55);
+		vec3 soap_film = mix(water_tint, mix(vec3(0.95, 0.98, 1.00), rainbow, 0.74), 0.36 + 0.54 * fresnel);
+
+		// Live sky dome & meadow ground-bounce reflection (adapts cleanly to sun, sunset, rainstorm & night!)
+		vec3 refl = reflect(-view_b, nb);
+		vec3 sky_r = mix(sky_horizon, sky_top, pow(saturate(refl.y), 0.65));
+		vec3 gnd_r = mix(vec3(0.24, 0.42, 0.30), sky_under, 0.50);
+		vec3 env_r = mix(gnd_r, sky_r, smoothstep(-0.22, 0.25, refl.y));
+		env_r = mix(env_r, mix(vec3(0.66, 0.76, 0.84), sky_r, 0.55), storm * 0.45);
+		env_r = mix(env_r, vec3(0.26, 0.38, 0.58), night * 0.50);
+
+		vec3 body_col = mix(soap_film * 0.88, env_r * 1.08 + soap_film * 0.34, 0.34 + 0.44 * fresnel);
+		// Subtle golden-hour tint & luminous translucent caustic glow at the bottom belly of the sphere
+		body_col = mix(body_col, body_col * vec3(1.12, 0.96, 0.84), warm * 0.40);
+		float caustic = smoothstep(-0.08, -0.82, nb.y) * (0.18 + 0.34 * fresnel);
+		body_col += mix(vec3(0.42, 0.88, 1.00), rainbow, 0.40) * caustic * 0.38;
+
+		if (!is_front)
+		{
+			// Inner far wall: delicate transparent depth & soft rainbow glow
+			float a_back = saturate(0.05 + 0.22 * fresnel + 0.08 * rim_tight);
+			gl_FragColor = vec4(saturate(body_col * 0.90) * a_back, a_back);
+			return;
+		}
+
+		// Outer front wall: crystal-clear center + glowing Fresnel rim + dual crisp additive specular glints!
+		vec3 key_b = normalize(SUN + vec3(0.0, 1e-4, 0.0));
+		vec3 h1 = normalize(view_b + key_b);
+		float spec1 = pow(saturate(dot(nb, h1)), 92.0) * (1.30 - 0.50 * storm) * (1.0 - 0.45 * night);
+		// Soft curved sky-window studio reflection (stays glossy & readable even under overcast storm clouds!)
+		vec3 sky_key = normalize(vec3(-0.36, 0.88, 0.30));
+		vec3 h2 = normalize(view_b + sky_key);
+		float spec2 = smoothstep(0.925, 0.985, dot(nb, h2)) * 0.58 + pow(saturate(dot(nb, h2)), 24.0) * 0.32;
+		vec3 spec_col = mix(vec3(1.00, 0.99, 0.97), vec3(1.00, 0.88, 0.72), warm * 0.55) * (spec1 + spec2);
+
+		float a_front = saturate(0.07 + 0.54 * fresnel + 0.20 * rim_tight);
+		vec3 premul = saturate(body_col) * a_front + spec_col + rainbow * rim_tight * 0.24;
+		gl_FragColor = vec4(premul, a_front);
+		return;
+	}
+
 	// === INTERACTIVE 3D UNDERWATER FISH (kind == 19): iridescent scales, delicate fins & water-depth tint! ===
 	if (kind == 19)
 	{

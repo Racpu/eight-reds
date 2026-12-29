@@ -207,6 +207,13 @@ struct PuddleRipple {
     float strength; // 0.4 for a step, up to 1.7 for a ground pound
 };
 
+#define MAX_SCENE_WATER_BOMBS 16
+struct SceneWaterBomb {
+    float pos[3], last_pos[3];
+    float scale[3], last_scale[3];
+    float pitch, yaw, phase;
+};
+
 struct SceneEffects {
     bool valid;                 // A 3D scene with the camera parameters below is being drawn
     float near, far, tan_half_fov;
@@ -259,6 +266,8 @@ struct SceneEffects {
     struct SceneTree trees[MAX_SCENE_TREES];
     int num_treasures;
     struct SceneTreasure treasures[MAX_SCENE_TREASURES];
+    int num_water_bombs;
+    struct SceneWaterBomb water_bombs[MAX_SCENE_WATER_BOMBS];
     int num_prints;
     struct ScenePrint prints[MAX_SCENE_PRINTS];
     int num_flat_tracks;

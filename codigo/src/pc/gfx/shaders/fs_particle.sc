@@ -69,9 +69,26 @@ void main()
 	}
 	else if (shape == int(SHAPE_BUBBLE))
 	{
-		float rim = smoothstep(0.55, 0.92, d) * falls(0.93, 1.0, d);
-		float shine = falls(0.10, 0.34, length(uv - vec2(-0.35, 0.40)));
-		alpha *= 0.10 * falls(0.95, 1.0, d) + 0.65 * rim + 0.9 * shine;
+		float rim = smoothstep(0.54, 0.92, d) * falls(0.93, 1.0, d);
+		float shine = falls(0.08, 0.30, length(uv - vec2(-0.34, 0.38)));
+		float shine2 = falls(0.10, 0.36, length(uv - vec2(0.34, -0.34))) * 0.32;
+		if (extra.x > 0.5)
+		{
+			// Delicate rainbow thin-film soap iridescence around the rim + glossy white catchlight!
+			float ang = atan2(uv.y, uv.x) + extra.y;
+			vec3 irid = vec3(
+				0.58 + 0.42 * cos(ang * 1.5 + 0.0),
+				0.58 + 0.42 * cos(ang * 1.5 + 2.094),
+				0.58 + 0.42 * cos(ang * 1.5 + 4.189)
+			);
+			color = mix(color, irid, 0.62 * rim);
+			color = mix(color, vec3(1.0, 1.0, 1.0), saturate(shine * 0.95 + shine2 * 0.5));
+			alpha *= 0.08 * falls(0.95, 1.0, d) + 0.72 * rim + 0.95 * shine + shine2;
+		}
+		else
+		{
+			alpha *= 0.10 * falls(0.95, 1.0, d) + 0.65 * rim + 0.90 * shine + shine2 * 0.5;
+		}
 	}
 	else if (shape == int(SHAPE_HALO))
 	{

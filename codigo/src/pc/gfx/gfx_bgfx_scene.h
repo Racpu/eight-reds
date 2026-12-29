@@ -461,6 +461,8 @@ static bool draw_shadow_map(void) {
 
 /* The end of the scene */
 
+static void draw_water_bombs(void);
+
 // What comes after this is the HUD
 static void gfx_bgfx_scene_end(void) {
     const struct SceneEffects *scene = &gSceneEffects;
@@ -472,6 +474,7 @@ static void gfx_bgfx_scene_end(void) {
     draw_castle_portal();
     draw_wildlife();
     draw_wildlife_fish();
+    draw_water_bombs();
     if (scene->valid && scene->particles.visible) {
         draw_particles();
     }

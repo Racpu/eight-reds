@@ -322,6 +322,50 @@ bool burst_at(inout Particle o, uint n)
 		o.shape = ember ? SHAPE_GLOW : SHAPE_CLOUD;
 		return true;
 	}
+	if (kind == 9)
+	{
+		// Shimmering iridescent mini soap-bubbles & fine water-mist spray from water-bomb launches, bounces & bursts!
+		if (part >= 54u)
+		{
+			return false;
+		}
+		bool is_mist = (part % 3u == 0u);
+		float life = is_mist ? (0.42 + 0.34 * r.y) : (0.78 + 0.76 * r.y);
+		float t = age / life;
+		if (t >= 1.0)
+		{
+			return false;
+		}
+		float s_root = sqrt(max(strength, 0.35));
+		if (is_mist)
+		{
+			float radial = (65.0 + 185.0 * r.z) * s_root;
+			float upward = (115.0 + 260.0 * r.w) * s_root;
+			vec3 v = direction * radial + vec3(0.0, upward, 0.0);
+			o.p = start + v * age - vec3(0.0, 620.0 * age * age, 0.0) + WIND_SPEED * age * 0.25;
+			o.width = (1.6 + 2.4 * q.x) * s_root * (1.0 - 0.35 * t);
+			o.color = vec3(0.86, 0.96, 1.0) * LIGHT;
+			o.alpha = (1.0 - t * t) * 0.78;
+			o.shape = SHAPE_DOT;
+			return true;
+		}
+		// Buoyant iridescent soap bubbles popping outward then gently floating upward in the breeze!
+		float drag = (1.0 - exp(-2.5 * age)) / 2.5;
+		float radial = (42.0 + 145.0 * r.z) * s_root;
+		float upward = (38.0 + 135.0 * r.w) * s_root;
+		o.p = start + direction * (14.0 + radial * drag) + vec3(0.0, upward * drag + 34.0 * age, 0.0);
+		o.p.x += sin(NOW * (2.6 + 2.0 * q.y) + r.w * 6.2832) * (10.0 + 14.0 * q.z) * t;
+		o.p.z += cos(NOW * (2.3 + 1.8 * q.w) + q.x * 6.2832) * (10.0 + 14.0 * q.z) * t;
+		o.p += WIND_SPEED * age * 0.55;
+		float pop_in = smoothstep(0.0, 0.12, t);
+		float pop_out = 1.0 - smoothstep(0.82, 1.0, t);
+		o.width = (4.8 + 10.5 * q.x * q.x) * s_root * (0.65 + 0.35 * pop_in) * (1.0 + 0.18 * smoothstep(0.82, 1.0, t));
+		o.color = mix(vec3(0.84, 0.96, 1.0), vec3(0.98, 0.94, 1.0), q.y) * max(LIGHT, vec3_splat(0.45));
+		o.alpha = 0.88 * pop_in * pop_out;
+		o.shape = SHAPE_BUBBLE;
+		o.extra = vec2(1.0, r.w * 6.2832 + NOW * 1.4);
+		return true;
+	}
 	bool mud = kind == 5;
 	bool liquid = kind == 0 || mud;
 	float life = (liquid ? 0.55 : 0.75) + 0.55 * r.y;

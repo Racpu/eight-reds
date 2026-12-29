@@ -26,6 +26,7 @@ enum VistaMeshId {
     VISTA_MESH_PUFF,          // Soft volumetric wing-wash dust / snow / mist puff
     VISTA_MESH_FEATHER,       // Tiny fluttering plumage feather on bird takeoff
     VISTA_MESH_FISH,          // Living 3D animated underwater fish (koi, reef fish & alpine trout schools!)
+    VISTA_MESH_WATER_BOMB,    // Silky-smooth 36x22 iridescent liquid soap/water bubble sphere!
     NUM_VISTA_MESHES,
 };
 
@@ -1000,6 +1001,13 @@ static void init_vista(enum Renderer renderer) {
         vb_add_puff(&b, -0.148f, 0.09f, 0.48f, 0.042f, 0.046f, 0.042f, 8, 5, 3.0f);
         vb_add_puff(&b,  0.148f, 0.09f, 0.48f, 0.042f, 0.046f, 0.042f, 8, 5, 3.0f);
         sVista.meshes[VISTA_MESH_FISH] = finish_vista_mesh(&b);
+    }
+
+    // 19. MESH_WATER_BOMB: Ultra-smooth 36x22 high-res liquid soap/water bubble sphere (zero facets!)
+    {
+        b.nv = b.ni = 0;
+        vb_add_puff(&b, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 36, 22, 0.0f);
+        sVista.meshes[VISTA_MESH_WATER_BOMB] = finish_vista_mesh(&b);
     }
 
 #if defined(__APPLE__) || defined(__linux__)
@@ -3508,4 +3516,67 @@ static void draw_wildlife_fish(void) {
     const uint64_t fishState = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_WRITE_Z
         | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_MSAA;
     submit_vista_mesh_state(VISTA_MESH_FISH, fishInst, nFish, u, fishState);
+}
+
+// Draws silky-smooth iridescent 3D liquid soap/water bubbles (MODEL_WATER_BOMB) in two exact convex passes
+// (back wall first, then glossy front wall) with live sky/sun reflection, thin-film rainbow Fresnel & wobble!
+static void draw_water_bombs(void) {
+    const struct SceneEffects *scene = &gSceneEffects;
+    const struct SceneDay *day = &scene->day;
+    if (!sVista.ready || !scene->valid || scene->num_water_bombs <= 0) {
+        return;
+    }
+
+    const float now = scene->particles.halfway ? 0.5f : 1.0f;
+    struct VistaInstance backInst[MAX_SCENE_WATER_BOMBS];
+    struct VistaInstance frontInst[MAX_SCENE_WATER_BOMBS];
+    int nBack = 0, nFront = 0;
+
+    for (int i = 0; i < scene->num_water_bombs && i < MAX_SCENE_WATER_BOMBS; i++) {
+        const struct SceneWaterBomb *wb = &scene->water_bombs[i];
+        float px = wb->last_pos[0] + (wb->pos[0] - wb->last_pos[0]) * now;
+        float py = wb->last_pos[1] + (wb->pos[1] - wb->last_pos[1]) * now;
+        float pz = wb->last_pos[2] + (wb->pos[2] - wb->last_pos[2]) * now;
+        float sx = wb->last_scale[0] + (wb->scale[0] - wb->last_scale[0]) * now;
+        float sy = wb->last_scale[1] + (wb->scale[1] - wb->last_scale[1]) * now;
+        float sz = wb->last_scale[2] + (wb->scale[2] - wb->last_scale[2]) * now;
+        float sXZ = 0.5f * (sx + sz);
+        if (sXZ < 0.05f || sy < 0.05f) {
+            continue;
+        }
+        float radXZ = 77.0f * sXZ;
+        float radY  = 77.0f * sy;
+        float squash = fabsf(sy - sXZ);
+        vista_push(backInst,  &nBack,  px, py, pz, radXZ, radY, wb->yaw, wb->pitch, wb->phase,
+                   0.0f, squash, 0.0f, 20.0f, 0.0f, 0.0f, 0.0f, 0.0f);
+        vista_push(frontInst, &nFront, px, py, pz, radXZ, radY, wb->yaw, wb->pitch, wb->phase,
+                   1.0f, squash, 0.0f, 20.0f, 0.0f, 0.0f, 0.0f, 0.0f);
+    }
+    if (nFront == 0) {
+        return;
+    }
+
+    float u[8][4] = { { 0 } };
+    for (int c = 0; c < 3; c++) {
+        u[0][c] = day->active ? day->horizon[c] : (c == 0 ? 0.68f : c == 1 ? 0.84f : 0.98f);
+        u[1][c] = day->active ? day->top[c]     : (c == 0 ? 0.24f : c == 1 ? 0.52f : 0.92f);
+        u[2][c] = day->active ? day->under[c]   : (c == 0 ? 0.56f : c == 1 ? 0.66f : 0.78f);
+        u[3][c] = scene->haze_color[c];
+        u[4][c] = day->active ? day->sun[c] : day->light_from[c];
+    }
+    u[0][3] = day->active ? day->night : 0.0f;
+    u[1][3] = configClouds ? fminf(fmaxf(scene->clouds, 0.0f), 1.0f) : 0.0f;
+    u[2][3] = day->active ? (day->own_haze * (1.0f - day->night)) : 0.0f;
+    u[4][3] = day->active ? day->bright : 1.0f;
+    u[5][0] = fminf(fmaxf(scene->wetness, 0.0f), 1.0f);
+    u[5][1] = fminf(fmaxf(scene->cloud_cover, 0.0f), 1.0f);
+    u[5][2] = sTime;
+
+    next_view(sScene.scene.buffer, 0, 0, sSceneWidth, sSceneHeight, BGFX_CLEAR_NONE, 0);
+    sViewportChanged = true;
+    // Premultiplied alpha (no WRITE_A so scene SSAO/shadow mask underneath stays untouched!)
+    const uint64_t blend = BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_MSAA
+        | BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ONE, BGFX_STATE_BLEND_INV_SRC_ALPHA);
+    submit_vista_mesh_state(VISTA_MESH_WATER_BOMB, backInst,  nBack,  u, blend | BGFX_STATE_CULL_CCW);
+    submit_vista_mesh_state(VISTA_MESH_WATER_BOMB, frontInst, nFront, u, blend | BGFX_STATE_CULL_CW);
 }

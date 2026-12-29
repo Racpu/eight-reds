@@ -28,7 +28,39 @@ void main()
 	vec4 out_leaf = vec4(i_data2.rgb, i_data3.w);
 	float extra_y = 0.0;
 
-	if (kind > 18.5)
+	if (kind > 19.5)
+	{
+		// === SILKY-SMOOTH IRIDESCENT LIQUID SOAP / WATER BUBBLE (kind 20.0) ===
+		float rad_xz = scale_xz;
+		float rad_y = scale_y;
+		float pitch = bob_amp;
+		float phase = bob_phase;
+		float squash = i_data2.y;
+		// Organic liquid surface-tension wobble (pulses gently in flight and stronger on bounce/launch!)
+		float wob_amp = 0.024 + 0.038 * saturate(squash);
+		float w1 = sin(lp.x * 3.8 + TIME_NOW * 5.2 + phase) * cos(lp.y * 3.4 - TIME_NOW * 4.3 + phase * 0.7);
+		float w2 = sin(lp.z * 4.4 - TIME_NOW * 4.7 + phase * 1.3) * cos(lp.x * 2.9 + lp.y * 3.1 + TIME_NOW * 3.6);
+		float disp = (w1 * 0.60 + w2 * 0.40) * wob_amp;
+		vec3 p_wob = lp * (1.0 + disp);
+		vec3 n_wob = normalize(ln + vec3(
+			cos(lp.x * 3.8 + TIME_NOW * 5.2 + phase),
+			sin(lp.y * 3.4 - TIME_NOW * 4.3 + phase * 0.7),
+			cos(lp.z * 4.4 - TIME_NOW * 4.7 + phase * 1.3)
+		) * (wob_amp * 1.65));
+		// Apply squash-and-stretch with inverse-transpose normal correction so Fresnel never distorts
+		vec3 sc_p = vec3(p_wob.x * rad_xz, p_wob.y * rad_y, p_wob.z * rad_xz);
+		vec3 sc_n = normalize(vec3(n_wob.x / max(rad_xz, 1.0), n_wob.y / max(rad_y, 1.0), n_wob.z / max(rad_xz, 1.0)));
+		float cp = cos(pitch);
+		float sp = sin(pitch);
+		vec3 pp = vec3(sc_p.x, sc_p.y * cp - sc_p.z * sp, sc_p.y * sp + sc_p.z * cp);
+		vec3 pn = vec3(sc_n.x, sc_n.y * cp - sc_n.z * sp, sc_n.y * sp + sc_n.z * cp);
+		vec3 rw = vec3(pp.x * cy + pp.z * sy, pp.y, -pp.x * sy + pp.z * cy);
+		rot_n = normalize(vec3(pn.x * cy + pn.z * sy, pn.y, -pn.x * sy + pn.z * cy) + vec3(0.0, 1e-5, 0.0));
+		world = pos + rw;
+		clip_pos = to_clip(world);
+		out_leaf = vec4(i_data2.rgb, phase);
+	}
+	else if (kind > 18.5)
 	{
 		// === INTERACTIVE 3D UNDERWATER FISH (kind 19.0): authentic sinusoidal tail swimming S-wave! ===
 		float scale = scale_xz;
