@@ -18,8 +18,8 @@
 
 extern s16 gMenuMode;
 
-// A whole day, in updates of the game: 20 minutes
-#define DAY_LENGTH (30.0f * 60.0f * 20.0f)
+// A whole 24-hour day, in updates of the game: 10 real minutes (lively yet relaxed day/sunset/night rhythm)
+#define DAY_LENGTH (30.0f * 60.0f * 10.0f)
 // The time is from 0 to 1. The day begins at 0, and the sun is where the original light comes from at this time:
 #define TIME_START 0.187f
 #define TIME_SUNSET 0.655f
@@ -492,6 +492,19 @@ void daytime_set_time(f32 t) {
     while (t >= 1.0f) t -= 1.0f;
     while (t < 0.0f) t += 1.0f;
     sTime = t;
+}
+
+void daytime_get_phase_ahead(f32 offsetSeconds, bool *outNight, bool *outSunset) {
+    f32 t = configDaytime == 2 ? TIME_SUNSET
+          : configDaytime == 3 ? TIME_NIGHT
+          : configDaytime == 0 ? TIME_START
+          : sTime + (offsetSeconds * 30.0f) / DAY_LENGTH;
+    while (t >= 1.0f) t -= 1.0f;
+    while (t < 0.0f) t += 1.0f;
+    bool isNight = (t > 0.715f && t < 0.945f);
+    bool isSunset = !isNight && ((t >= 0.605f && t <= 0.715f) || (t >= 0.945f && t <= 0.990f));
+    if (outNight != NULL) *outNight = isNight;
+    if (outSunset != NULL) *outSunset = isSunset;
 }
 
 void daytime_update(void) {

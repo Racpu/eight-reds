@@ -13,6 +13,22 @@ Gfx *weather_render(Vec3f camPos, Vec3f camFocus);
 void weather_update_scene_effects(void);
 // Resets initial sunny Castle startup window when starting a new session from File Select
 void weather_reset_new_session(void);
+// Real weather forecast icon IDs for the 3-slot HUD (Now / Next / Upcoming)
+enum WeatherForecastIcon {
+    WFORECAST_SUN = 0,
+    WFORECAST_PARTLY_CLOUDY,
+    WFORECAST_CLOUDY,
+    WFORECAST_SUNSET,
+    WFORECAST_MOON,
+    WFORECAST_RAIN,
+    WFORECAST_STORM,
+    WFORECAST_SNOW,
+    WFORECAST_SAND,
+    WFORECAST_RAINBOW,
+    WFORECAST_FOG,
+    WFORECAST_COUNT
+};
+void weather_get_forecast(s32 outIcons[3]);
 // What falls on someone who stands there (0 to 1, and nothing under a roof) and the wind, in units per update
 struct WeatherHere {
     f32 rain, snow;

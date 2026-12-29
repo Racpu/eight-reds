@@ -96,7 +96,7 @@ static s32 sNextSplash;
 static s32 sActiveKind = WEATHER_NONE;
 static s16 sActiveLevel, sActiveArea;
 static u32 sTime; // In frames
-static s32 sSunnyStartFrames = 30 * 60 * 4; // First 4 minutes at Castle Grounds are always guaranteed bright & sunny!
+static s32 sSunnyStartFrames = 30 * 45; // First 45s at Castle Grounds start bright & sunny, then weather turns dynamic!
 static f32 sIntensity;
 static volatile f32 sRainVolume, sWindVolume, sShelterTarget;
 static volatile f32 sBirdsVolume, sCricketsVolume, sEmbersVolume, sUnderwaterTarget;
@@ -191,8 +191,8 @@ static f32 slow_noise(f32 t, u32 seed) {
     return v[0] + (v[1] - v[0]) * f;
 }
 
-// The weather of a level right now. It changes over a minute or so, in a different way in each level.
-static f32 target_intensity(const struct LevelWeather *w) {
+// Deterministic weather intensity evaluation at an arbitrary simulation frame (used both live and for HUD forecast!)
+static f32 intensity_at_frame(const struct LevelWeather *w, u32 frameTime, s32 sunnyFramesLeft) {
     static const f32 fixed[] = { 0.0f, 0.0f, 0.4f, 0.75f, 1.0f };
 
     if (w == NULL || configWeather == WEATHER_OFF || (w->kind == WEATHER_RAIN && !configRain)) {
@@ -202,7 +202,7 @@ static f32 target_intensity(const struct LevelWeather *w) {
         return fixed[configWeather <= 4 ? configWeather : 3];
     }
 
-    f32 strength = slow_noise(sTime / (30.0f * 55.0f), w->level);
+    f32 strength = slow_noise(frameTime / (30.0f * 45.0f), w->level);
     if (w->kind == WEATHER_RAIN) {
         if (w->constant) {
             return 0.35f + 0.65f * strength; // Always bad weather
@@ -210,7 +210,7 @@ static f32 target_intensity(const struct LevelWeather *w) {
         if (gCurrCreditsEntry != NULL || (gMarioState != NULL && gMarioState->action == ACT_INTRO_CUTSCENE)) {
             return 0.0f; // The story begins and ends on a sunny day
         }
-        if (w->level == LEVEL_CASTLE_GROUNDS && sSunnyStartFrames > 0) {
+        if (w->level == LEVEL_CASTLE_GROUNDS && sunnyFramesLeft > 0) {
             return 0.0f; // Always begin at the Castle on a bright, sunny, dry day!
         }
         return clamp01((strength - 0.45f) / 0.4f); // Dry about half of the time
@@ -221,6 +221,91 @@ static f32 target_intensity(const struct LevelWeather *w) {
         return clamp01((strength - clearCutoff) / 0.48f);
     }
     return sRange[w->kind].calm + (sRange[w->kind].strong - sRange[w->kind].calm) * strength;
+}
+
+// The weather of a level right now. It changes dynamically over ~45 seconds per cycle, uniquely per level.
+static f32 target_intensity(const struct LevelWeather *w) {
+    return intensity_at_frame(w, sTime, sSunnyStartFrames);
+}
+
+static f32 cloud_cover_at_frame(const struct LevelWeather *w, u32 frameTime, s32 sunnyFramesLeft, f32 inten) {
+    if (w == NULL || !configClouds || configWeather == WEATHER_OFF) {
+        return 0.0f;
+    }
+    if (w->kind == WEATHER_RAIN) {
+        if (w->constant) {
+            return 1.0f;
+        }
+        if (gCurrCreditsEntry != NULL || (gMarioState != NULL && gMarioState->action == ACT_INTRO_CUTSCENE)) {
+            return 0.55f;
+        }
+        if (w->level == LEVEL_CASTLE_GROUNDS && configWeather == WEATHER_AUTO && sunnyFramesLeft > 0) {
+            return 0.0f;
+        }
+        f32 skyNoise = slow_noise(frameTime / (30.0f * 65.0f), (u32) w->level + 73u);
+        f32 cov = clamp01((skyNoise - 0.34f) / 0.48f);
+        return MAX(cov, clamp01(inten * 1.5f));
+    }
+    if (w->kind == WEATHER_SNOW) {
+        f32 skyNoise = slow_noise(frameTime / (30.0f * 65.0f), (u32) w->level + 73u);
+        f32 cov = clamp01((skyNoise - 0.36f) / 0.48f);
+        return MAX(cov, clamp01(inten * 1.4f));
+    }
+    if (w->kind == WEATHER_SAND) {
+        f32 skyNoise = slow_noise(frameTime / (30.0f * 85.0f), (u32) w->level + 73u);
+        return clamp01((skyNoise - 0.58f) / 0.38f) * 0.65f;
+    }
+    return w->kind != WEATHER_NONE && w->kind != WEATHER_CAVE ? 0.70f : 0.0f;
+}
+
+void weather_get_forecast(s32 outIcons[3]) {
+    const struct LevelWeather *w = current_weather();
+    const struct SceneEffects *sc = &gSceneEffects;
+    static const f32 offsets[3] = { 0.0f, 38.0f, 76.0f };
+
+    for (s32 slot = 0; slot < 3; slot++) {
+        bool isNight = false, isSunset = false;
+        if (sc->vista_level == 10 || sc->vista_level == 11) {
+            isNight = true;
+        } else if (sc->day.active) {
+            if (slot == 0) {
+                isNight = sc->day.night > 0.45f;
+                isSunset = !isNight && sc->day.sun[1] < 0.24f && sc->day.own_haze > 0.35f;
+            } else {
+                daytime_get_phase_ahead(offsets[slot], &isNight, &isSunset);
+            }
+        }
+
+        u32 ft = sTime + (u32) (offsets[slot] * 30.0f);
+        s32 sunnyLeft = sSunnyStartFrames - (s32) (offsets[slot] * 30.0f);
+        f32 inten = (slot == 0) ? sIntensity : intensity_at_frame(w, ft, sunnyLeft);
+        f32 cover = (slot == 0) ? sc->cloud_cover : cloud_cover_at_frame(w, ft, sunnyLeft, inten);
+        f32 clouds = (slot == 0) ? sc->clouds : clamp01(inten * 1.5f);
+        s32 icon = WFORECAST_SUN;
+
+        if (w != NULL && w->kind == WEATHER_SNOW && inten > 0.08f) {
+            icon = WFORECAST_SNOW;
+        } else if (w != NULL && w->kind == WEATHER_SAND && inten > 0.08f) {
+            icon = WFORECAST_SAND;
+        } else if (w != NULL && w->kind == WEATHER_RAIN && inten > 0.08f) {
+            icon = (inten >= 0.56f || (slot == 0 && sc->storm >= 0.52f)) ? WFORECAST_STORM : WFORECAST_RAIN;
+        } else if (slot == 0 && !isNight && sc->wetness > 0.14f && sc->clouds < 0.48f && sc->day.sun[1] > 0.08f) {
+            icon = WFORECAST_RAINBOW;
+        } else if (slot == 0 && sc->haze_density > 0.00013f && sc->clouds < 0.55f && !isNight && !isSunset) {
+            icon = WFORECAST_FOG;
+        } else if (clouds >= 0.58f || cover >= 0.72f) {
+            icon = WFORECAST_CLOUDY;
+        } else if (isNight) {
+            icon = WFORECAST_MOON;
+        } else if (isSunset) {
+            icon = WFORECAST_SUNSET;
+        } else if (cover >= 0.32f) {
+            icon = WFORECAST_PARTLY_CLOUDY;
+        } else {
+            icon = WFORECAST_SUN;
+        }
+        outIcons[slot] = icon;
+    }
 }
 
 // They come before the rain, stay for a while after it, and also clear naturally into cloudless skies
@@ -241,7 +326,7 @@ static void update_clouds(const struct LevelWeather *w) {
                 coverTarget = 0.0f; // Bright clear sunny blue sky at the Castle on game start!
             } else {
                 // Cycles naturally between completely clear cloudless skies (~35%), light wisps, and partly cloudy
-                f32 skyNoise = slow_noise(sTime / (30.0f * 95.0f), (u32) w->level + 73u);
+                f32 skyNoise = slow_noise(sTime / (30.0f * 65.0f), (u32) w->level + 73u);
                 coverTarget = clamp01((skyNoise - 0.34f) / 0.48f);
                 coverTarget = MAX(coverTarget, MAX(coming, clamp01(sIntensity * 1.5f)));
             }
@@ -251,14 +336,14 @@ static void update_clouds(const struct LevelWeather *w) {
         target = MAX(clamp01(sIntensity * 1.35f), coming) * 0.85f;
         if (configClouds && configWeather != WEATHER_OFF) {
             // Cycles naturally between crystal-clear cloudless alpine skies, soft clouds & snowy overcast
-            f32 skyNoise = slow_noise(sTime / (30.0f * 90.0f), (u32) w->level + 73u);
+            f32 skyNoise = slow_noise(sTime / (30.0f * 65.0f), (u32) w->level + 73u);
             coverTarget = clamp01((skyNoise - 0.36f) / 0.48f);
             coverTarget = MAX(coverTarget, MAX(coming, clamp01(sIntensity * 1.4f)));
         }
     } else if (w != NULL && w->kind == WEATHER_SAND) {
         if (configClouds && configWeather != WEATHER_OFF) {
             // Mostly clear cloudless desert sky with occasional thin high clouds
-            f32 skyNoise = slow_noise(sTime / (30.0f * 110.0f), (u32) w->level + 73u);
+            f32 skyNoise = slow_noise(sTime / (30.0f * 85.0f), (u32) w->level + 73u);
             coverTarget = clamp01((skyNoise - 0.58f) / 0.38f) * 0.65f;
         }
     } else if (w != NULL && w->kind != WEATHER_NONE && configClouds && configWeather != WEATHER_OFF) {
@@ -356,7 +441,7 @@ static void update_flowers(const struct LevelWeather *w) {
 }
 
 void weather_reset_new_session(void) {
-    sSunnyStartFrames = 30 * 60 * 4;
+    sSunnyStartFrames = 30 * 45;
     sIntensity = 0.0f;
     sPuddles = sMud = 0.0f;
 }
@@ -830,7 +915,7 @@ Gfx *weather_render(Vec3f camPos, Vec3f camFocus) {
             f32 outRain = 0.0f;
             if (configWeather == WEATHER_AUTO) {
                 if (sSunnyStartFrames <= 0) {
-                    f32 str = slow_noise(sTime / (30.0f * 55.0f), LEVEL_CASTLE_GROUNDS);
+                    f32 str = slow_noise(sTime / (30.0f * 45.0f), LEVEL_CASTLE_GROUNDS);
                     outRain = clamp01((str - 0.45f) / 0.4f);
                 }
             } else {

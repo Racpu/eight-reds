@@ -1108,16 +1108,17 @@ index 5c3b2ca..c302d1e 100644
 @@ -83,0 +89 @@ void select_gfx_pool(void);
 +Gfx *reserve_display_list(u32 count);
 diff --git a/src/game/hud.c b/src/game/hud.c
-index 8c7de52..cd20594 100644
+index 8c7de52..7095c47 100644
 --- a/src/game/hud.c
 +++ b/src/game/hud.c
-@@ -15,0 +16,15 @@
+@@ -15,0 +16,16 @@
 +#ifndef TARGET_N64
 +#include <math.h>
 +#include <stdio.h>
 +#include "geo_misc.h"
 +#include "level_table.h"
 +#include "pc/daytime.h"
++#include "pc/weather.h"
 +#include "pc/graphics_options.h"
 +#include "pc/i18n.h"
 +#include "pc/options_menu.h"
@@ -1127,7 +1128,7 @@ index 8c7de52..cd20594 100644
 +extern void print_animated_red_coin(s16 x, s16 y);
 +extern void create_dl_scale_matrix(s8 pushOp, f32 x, f32 y, f32 z);
 +#endif
-@@ -59,0 +75,17 @@ static struct CameraHUD sCameraHUD = { CAM_STATUS_NONE };
+@@ -59,0 +76,17 @@ static struct CameraHUD sCameraHUD = { CAM_STATUS_NONE };
 +static u32 sPowerMeterLastRenderTimestamp;
 +static s16 sPowerMeterLastY;
 +static Gfx *sPowerMeterDisplayListPos;
@@ -1145,9 +1146,9 @@ index 8c7de52..cd20594 100644
 +    }
 +}
 +
-@@ -111,0 +144 @@ void render_dl_power_meter(s16 numHealthWedges) {
+@@ -111,0 +145 @@ void render_dl_power_meter(s16 numHealthWedges) {
 +    f32 interpolatedY;
-@@ -119 +152,9 @@ void render_dl_power_meter(s16 numHealthWedges) {
+@@ -119 +153,9 @@ void render_dl_power_meter(s16 numHealthWedges) {
 -    guTranslate(mtx, (f32) sPowerMeterHUD.x, (f32) sPowerMeterHUD.y, 0);
 +    if (gGlobalTimer == sPowerMeterLastRenderTimestamp + 1) {
 +        interpolatedY = (sPowerMeterLastY + sPowerMeterHUD.y) / 2.0f;
@@ -1158,19 +1159,19 @@ index 8c7de52..cd20594 100644
 +    sPowerMeterLastY = sPowerMeterHUD.y;
 +    sPowerMeterLastRenderTimestamp = gGlobalTimer;
 +    sPowerMeterDisplayListPos = gDisplayListHead;
-@@ -268,0 +310,3 @@ void render_hud_mario_lives(void) {
+@@ -268,0 +311,3 @@ void render_hud_mario_lives(void) {
 +#ifndef TARGET_N64
 +    if (!hud_model_player(GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(22), HUD_TOP_Y, gHudDisplay.lives, gHudDisplay.wedges))
 +#endif
-@@ -277,0 +322,3 @@ void render_hud_coins(void) {
+@@ -277,0 +323,3 @@ void render_hud_coins(void) {
 +#ifndef TARGET_N64
 +    if (!hud_model_coin(168, HUD_TOP_Y, gHudDisplay.coins))
 +#endif
-@@ -303,0 +351,3 @@ void render_hud_stars(void) {
+@@ -303,0 +352,3 @@ void render_hud_stars(void) {
 +#ifndef TARGET_N64
 +    if (!hud_model_star(GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(HUD_STARS_X), HUD_TOP_Y, gHudDisplay.stars))
 +#endif
-@@ -416,0 +467,399 @@ void render_hud_camera_status(void) {
+@@ -416,0 +468,397 @@ void render_hud_camera_status(void) {
 +#ifndef TARGET_N64
 +enum WeatherHudIcon {
 +    WICON_SUN = 0,
@@ -1415,50 +1416,12 @@ index 8c7de52..cd20594 100644
 +    }
 +}
 +
-+static s32 choose_weather_hud_icon(bool *outIsNight, bool *outIsSunset) {
-+    const struct SceneEffects *sc = &gSceneEffects;
-+    bool isNight = (sc->day.active && sc->day.night > 0.45f) || sc->vista_level == 10;
-+    bool isSunset = sc->day.active && !isNight && sc->day.sun[1] < 0.24f && sc->day.own_haze > 0.35f;
-+    *outIsNight = isNight;
-+    *outIsSunset = isSunset;
-+
-+    if (sc->particles.weather == SCENE_WEATHER_SNOW && sc->particles.amount > 0.08f) {
-+        return WICON_SNOW;
-+    }
-+    if (sc->particles.weather == SCENE_WEATHER_SAND && sc->particles.amount > 0.08f) {
-+        return WICON_SAND;
-+    }
-+    if (sc->particles.weather == SCENE_WEATHER_RAIN && sc->particles.amount > 0.08f) {
-+        return sc->storm >= 0.48f ? WICON_STORM : WICON_RAIN;
-+    }
-+    if (!isNight && sc->wetness > 0.14f && sc->clouds < 0.48f && sc->day.sun[1] > 0.08f) {
-+        return WICON_RAINBOW;
-+    }
-+    if (sc->haze_density > 0.00013f && sc->clouds < 0.55f && !isNight && !isSunset) {
-+        return WICON_FOG;
-+    }
-+    if (sc->clouds >= 0.58f) {
-+        return WICON_CLOUDY;
-+    }
-+    if (isNight) {
-+        return WICON_MOON;
-+    }
-+    if (isSunset) {
-+        return WICON_SUNSET;
-+    }
-+    if (sc->cloud_cover >= 0.36f) {
-+        return WICON_PARTLY_CLOUDY;
-+    }
-+    return WICON_SUN;
-+}
-+
-+static void draw_hud_rounded_pill(s16 x, s16 y, s16 w, s16 h, u8 r, u8 g, u8 b, u8 a) {
-+    // 8-vertex chamfered/rounded pill in ortho space (supports negative widescreen X cleanly)
++static void draw_hud_rounded_pill(s16 x, s16 y, s16 w, s16 h, s16 c, u8 r, u8 g, u8 b, u8 a) {
++    // 8-vertex sleek capsule/stadium pill in ortho space (supports negative widescreen X cleanly)
 +    Vtx *v = alloc_display_list(8 * sizeof(*v));
 +    if (v == NULL) {
 +        return;
 +    }
-+    const s16 c = 2;
 +    make_vertex(v, 0, x + c,     y,         -1, 0, 0, r, g, b, a);
 +    make_vertex(v, 1, x + w - c, y,         -1, 0, 0, r, g, b, a);
 +    make_vertex(v, 2, x + w,     y + c,     -1, 0, 0, r, g, b, a);
@@ -1480,6 +1443,24 @@ index 8c7de52..cd20594 100644
 +    gSP2Triangles(gDisplayListHead++, 0, 5, 6, 0, 0, 6, 7, 0);
 +}
 +
++static void draw_hud_down_caret(s16 cx, s16 tipY, u8 r, u8 g, u8 b, u8 a) {
++    Vtx *v = alloc_display_list(3 * sizeof(*v));
++    if (v == NULL) {
++        return;
++    }
++    make_vertex(v, 0, cx - 2, tipY + 2, -1, 0, 0, r, g, b, a);
++    make_vertex(v, 1, cx + 2, tipY + 2, -1, 0, 0, r, g, b, a);
++    make_vertex(v, 2, cx,     tipY,     -1, 0, 0, r, g, b, a);
++    gDPPipeSync(gDisplayListHead++);
++    gDPSetCycleType(gDisplayListHead++, G_CYC_1CYCLE);
++    gSPClearGeometryMode(gDisplayListHead++, G_LIGHTING | G_CULL_BOTH | G_ZBUFFER | G_FOG);
++    gSPSetGeometryMode(gDisplayListHead++, G_SHADE);
++    gDPSetCombineMode(gDisplayListHead++, G_CC_SHADE, G_CC_SHADE);
++    gDPSetRenderMode(gDisplayListHead++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
++    gSPVertex(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(v), 3, 0);
++    gSP1Triangle(gDisplayListHead++, 0, 1, 2, 0);
++}
++
 +static void render_hud_weather_clock(void) {
 +    if (!configWeatherHud || gMenuMode != MENU_MODE_NONE || !gSceneEffects.valid
 +        || !gSceneEffects.open_sky || gSceneEffects.underwater
@@ -1489,15 +1470,17 @@ index 8c7de52..cd20594 100644
 +    }
 +    init_weather_icons();
 +
-+    bool isNight = false, isSunset = false;
-+    s32 icon = choose_weather_hud_icon(&isNight, &isSunset);
++    s32 forecast[3] = { WICON_SUN, WICON_SUN, WICON_SUN };
++    weather_get_forecast(forecast);
++    bool isNight = (gSceneEffects.day.active && gSceneEffects.day.night > 0.45f) || gSceneEffects.vista_level == 10;
++    bool isSunset = gSceneEffects.day.active && !isNight && gSceneEffects.day.sun[1] < 0.24f && gSceneEffects.day.own_haze > 0.35f;
 +    bool showClock = gSceneEffects.day.active;
 +
-+    // Minimalist BotW-style discreet pill nestled cleanly ABOVE the Star counter in the top-right corner
-+    s16 pillW = showClock ? 32 : 12;
-+    s16 pillH = 10;
-+    s16 x0 = (s16) GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(pillW + 14);
-+    s16 y0 = 227;
++    // Minimalist forecast capsule (Now + Next + Upcoming) + floating clock cleanly above Star counter
++    const s16 pillW = 34;
++    const s16 pillH = 8;
++    const s16 x0 = (s16) GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(pillW + 22);
++    const s16 y0 = 224;
 +
 +    // Reset viewport scissor & ortho projection cleanly so previous/subsequent HUD draws never interfere
 +    gDPSetScissor(gDisplayListHead++, G_SC_NON_INTERLACE, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
@@ -1507,34 +1490,49 @@ index 8c7de52..cd20594 100644
 +    gDPSetTexturePersp(gDisplayListHead++, G_TP_NONE);
 +    gSPClearGeometryMode(gDisplayListHead++, G_LIGHTING | G_CULL_BOTH | G_ZBUFFER | G_FOG | G_TEXTURE_GEN | G_TEXTURE_GEN_LINEAR);
 +
-+    // Ultra-discreet smoky translucent glass pill with whisper-thin rim (BotW aesthetic)
-+    draw_hud_rounded_pill(x0 - 1, y0 - 1, pillW + 2, pillH + 2, 235, 240, 248, 28);
-+    draw_hud_rounded_pill(x0, y0, pillW, pillH, 10, 14, 22, 88);
++    // Sleek dark smoky translucent stadium capsule (no loud frame)
++    draw_hud_rounded_pill(x0, y0, pillW, pillH, 4, 10, 16, 20, 132);
++    // Tiny luminous downward caret right above the active (leftmost) weather icon
++    draw_hud_down_caret(x0 + 8, y0 + pillH - 1, 188, 240, 255, 235);
 +
-+    // 32x32 RGBA32 supersampled weather icon rendered cleanly as a tiny crisp 8x8 ortho quad
-+    Vtx *iv = alloc_display_list(4 * sizeof(*iv));
-+    if (iv != NULL) {
-+        s16 ix = x0 + 2;
++    // 3 forecast weather icons side-by-side: [0] Active Now (bright), [1] Next (dim), [2] Upcoming (dimmer)
++    static const s16 slotX[3] = { 5, 14, 23 };
++    static const u8 slotCol[3][4] = {
++        { 255, 255, 255, 255 }, // Current weather: crisp full brightness
++        { 148, 178, 196, 115 }, // Next weather: subtle dimmed preview
++        { 132, 160, 178,  80 }, // Upcoming weather: soft faded preview
++    };
++    gDPPipeSync(gDisplayListHead++);
++    gDPSetCycleType(gDisplayListHead++, G_CYC_1CYCLE);
++    gDPSetTextureFilter(gDisplayListHead++, G_TF_BILERP);
++    gDPSetCombineMode(gDisplayListHead++, G_CC_MODULATERGBA, G_CC_MODULATERGBA);
++    gDPSetRenderMode(gDisplayListHead++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
++    gSPTexture(gDisplayListHead++, 0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_ON);
++    for (s32 slot = 0; slot < 3; slot++) {
++        s32 ic = forecast[slot];
++        if (ic < 0 || ic >= WICON_COUNT) {
++            ic = WICON_SUN;
++        }
++        Vtx *iv = alloc_display_list(4 * sizeof(*iv));
++        if (iv == NULL) {
++            continue;
++        }
++        s16 ix = x0 + slotX[slot];
 +        s16 iy = y0 + 1;
-+        make_vertex(iv, 0, ix,     iy,     -1, 0,      31 << 5, 255, 255, 255, 255);
-+        make_vertex(iv, 1, ix + 8, iy,     -1, 31 << 5, 31 << 5, 255, 255, 255, 255);
-+        make_vertex(iv, 2, ix + 8, iy + 8, -1, 31 << 5, 0,       255, 255, 255, 255);
-+        make_vertex(iv, 3, ix,     iy + 8, -1, 0,      0,       255, 255, 255, 255);
++        u8 cr = slotCol[slot][0], cg = slotCol[slot][1], cb = slotCol[slot][2], ca = slotCol[slot][3];
++        make_vertex(iv, 0, ix,     iy,     -1, 0,       31 << 5, cr, cg, cb, ca);
++        make_vertex(iv, 1, ix + 6, iy,     -1, 31 << 5, 31 << 5, cr, cg, cb, ca);
++        make_vertex(iv, 2, ix + 6, iy + 6, -1, 31 << 5, 0,       cr, cg, cb, ca);
++        make_vertex(iv, 3, ix,     iy + 6, -1, 0,       0,       cr, cg, cb, ca);
 +
-+        gDPPipeSync(gDisplayListHead++);
-+        gDPSetCycleType(gDisplayListHead++, G_CYC_1CYCLE);
-+        gDPSetTextureFilter(gDisplayListHead++, G_TF_BILERP);
-+        gDPSetCombineMode(gDisplayListHead++, G_CC_DECALRGBA, G_CC_DECALRGBA);
-+        gDPSetRenderMode(gDisplayListHead++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
-+        gSPTexture(gDisplayListHead++, 0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_ON);
-+        gDPLoadTextureBlock(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(sWeatherIcons[icon]),
++        gDPLoadTextureBlock(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(sWeatherIcons[ic]),
 +                            G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 32, 0,
 +                            G_TX_CLAMP | G_TX_NOMIRROR, G_TX_CLAMP | G_TX_NOMIRROR,
 +                            5, 5, G_TX_NOLOD, G_TX_NOLOD);
 +        gSPVertex(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(iv), 4, 0);
 +        gSP2Triangles(gDisplayListHead++, 0, 1, 2, 0, 0, 2, 3, 0);
-+        gSPTexture(gDisplayListHead++, 0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_OFF);
 +    }
++    gSPTexture(gDisplayListHead++, 0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_OFF);
 +
 +    if (showClock) {
 +        s32 hour = 12, minute = 0;
@@ -1544,18 +1542,19 @@ index 8c7de52..cd20594 100644
 +        snprintf(ascii, sizeof(ascii), "%02d:%02d", hour, minute);
 +        i18n_encode_utf8(ascii, encoded, sizeof(encoded), false);
 +
-+        const f32 scale = 0.44f;
-+        f32 tx = (f32) (x0 + 12) / scale;
-+        f32 ty = (f32) (y0 + 1.5f) / scale;
-+        u8 tr = isNight ? 208 : 248;
-+        u8 tg = isSunset ? 224 : (isNight ? 224 : 245);
-+        u8 tb = isSunset ? 176 : (isNight ? 248 : 232);
++        // Floating luminous pale-cyan clock text centered right above the forecast capsule
++        const f32 scale = 0.38f;
++        f32 tx = (f32) (x0 + 10) / scale;
++        f32 ty = (f32) (y0 + pillH + 1.0f) / scale;
++        u8 tr = isSunset ? 255 : (isNight ? 196 : 214);
++        u8 tg = isSunset ? 228 : (isNight ? 224 : 246);
++        u8 tb = isSunset ? 184 : 255;
 +
 +        create_dl_scale_matrix(MENU_MTX_PUSH, scale, scale, 1.0f);
 +        gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
-+        gDPSetEnvColor(gDisplayListHead++, 0, 0, 0, 145);
++        gDPSetEnvColor(gDisplayListHead++, 0, 0, 0, 155);
 +        print_generic_string((s16) (tx + 1.0f), (s16) (ty - 1.0f), encoded);
-+        gDPSetEnvColor(gDisplayListHead++, tr, tg, tb, 232);
++        gDPSetEnvColor(gDisplayListHead++, tr, tg, tb, 240);
 +        print_generic_string((s16) tx, (s16) ty, encoded);
 +        gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
 +        gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);
@@ -1570,7 +1569,7 @@ index 8c7de52..cd20594 100644
 +}
 +#endif
 +
-@@ -428,0 +878,29 @@ void render_hud(void) {
+@@ -428,0 +877,29 @@ void render_hud(void) {
 +#ifndef TARGET_N64
 +    if (options_menu_is_open() || photo_mode_active()) {
 +        return; // The coins would be on its title, or cluttering photo mode
@@ -1600,7 +1599,7 @@ index 8c7de52..cd20594 100644
 +    }
 +#endif
 +
-@@ -453,0 +932,25 @@ void render_hud(void) {
+@@ -453,0 +931,25 @@ void render_hud(void) {
 +#ifndef TARGET_N64
 +        if (configSpeedrunTimer) {
 +            static u32 sRunFrames;
@@ -1626,7 +1625,7 @@ index 8c7de52..cd20594 100644
 +        }
 +#endif
 +
-@@ -459,0 +963,10 @@ void render_hud(void) {
+@@ -459,0 +962,10 @@ void render_hud(void) {
 +#ifndef TARGET_N64
 +            if (configRedCoinsHud && gRedCoinsCollected > 0 && gMenuMode == MENU_MODE_NONE) {
 +                s32 ry = HUD_TOP_Y - 26;
