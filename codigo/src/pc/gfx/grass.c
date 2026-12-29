@@ -421,7 +421,7 @@ size_t grass_keep_meadows(size_t count) {
     size_t kept = 0;
     for (size_t i = 0; i < count; i++) {
         const float x = tufts[i].position[0], z = tufts[i].position[2];
-        float chance = 0.035f; // A few grow anywhere
+        float chance = 0.065f; // Scattered mossy pebbles, fern tufts and wildflowers across the lawns
         for (int k = 0; k < NUM_CASTLE_FLOWERS; k++) {
             float dx = x - meadows[k][0], dz = z - meadows[k][1], distance = sqrtf(dx * dx + dz * dz) / meadows[k][2];
             // No round beds
@@ -435,6 +435,21 @@ size_t grass_keep_meadows(size_t count) {
             }
         }
         if ((scramble(tufts[i].random * 0x9E3779B1u + 77u) & 0xFFFF) < chance * 65535.0f) {
+            tufts[kept++] = tufts[i];
+        }
+    }
+    return kept;
+}
+
+size_t grass_keep_wild_details(size_t count) {
+    size_t kept = 0;
+    for (size_t i = 0; i < count; i++) {
+        const float x = tufts[i].position[0], z = tufts[i].position[2];
+        // Natural organic clusters along hills and paths rather than uniform scatter
+        float patch = 0.5f + 0.5f * (0.62f * sinf(x * 0.0058f + 1.3f) * cosf(z * 0.0061f - 0.7f)
+                                     + 0.38f * sinf((x - z) * 0.0115f + 2.1f));
+        float chance = patch > 0.58f ? 0.045f + 0.24f * (patch - 0.58f) / 0.42f : 0.032f;
+        if ((scramble(tufts[i].random * 0x9E3779B1u + 131u) & 0xFFFF) < chance * 65535.0f) {
             tufts[kept++] = tufts[i];
         }
     }

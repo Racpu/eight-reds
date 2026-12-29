@@ -1043,6 +1043,9 @@ static void gfx_bgfx_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t 
 
     if (flat == 0) {
         keep_for_shadow(&buffer, count, own);
+        if (!water && !sDecal && !special && (!sUseAlpha || cc->opt_alpha)) {
+            keep_for_sun_shadow(&buffer, count, own);
+        }
         return;
     }
     set_textures();
@@ -1080,11 +1083,14 @@ static void gfx_bgfx_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t 
     bgfx_submit(sView, object != OBJECT_PLAIN ? sObjects.program : water ? sScene.water_program : material != NULL ? sMaterialProgram : sDecal ? sDecalProgram : sGameProgram, 0, BGFX_DISCARD_ALL);
 
     keep_for_shadow(&buffer, count, own);
+    if (!water && !sDecal && !special && (!sUseAlpha || cc->opt_alpha)) {
+        keep_for_sun_shadow(&buffer, count, own);
+    }
     if (configGrass != 0 && in_world && sDepthTest && own->lawn != 0) {
-        const bool meadow = gSceneEffects.chosen_pools && own->lawn == 1;
-        draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, false, false);
-        if (own->lawn == 2 || meadow) {
-            draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, true, meadow);
+        const int detail = own->lawn == 1 ? (gSceneEffects.chosen_pools ? 1 : 2) : 0;
+        draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, false, 0);
+        if (own->lawn == 2 || detail > 0) {
+            draw_grass(buf_vbo, num_floats, buf_vbo_num_tris, true, detail);
         }
     }
 }

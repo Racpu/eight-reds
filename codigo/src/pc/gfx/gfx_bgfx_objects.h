@@ -48,7 +48,10 @@ static enum ObjectKind object_kind(void) {
         struct HdMaterial *metal = hd_textures_photo("metal");
         return metal != NULL && hd_material_ready(metal) ? OBJECT_PAINTED : OBJECT_PLAIN;
     }
-    return scene->player_wet[0] + scene->player_wet[1] + scene->player_snow + scene->player_mud[0] + scene->player_mud[1] > 0.0f ? OBJECT_BODY : OBJECT_PLAIN;
+    if (part >= BODY_PART_BODY && part <= BODY_PART_FOOT) {
+        return OBJECT_BODY; // Always apply hemisphere indirect lighting + rim + wet/snow/mud
+    }
+    return OBJECT_PLAIN;
 }
 
 static void set_object(enum ObjectKind kind) {
@@ -76,6 +79,8 @@ static void set_object(enum ObjectKind kind) {
         u[2][3] = scene->player[1] - 75.0f;
         u[3][0] = scene->player_water;
         u[3][1] = fmaxf(scene->player_mud[0] * reaches, scene->player_mud[1] * 0.60f);
+        u[3][2] = scene->open_sky ? (1.0f - scene->wetness * 0.65f) : 0.30f;
+        u[3][3] = scene->day.night;
     } else if (kind == OBJECT_TREASURE) {
         for (int i = 0; i < 2; i++) {
             memcpy(u[2 + i], colors[part - BODY_PART_STAR][i], sizeof(colors[0][0]));

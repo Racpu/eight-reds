@@ -9,9 +9,10 @@ SAMPLER2D(s_shadows, 2);
 SAMPLER2D(s_marks, 3); // Half of how much footprints change the ground
 SAMPLER2D(s_occlusion, 4);
 SAMPLER2D(s_bloom, 5);
+SAMPLER2D(s_sun_shadow, 6);
 
 uniform vec4 u_under; // Color of the water that the camera is in, and 1
-uniform vec4 u_air;   // Height of its surface, 1 with a bright sky above it. Size of the shadow map, and 1 if there is one.
+uniform vec4 u_air;   // Height of its surface, 1 with a bright sky above it. Size of the shadow map, and bitmask (1=casters, 2=world sun)
 
 uniform vec4 u_effects[4]; // [0]: footprints, occlusion, bloom, vivid; [1]: haze rgb + density;
                            // [2]: outdoor god rays, heat haze, Photo Mode DoF strength & focus dist;
@@ -59,6 +60,43 @@ float shadow_at(vec3 p, bool on_caster)
 		}
 	}
 	return sum / weights;
+}
+
+// Soft 9-tap rotated PCF directional shadow lookup for outdoor architecture, cliffs, and bridges
+float sun_shadow_at(vec3 p, vec3 geo_n, vec2 frag_xy)
+{
+	vec3 s_dir = normalize(SUN);
+	float ndl = dot(geo_n, s_dir);
+	// Normal offset + slope bias eliminates self-shadow acne on slopes and walls
+	vec3 sp = p + geo_n * 14.0;
+	vec3 s_right = normalize(cross(vec3(0.0, 1.0, 0.0), s_dir));
+	vec3 s_up = cross(s_dir, s_right);
+	vec3 rel = sp - MAP_CENTER;
+	vec2 ndc = vec2(dot(rel, s_right), dot(rel, s_up)) / 4800.0;
+	float edge_fade = 1.0 - smoothstep(0.80, 0.98, max(abs(ndc.x), abs(ndc.y)));
+	if (edge_fade <= 0.001)
+	{
+		return 0.0;
+	}
+	float my_z = dot(rel, s_dir) + 16000.0;
+	float bias = 24.0 + 44.0 * (1.0 - saturate(ndl));
+	float size = u_air.z;
+	int end_i = int(size) - 1;
+	vec2 tc = (ndc * 0.5 + vec2_splat(0.5)) * size;
+	float ang0 = fract(52.9829189 * fract(dot(floor(frag_xy), vec2(0.06711056, 0.00583715)))) * 6.2831853;
+	float sum = 0.0;
+	for (int k = 0; k < 9; k++)
+	{
+		float r = sqrt((float(k) + 0.5) / 9.0) * 2.4;
+		float a = ang0 + float(k) * 2.3999632;
+		ivec2 tap = clamp(ivec2(tc + vec2(cos(a), sin(a)) * r), ivec2(0, 0), ivec2(end_i, end_i));
+		float occ = texelFetch(s_sun_shadow, tap, 0).r;
+		if (occ > 1.0 && occ - my_z > bias)
+		{
+			sum += smoothstep(bias, bias + 36.0, occ - my_z);
+		}
+	}
+	return (sum / 9.0) * edge_fade * (1.0 - 0.55 * RAIN);
 }
 
 void main()
@@ -118,52 +156,70 @@ void main()
 		c *= texelFetch(s_marks, pixel, 0).rgb * (255.0 / 128.0);
 	}
 	vec3 world = from_view(through_screen((vec2(pixel) + vec2_splat(0.5)) / PICTURE_SIZE) * z);
-
-	if (u_air.w > 0.0 && depth < 1.0)
+	vec3 geo_n = normalize(cross(dFdx(world), dFdy(world)) + vec3(0.0, 1e-6, 0.0));
+	if (dot(geo_n, CAMERA - world) < 0.0)
 	{
-		bool on_caster = drawn.a < 0.02;
-		float amount = on_caster ? 1.0 : drawn.a;
-		ivec2 caster_pixel = pixel;
-		ivec2 ground_pixel = pixel;
-		bool edge = false;
-		if (!on_caster && drawn.a < 0.95)
-		{
-			// The edge of a caster, or else water
-			float most = 0.0;
-			for (int i = 0; i < 4; i++)
-			{
-				ivec2 side = i == 0 ? ivec2(-1, 0) : i == 1 ? ivec2(1, 0) : i == 2 ? ivec2(0, -1) : ivec2(0, 1);
-				ivec2 next = clamp(pixel + side, ivec2(0, 0), last);
-				float a = texelFetch(s_tex0, next, 0).a;
-				if (a == 0.0)
-				{
-					edge = true;
-					caster_pixel = next;
-				}
-				if (a > most)
-				{
-					most = a;
-					ground_pixel = next;
-				}
-			}
-		}
-		// The color of an edge is partly that of the caster and partly that of what is behind it, and so is its shadow.
-		// With only one of them there would be bright dots around trees.
+		geo_n = -geo_n;
+	}
+
+	if (u_air.w > 0.5 && depth < 1.0)
+	{
+		bool has_caster_sh = (u_air.w < 1.5 || u_air.w > 2.5);
+		bool has_sun_sh = (u_air.w > 1.5 && OPEN_SKY > 0.5);
 		float shadow = 0.0;
-		LOOP
-		for (int j = 0; j < (edge ? 2 : 1); j++)
+		if (has_caster_sh)
 		{
-			bool caster = edge ? j == 0 : on_caster;
-			vec3 place = world;
-			if (edge)
+			bool on_caster = drawn.a < 0.02;
+			float amount = on_caster ? 1.0 : drawn.a;
+			ivec2 caster_pixel = pixel;
+			ivec2 ground_pixel = pixel;
+			bool edge = false;
+			if (!on_caster && drawn.a < 0.95)
 			{
-				ivec2 at = j == 0 ? caster_pixel : ground_pixel;
-				place = from_view(through_screen((vec2(at) + vec2_splat(0.5)) / PICTURE_SIZE) * distance_of(texelFetch(s_tex1, at, 0).r));
+				// The edge of a caster, or else water
+				float most = 0.0;
+				for (int i = 0; i < 4; i++)
+				{
+					ivec2 side = i == 0 ? ivec2(-1, 0) : i == 1 ? ivec2(1, 0) : i == 2 ? ivec2(0, -1) : ivec2(0, 1);
+					ivec2 next = clamp(pixel + side, ivec2(0, 0), last);
+					float a = texelFetch(s_tex0, next, 0).a;
+					if (a == 0.0)
+					{
+						edge = true;
+						caster_pixel = next;
+					}
+					if (a > most)
+					{
+						most = a;
+						ground_pixel = next;
+					}
+				}
 			}
-			float part = !edge ? amount : j == 0 ? 1.0 - drawn.a : drawn.a;
-			shadow += shadow_at(place, caster) * part * (caster ? 0.85 : 1.0);
+			// The color of an edge is partly that of the caster and partly that of what is behind it, and so is its shadow.
+			// With only one of them there would be bright dots around trees.
+			LOOP
+			for (int j = 0; j < (edge ? 2 : 1); j++)
+			{
+				bool caster = edge ? j == 0 : on_caster;
+				vec3 place = world;
+				if (edge)
+				{
+					ivec2 at = j == 0 ? caster_pixel : ground_pixel;
+					place = from_view(through_screen((vec2(at) + vec2_splat(0.5)) / PICTURE_SIZE) * distance_of(texelFetch(s_tex1, at, 0).r));
+				}
+				float part = !edge ? amount : j == 0 ? 1.0 - drawn.a : drawn.a;
+				shadow += shadow_at(place, caster) * part * (caster ? 0.85 : 1.0);
+			}
 		}
-		vec3 shadow_tint = mix(vec3(0.42, 0.45, 0.54), vec3(0.38, 0.40, 0.47), RAIN);
+		if (has_sun_sh)
+		{
+			float world_sh = sun_shadow_at(world, geo_n, gl_FragCoord.xy) * 0.78;
+			shadow = max(shadow, world_sh);
+		}
+		// Sky-bounce indirect fill inside outdoor shadows (crisp sky blue on sunny days, neutral slate in rain)
+		vec3 shadow_tint = OPEN_SKY > 0.5
+			? mix(vec3(0.46, 0.54, 0.72), vec3(0.42, 0.44, 0.50), RAIN)
+			: vec3(0.42, 0.45, 0.54);
 		c *= mix(vec3_splat(1.0), shadow_tint, shadow * SHADE);
 	}
 	if (depth < 1.0)

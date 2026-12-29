@@ -723,6 +723,18 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 	float relative = clamp((0.12 + light * light) / (0.12 + flat_light * flat_light), 0.35, 1.5);
 	made.color *= relative * mix(0.45, 1.06, l.hollow) * l.shadow;
 
+	// Hemisphere indirect lighting: cool sky-dome fill from above and warm ground bounce from below
+	{
+		float hemi = 0.5 + 0.5 * dot(bumped, world_up);
+		float shadow_side = 1.0 - saturate(dot(bumped, sun));
+		vec3 sky_norm = SKY / max(max(SKY.r, max(SKY.g, SKY.b)), 0.15);
+		vec3 sky_bounce = mix(vec3(0.84, 0.92, 1.06), sky_norm * 1.04, 0.55);
+		vec3 ground_bounce = mix(vec3(1.04, 0.96, 0.82), vec3(0.92, 1.02, 0.80), smoothstep(0.02, 0.25, made.color.g - made.color.r));
+		vec3 hemi_tint = mix(ground_bounce, sky_bounce, hemi);
+		float under_bounce = (1.0 - hemi) * (1.0 - hemi) * 0.10;
+		made.color = made.color * mix(vec3_splat(1.0), hemi_tint, 0.22 + 0.18 * shadow_side) + made.color * ground_bounce * under_bounce;
+	}
+
 	made.shine = vec3_splat(0.0);
 	vec3 halfway = normalize(view + sun);
 	float facing = saturate(dot(bumped, halfway));

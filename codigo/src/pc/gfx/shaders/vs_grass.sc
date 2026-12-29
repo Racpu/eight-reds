@@ -38,7 +38,9 @@ void main()
 	vec3 place = before_turn(p);
 	grown *= outside_mud(place, up);
 	float patches = noise3(place / 260.0 + vec3_splat(3.0));
-	float height = (9.0 + 9.0 * r0) * (0.7 + 0.6 * patches) * grown * (1.0 - 0.45 * pound.z);
+	float plume = smoothstep(0.58, 0.90, patches);
+	bool broadleaf = (a_position.x < 0.5 && r0 > 0.88);
+	float height = (broadleaf ? 5.5 + 4.5 * r2 : (9.0 + 9.0 * r0) * (1.0 + 0.38 * plume)) * (0.7 + 0.6 * patches) * grown * (1.0 - 0.45 * pound.z);
 
 	float angle = r1 * 6.2832;
 	vec2 facing = turned(vec2(cos(angle), sin(angle)));
@@ -60,8 +62,8 @@ void main()
 	vec3 at = p + tip * height * along;
 
 	vec3 to_camera = normalize(CAMERA - p);
-	float width = (0.75 + 0.55 * r2) / sqrt(max(kept, 0.02)) * (SPACING / 9.0);
-	width = max(width, 0.55 * PIXEL * away) * (1.0 - 0.45 * along) * min(1.0, grown * 2.0);
+	float width = (broadleaf ? 1.85 + 0.75 * r2 : 0.75 + 0.55 * r2) / sqrt(max(kept, 0.02)) * (SPACING / 9.0);
+	width = max(width, 0.55 * PIXEL * away) * (broadleaf ? (0.45 + 0.85 * sin(along * 2.5)) : (1.0 - 0.45 * along)) * min(1.0, grown * 2.0);
 	// Turned partly to the camera, so that no blade is seen from its edge
 	vec3 across = normalize(cross(to_camera, up) + 0.6 * vec3(facing.x, 0.0, facing.y));
 	at += across * a_position.z * width;
@@ -75,11 +77,16 @@ void main()
 	}
 	color *= 0.9 + 0.13 * noise3(place / 1100.0) + 0.07 * noise3(place / 310.0 + vec3_splat(7.0));
 	float near_by = saturate(1.3 - away / RANGE * 1.5);
-	color *= mix(1.0, mix(0.5, 1.28, along) * (0.86 + 0.28 * r3), near_by);
-	// Some blades are yellower, and the sun shines through them
+	color *= mix(1.0, mix(0.48, 1.28, along) * (0.86 + 0.28 * r3), near_by);
+	// Hemisphere sky-bounce sheen on blade tips + warm soil AO near roots + sun translucency
 	float back_light = saturate(dot(-to_camera, SUN));
 	float through = back_light * back_light * along * (1.0 - RAIN);
+	color *= mix(vec3(0.92, 0.96, 0.86), vec3(0.94, 1.02, 1.08), along * 0.45 * OPEN_SKY);
 	color *= mix(vec3_splat(1.0), vec3(1.28, 1.05, 0.8), near_by * along * (0.7 * r1 * r1 + 0.5 * through));
+	if (broadleaf)
+	{
+		color *= vec3(0.84, 1.06, 0.82);
+	}
 	color *= 1.0 + 0.25 * near_by * along * WIND * smoothstep(0.45, 0.85, gust);
 	color *= 1.1 * (1.0 - 0.16 * RAIN);
 	color = saturate(color * t.shade.rgb);

@@ -146,7 +146,7 @@ static struct HdMaterial *grass_photo(const struct Texture *texture) {
     return texture->lawn < 2 && material != NULL && material->mode < 3 && hd_material_ready(material) ? material : NULL;
 }
 
-static void set_grass_uniforms(const float *vertex, float spacing, bool meadow) {
+static void set_grass_uniforms(const float *vertex, float spacing, int detail_mode) {
     const struct SceneEffects *scene = &gSceneEffects;
     const struct Texture *texture = &sTextures[sSelected[0]];
     const struct HdMaterial *material = grass_photo(texture);
@@ -168,7 +168,7 @@ static void set_grass_uniforms(const float *vertex, float spacing, bool meadow) 
     u[3][1] = GRASS_RANGE;
     u[3][2] = scene->flowers;
     u[3][3] = scene->droop;
-    u[4][0] = meadow;
+    u[4][0] = (float) detail_mode;
     u[4][1] = scene->num_flat_tracks;
     u[4][2] = scene->open_sky && sScene.caster == 0 ? scene->mud : 0.0f;
     u[4][3] = scene->chosen_pools;
@@ -196,21 +196,21 @@ static void set_grass_uniforms(const float *vertex, float spacing, bool meadow) 
     bgfx_set_texture(0, sTexUniforms[0], material != NULL ? material->colors[0]->handle : sTextures[0].handle, 0);
 }
 
-static void submit_tufts(const float *vertex, float spacing, bool flowers, bool meadow) {
+static void submit_tufts(const float *vertex, float spacing, bool flowers, int detail_mode) {
     const struct Shape *shape = flowers ? &sPlants.flower : &sPlants.blades;
     if (sNumTufts > 0 && set_copies(shape, sTufts, sNumTufts, sizeof(*sTufts), shape->num_indices) > 0) {
-        set_grass_uniforms(vertex, spacing, meadow);
+        set_grass_uniforms(vertex, spacing, detail_mode);
         submit_plants(flowers ? sPlants.flower_program : sPlants.grass_program);
     }
     sNumTufts = 0;
 }
 
-// Lets grass grow on the triangles that were just drawn
-static void draw_grass(const float *vertices, size_t num_floats, size_t num_triangles, bool flowers, bool meadow) {
+// Lets grass, bushes, rocks and flowers grow on the triangles that were just drawn
+static void draw_grass(const float *vertices, size_t num_floats, size_t num_triangles, bool flowers, int detail_mode) {
     const struct SceneEffects *scene = &gSceneEffects;
     const struct CCFeatures *cc = &sProgram->cc;
     const size_t fog = 6, inputs = cc->opt_fog ? 10 : 6, surface = num_floats - SURFACE_FLOATS;
-    const float spacing = (configGrass == 1 ? 8.5f : 6.5f) * (meadow ? 2.2f : flowers ? 1.1f : 1.0f);
+    const float spacing = (configGrass == 1 ? 8.5f : 6.5f) * (detail_mode == 2 ? 2.7f : detail_mode == 1 ? 2.2f : flowers ? 1.1f : 1.0f);
     const bool sides = sTextures[sSelected[0]].lawn == 3;
 
     grass_begin((float) sSceneWidth / sSceneHeight, spacing);
@@ -240,22 +240,24 @@ static void draw_grass(const float *vertices, size_t num_floats, size_t num_tria
         size_t count;
         const struct GrassTuft *tufts = sides ? grass_on_side(origin, corners, shades, &count)
                                               : grass_on_triangle(origin, turn, corners, shades, &count);
-        if (meadow) {
+        if (detail_mode == 1) {
             count = grass_keep_meadows(count);
+        } else if (detail_mode == 2) {
+            count = grass_keep_wild_details(count);
         }
         if (count == 0) {
             continue;
         }
         const float place[4] = { origin[0], origin[2], c, s };
         if (memcmp(place, sGrassPlace, sizeof(place)) != 0) {
-            submit_tufts(vertices, spacing, flowers, meadow); // Those of another object
+            submit_tufts(vertices, spacing, flowers, detail_mode); // Those of another object
             memcpy(sGrassPlace, place, sizeof(place));
         }
         if (!pack_tufts(tufts, count)) {
             break;
         }
     }
-    submit_tufts(vertices, spacing, flowers, meadow);
+    submit_tufts(vertices, spacing, flowers, detail_mode);
 }
 
 /* Railings. The original is a flat image of posts under a handrail. */

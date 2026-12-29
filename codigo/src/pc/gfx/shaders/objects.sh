@@ -105,6 +105,21 @@ vec3 weathered(vec3 c, vec3 p, vec3 n, vec3 own)
 		vec3 white = vec3(0.92, 0.95, 1.0) * (0.78 + 0.26 * saturate(dot(normalize(n + vec3_splat(fine * 0.5)), light))) * (1.0 + 0.10 * fine);
 		c = mix(c, white, k * 0.96);
 	}
+	// Hemisphere indirect lighting: sky-dome fill from above, warm ground bounce underneath, and subtle silhouette rim
+	{
+		float sky_str = u_object[3].z;
+		float night_f = u_object[3].w;
+		float hemi_m = 0.5 + 0.5 * n.y;
+		float sun_n = dot(n, light);
+		float fresnel_m = pow(1.0 - saturate(dot(n, view)), 3.2);
+		vec3 sky_fill = mix(vec3(0.84, 0.93, 1.08), vec3(0.68, 0.78, 1.05), night_f);
+		vec3 gnd_fill = mix(vec3(1.06, 0.98, 0.84), vec3(0.76, 0.80, 0.92), night_f);
+		c *= mix(vec3_splat(1.0), mix(gnd_fill, sky_fill, hemi_m), (0.14 + 0.14 * (1.0 - saturate(sun_n))) * sky_str);
+		c += c * gnd_fill * ((1.0 - hemi_m) * (1.0 - hemi_m) * 0.10 * sky_str);
+		vec3 rim_col = mix(mix(vec3(1.0, 0.95, 0.84), vec3(1.0, 0.74, 0.44), saturate(1.0 - light.y * 2.2)), vec3(0.60, 0.76, 1.0), night_f);
+		float rim_mask = fresnel_m * (0.30 + 0.70 * saturate(sun_n * 0.65 + 0.35)) * (0.35 + 0.65 * hemi_m) * sky_str;
+		c += rim_col * (rim_mask * 0.14) * (vec3_splat(1.0) - 0.35 * saturate(c));
+	}
 	return c;
 }
 

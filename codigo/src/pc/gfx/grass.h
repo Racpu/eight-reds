@@ -30,6 +30,9 @@ const struct GrassTuft *grass_on_triangle(const float origin[3], const float tur
 // Leaves only the flowers around the castle that belong to a meadow. Returns how many are left at the beginning of the tufts.
 size_t grass_keep_meadows(size_t count);
 
+// Keeps natural organic clusters of 3D bushes, mossy rocks and wildflowers on outdoor lawns outside the castle.
+size_t grass_keep_wild_details(size_t count);
+
 // The same for the upright sides of a flower bed, where leaves hang out
 const struct GrassTuft *grass_on_side(const float origin[3], const float corners[3][3], const float shades[3][4], size_t *count);
 
