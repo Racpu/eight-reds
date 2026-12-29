@@ -3941,13 +3941,20 @@ index 1eb1feb..ee9c4d4 100644
 -    obj->header.gfx.node.flags &= ~GRAPH_RENDER_ACTIVE;
 +    obj->header.gfx.node.flags &= ~(GRAPH_RENDER_ACTIVE | GRAPH_RENDER_FAR);
 diff --git a/src/menu/file_select.c b/src/menu/file_select.c
-index 9437dcc..f823212 100644
+index 9437dcc..ace3123 100644
 --- a/src/menu/file_select.c
 +++ b/src/menu/file_select.c
-@@ -23,0 +24,10 @@
+@@ -23,0 +24,17 @@
 +#ifndef TARGET_N64
 +#include <stdio.h>
 +#include "pc/i18n.h"
++#include "pc/gfx/gfx_pc.h"
++
++static f32 file_select_widescreen_scale(void) {
++    f32 aspect = gfx_current_dimensions.aspect_ratio;
++    f32 base = 4.0f / 3.0f;
++    return (aspect > base + 0.01f) ? (aspect / base) * 1.015f : 1.0f;
++}
 +
 +static const char *const sSoundModeKeys[3] = { "STEREO", "MONO", "HEADSET" };
 +
@@ -3955,7 +3962,32 @@ index 9437dcc..f823212 100644
 +    return (configLanguage != LANG_EN) ? (u8 *) i18n_sm64_str(key) : orig;
 +}
 +#endif
-@@ -1838,0 +1849,13 @@ void print_main_menu_strings(void) {
+@@ -303,0 +321,3 @@ void beh_yellow_background_menu_loop(void) {
++#ifndef TARGET_N64
++    gCurrentObject->header.gfx.scale[0] = 9.0f * file_select_widescreen_scale();
++#endif
+@@ -540,0 +561,20 @@ void bhv_menu_button_loop(void) {
++#ifndef TARGET_N64
++    {
++        f32 wide = file_select_widescreen_scale();
++        if (wide > 1.001f) {
++            f32 wLerp = 0.0f;
++            if (gCurrentObject->oMenuButtonState == MENU_BUTTON_STATE_FULLSCREEN) {
++                wLerp = 1.0f;
++            } else if (gCurrentObject->oMenuButtonState == MENU_BUTTON_STATE_GROWING) {
++                wLerp = (f32) gCurrentObject->oMenuButtonTimer / 16.0f;
++                if (wLerp > 1.0f) wLerp = 1.0f;
++            } else if (gCurrentObject->oMenuButtonState == MENU_BUTTON_STATE_SHRINKING) {
++                wLerp = 1.0f - (f32) gCurrentObject->oMenuButtonTimer / 16.0f;
++                if (wLerp < 0.0f) wLerp = 0.0f;
++            }
++            if (wLerp > 0.0f) {
++                gCurrentObject->header.gfx.scale[0] = gCurrentObject->oMenuButtonScale * (1.0f + (wide - 1.0f) * wLerp);
++            }
++        }
++    }
++#endif
+@@ -1838,0 +1879,13 @@ void print_main_menu_strings(void) {
 +#ifndef TARGET_N64
 +    {
 +        u8 *sScore = loc_fs("SCORE", textScore);
@@ -3969,11 +4001,11 @@ index 9437dcc..f823212 100644
 +        print_generic_string(SOUNDMODE_X1, 39, sSound);
 +    }
 +#else
-@@ -1845,0 +1869 @@ void print_main_menu_strings(void) {
+@@ -1845,0 +1899 @@ void print_main_menu_strings(void) {
 +#endif
-@@ -1920 +1943,0 @@ void score_menu_display_message(s8 messageID) {
+@@ -1920 +1973,0 @@ void score_menu_display_message(s8 messageID) {
 -#endif
-@@ -1921,0 +1945,8 @@ void score_menu_display_message(s8 messageID) {
+@@ -1921,0 +1975,8 @@ void score_menu_display_message(s8 messageID) {
 +#elif !defined(TARGET_N64)
 +            {
 +                u8 *msg = loc_fs("NO SAVED DATA EXISTS", textNoSavedDataExists);
@@ -3982,17 +4014,17 @@ index 9437dcc..f823212 100644
 +#else
 +            print_generic_string_fade(NOSAVE_DATA_X1, 190, LANGUAGE_ARRAY(textNoSavedDataExists));
 +#endif
-@@ -1984 +2014,0 @@ void print_score_menu_strings(void) {
+@@ -1984 +2044,0 @@ void print_score_menu_strings(void) {
 -#endif
-@@ -1986 +2015,0 @@ void print_score_menu_strings(void) {
+@@ -1986 +2045,0 @@ void print_score_menu_strings(void) {
 -#ifdef VERSION_EU
-@@ -1988 +2016,0 @@ void print_score_menu_strings(void) {
+@@ -1988 +2046,0 @@ void print_score_menu_strings(void) {
 -#endif
-@@ -1990 +2017,0 @@ void print_score_menu_strings(void) {
+@@ -1990 +2047,0 @@ void print_score_menu_strings(void) {
 -#ifdef VERSION_EU
-@@ -1992 +2018,0 @@ void print_score_menu_strings(void) {
+@@ -1992 +2048,0 @@ void print_score_menu_strings(void) {
 -#endif
-@@ -1993,0 +2020,14 @@ void print_score_menu_strings(void) {
+@@ -1993,0 +2050,14 @@ void print_score_menu_strings(void) {
 +#elif !defined(TARGET_N64)
 +    {
 +        u8 *sRet  = loc_fs("RETURN",     textReturn);
@@ -4007,9 +4039,9 @@ index 9437dcc..f823212 100644
 +    print_generic_string(COPYFILE_X1, 35, LANGUAGE_ARRAY(textCopyFileButton));
 +    print_generic_string(ERASEFILE_X1, 35, LANGUAGE_ARRAY(textEraseFileButton));
 +#endif
-@@ -2046 +2085,0 @@ void copy_menu_display_message(s8 messageID) {
+@@ -2046 +2115,0 @@ void copy_menu_display_message(s8 messageID) {
 -#endif
-@@ -2047,0 +2087,8 @@ void copy_menu_display_message(s8 messageID) {
+@@ -2047,0 +2117,8 @@ void copy_menu_display_message(s8 messageID) {
 +#elif !defined(TARGET_N64)
 +                {
 +                    u8 *msg = loc_fs("NO EMPTY FILE", textNoFileToCopyFrom);
@@ -4018,9 +4050,9 @@ index 9437dcc..f823212 100644
 +#else
 +                print_generic_string_fade(NOFILE_COPY_X, 190, LANGUAGE_ARRAY(textNoFileToCopyFrom));
 +#endif
-@@ -2058 +2104,0 @@ void copy_menu_display_message(s8 messageID) {
+@@ -2058 +2134,0 @@ void copy_menu_display_message(s8 messageID) {
 -#endif
-@@ -2059,0 +2106,8 @@ void copy_menu_display_message(s8 messageID) {
+@@ -2059,0 +2136,8 @@ void copy_menu_display_message(s8 messageID) {
 +#elif !defined(TARGET_N64)
 +            {
 +                u8 *msg = loc_fs("COPY IT TO WHERE?", textCopyItToWhere);
@@ -4029,15 +4061,15 @@ index 9437dcc..f823212 100644
 +#else
 +            print_generic_string_fade(COPYIT_WHERE_X, 190, LANGUAGE_ARRAY(textCopyItToWhere));
 +#endif
-@@ -2064,0 +2119,5 @@ void copy_menu_display_message(s8 messageID) {
+@@ -2064,0 +2149,5 @@ void copy_menu_display_message(s8 messageID) {
 +#elif !defined(TARGET_N64)
 +            {
 +                u8 *msg = loc_fs("NO SAVED DATA EXISTS", textNoSavedDataExistsCopy);
 +                print_generic_string_fade(get_str_x_pos_from_center(160, msg, 10.0f), 190, msg);
 +            }
-@@ -2072 +2130,0 @@ void copy_menu_display_message(s8 messageID) {
+@@ -2072 +2160,0 @@ void copy_menu_display_message(s8 messageID) {
 -#endif
-@@ -2073,0 +2132,8 @@ void copy_menu_display_message(s8 messageID) {
+@@ -2073,0 +2162,8 @@ void copy_menu_display_message(s8 messageID) {
 +#elif !defined(TARGET_N64)
 +            {
 +                u8 *msg = loc_fs("COPYING COMPLETED", textCopyCompleted);
@@ -4046,9 +4078,9 @@ index 9437dcc..f823212 100644
 +#else
 +            print_generic_string_fade(COPYCOMPLETE_X, 190, LANGUAGE_ARRAY(textCopyCompleted));
 +#endif
-@@ -2078 +2143,0 @@ void copy_menu_display_message(s8 messageID) {
+@@ -2078 +2173,0 @@ void copy_menu_display_message(s8 messageID) {
 -#endif
-@@ -2079,0 +2145,8 @@ void copy_menu_display_message(s8 messageID) {
+@@ -2079,0 +2175,8 @@ void copy_menu_display_message(s8 messageID) {
 +#elif !defined(TARGET_N64)
 +            {
 +                u8 *msg = loc_fs("SAVED DATA EXISTS", textSavedDataExists);
@@ -4057,17 +4089,17 @@ index 9437dcc..f823212 100644
 +#else
 +            print_generic_string_fade(SAVE_EXISTS_X1, 190, LANGUAGE_ARRAY(textSavedDataExists));
 +#endif
-@@ -2170 +2242,0 @@ void print_copy_menu_strings(void) {
+@@ -2170 +2272,0 @@ void print_copy_menu_strings(void) {
 -#endif
-@@ -2172 +2243,0 @@ void print_copy_menu_strings(void) {
+@@ -2172 +2273,0 @@ void print_copy_menu_strings(void) {
 -#ifdef VERSION_EU
-@@ -2174 +2244,0 @@ void print_copy_menu_strings(void) {
+@@ -2174 +2274,0 @@ void print_copy_menu_strings(void) {
 -#endif
-@@ -2176 +2245,0 @@ void print_copy_menu_strings(void) {
+@@ -2176 +2275,0 @@ void print_copy_menu_strings(void) {
 -#ifdef VERSION_EU
-@@ -2178 +2246,0 @@ void print_copy_menu_strings(void) {
+@@ -2178 +2276,0 @@ void print_copy_menu_strings(void) {
 -#endif
-@@ -2179,0 +2248,14 @@ void print_copy_menu_strings(void) {
+@@ -2179,0 +2278,14 @@ void print_copy_menu_strings(void) {
 +#elif !defined(TARGET_N64)
 +    {
 +        u8 *sRet  = loc_fs("RETURN",      textReturn);
@@ -4082,23 +4114,23 @@ index 9437dcc..f823212 100644
 +    print_generic_string(VIEWSCORE_X1, 35, LANGUAGE_ARRAY(textViewScore));
 +    print_generic_string(ERASEFILE_X2, 35, LANGUAGE_ARRAY(textEraseFileButton));
 +#endif
-@@ -2280,0 +2363,5 @@ void print_erase_menu_prompt(s16 x, s16 y) {
+@@ -2280,0 +2393,5 @@ void print_erase_menu_prompt(s16 x, s16 y) {
 +#if !defined(TARGET_N64) && !defined(VERSION_EU)
 +    print_generic_string(x + 56, y, loc_fs("YES", textYes));
 +    gDPSetEnvColor(gDisplayListHead++, sYesNoColor[1], sYesNoColor[1], sYesNoColor[1], sTextBaseAlpha);
 +    print_generic_string(x + 98, y, loc_fs("NO", textNo));
 +#else
-@@ -2283,0 +2371 @@ void print_erase_menu_prompt(s16 x, s16 y) {
+@@ -2283,0 +2401 @@ void print_erase_menu_prompt(s16 x, s16 y) {
 +#endif
-@@ -2338,0 +2427,3 @@ void erase_menu_display_message(s8 messageID) {
+@@ -2338,0 +2457,3 @@ void erase_menu_display_message(s8 messageID) {
 +#if !defined(TARGET_N64) && !defined(VERSION_EU)
 +            print_generic_string_fade(86, 190, loc_fs("SURE?", textSure));
 +#else
-@@ -2339,0 +2431 @@ void erase_menu_display_message(s8 messageID) {
+@@ -2339,0 +2461 @@ void erase_menu_display_message(s8 messageID) {
 +#endif
-@@ -2345 +2436,0 @@ void erase_menu_display_message(s8 messageID) {
+@@ -2345 +2466,0 @@ void erase_menu_display_message(s8 messageID) {
 -#endif
-@@ -2346,0 +2438,8 @@ void erase_menu_display_message(s8 messageID) {
+@@ -2346,0 +2468,8 @@ void erase_menu_display_message(s8 messageID) {
 +#elif !defined(TARGET_N64)
 +            {
 +                u8 *msg = loc_fs("NO SAVED DATA EXISTS", textNoSavedDataExists);
@@ -4107,7 +4139,7 @@ index 9437dcc..f823212 100644
 +#else
 +            print_generic_string_fade(NOSAVE_DATA_X3, 190, LANGUAGE_ARRAY(textNoSavedDataExists));
 +#endif
-@@ -2348,0 +2448,11 @@ void erase_menu_display_message(s8 messageID) {
+@@ -2348,0 +2478,11 @@ void erase_menu_display_message(s8 messageID) {
 +#if !defined(TARGET_N64) && !defined(VERSION_EU)
 +            if (configLanguage != LANG_EN) {
 +                char erasedUtf8[48];
@@ -4119,9 +4151,9 @@ index 9437dcc..f823212 100644
 +                break;
 +            }
 +#endif
-@@ -2358 +2467,0 @@ void erase_menu_display_message(s8 messageID) {
+@@ -2358 +2497,0 @@ void erase_menu_display_message(s8 messageID) {
 -#endif
-@@ -2359,0 +2469,8 @@ void erase_menu_display_message(s8 messageID) {
+@@ -2359,0 +2499,8 @@ void erase_menu_display_message(s8 messageID) {
 +#elif !defined(TARGET_N64)
 +            {
 +                u8 *msg = loc_fs("SAVED DATA EXISTS", textSavedDataExists);
@@ -4130,7 +4162,7 @@ index 9437dcc..f823212 100644
 +#else
 +            print_generic_string_fade(SAVE_EXISTS_X2, 190, LANGUAGE_ARRAY(textSavedDataExists));
 +#endif
-@@ -2449,0 +2567,9 @@ void print_erase_menu_strings(void) {
+@@ -2449,0 +2597,9 @@ void print_erase_menu_strings(void) {
 +#elif !defined(TARGET_N64)
 +    {
 +        u8 *sRet  = loc_fs("RETURN",      textReturn);
@@ -4140,7 +4172,7 @@ index 9437dcc..f823212 100644
 +        print_generic_string(get_str_x_pos_from_center(162, sView, 10.0f), 35, sView);
 +        print_generic_string(get_str_x_pos_from_center(255, sCopy, 10.0f), 35, sCopy);
 +    }
-@@ -2544,2 +2670,9 @@ void print_sound_mode_menu_strings(void) {
+@@ -2544,2 +2700,9 @@ void print_sound_mode_menu_strings(void) {
 -            textX = get_str_x_pos_from_center(mode * 74 + 87, textSoundModes[mode], 10.0f);
 -            print_generic_string(textX, 87, textSoundModes[mode]);
 +            {
@@ -4152,7 +4184,7 @@ index 9437dcc..f823212 100644
 +                textX = get_str_x_pos_from_center(mode * 74 + 87, modeStr, 10.0f);
 +                print_generic_string(textX, 87, modeStr);
 +            }
-@@ -2730,0 +2864,10 @@ void print_save_file_scores(s8 fileIndex) {
+@@ -2730,0 +2894,10 @@ void print_save_file_scores(s8 fileIndex) {
 +#ifndef TARGET_N64
 +#define PRINT_COURSE_SCORES(courseIndex, pad) \
 +    { \
@@ -4163,9 +4195,9 @@ index 9437dcc..f823212 100644
 +    print_score_file_star_score(fileIndex, courseIndex - 1, STAR_SCORE_X, 23 + 12 * courseIndex); \
 +    print_score_file_course_coin_score(fileIndex, courseIndex - 1, 213, 23 + 12 * courseIndex);
 +#else
-@@ -2735,0 +2879 @@ void print_save_file_scores(s8 fileIndex) {
+@@ -2735,0 +2909 @@ void print_save_file_scores(s8 fileIndex) {
 +#endif
-@@ -2756,0 +2901,7 @@ void print_save_file_scores(s8 fileIndex) {
+@@ -2756,0 +2931,7 @@ void print_save_file_scores(s8 fileIndex) {
 +#ifndef TARGET_N64
 +    {
 +        const u8 *locSecret = i18n_course_name(25);
@@ -4173,23 +4205,28 @@ index 9437dcc..f823212 100644
 +                                  locSecret != NULL ? locSecret : segmented_to_virtual(levelNameTable[25]));
 +    }
 +#else
-@@ -2758,0 +2910 @@ void print_save_file_scores(s8 fileIndex) {
+@@ -2758,0 +2940 @@ void print_save_file_scores(s8 fileIndex) {
 +#endif
-@@ -2766,0 +2919,2 @@ void print_save_file_scores(s8 fileIndex) {
+@@ -2766,0 +2949,2 @@ void print_save_file_scores(s8 fileIndex) {
 +#elif !defined(TARGET_N64)
 +        print_menu_generic_string(MYSCORE_X, 24, loc_fs("MY SCORE", textMyScore));
-@@ -2773,0 +2928,2 @@ void print_save_file_scores(s8 fileIndex) {
+@@ -2773,0 +2958,2 @@ void print_save_file_scores(s8 fileIndex) {
 +#elif !defined(TARGET_N64)
 +        print_menu_generic_string(HISCORE_X, 24, loc_fs("HI SCORE", textHiScore));
 diff --git a/src/menu/intro_geo.c b/src/menu/intro_geo.c
-index 48d53f8..b5b6d8f 100644
+index 48d53f8..b77be16 100644
 --- a/src/menu/intro_geo.c
 +++ b/src/menu/intro_geo.c
 @@ -2,0 +3 @@
 +#include "engine/math_util.h"
 @@ -12,0 +14 @@
 +#include "game/rendering_graph_node.h"
-@@ -38,0 +41,12 @@ static s32 sTmCopyrightAlpha;
+@@ -13,0 +16,4 @@
++#ifndef TARGET_N64
++#include <math.h>
++#include "pc/gfx/gfx_pc.h"
++#endif
+@@ -38,0 +45,12 @@ static s32 sTmCopyrightAlpha;
 +static Gfx *sIntroScalePos;
 +static Vec3f sIntroScale;
 +
@@ -4202,10 +4239,10 @@ index 48d53f8..b5b6d8f 100644
 +    }
 +}
 +
-@@ -51,0 +66,2 @@ Gfx *geo_intro_super_mario_64_logo(s32 state, struct GraphNode *node, UNUSED voi
+@@ -51,0 +70,2 @@ Gfx *geo_intro_super_mario_64_logo(s32 state, struct GraphNode *node, UNUSED voi
 +    Vec3f scale;
 +    Vec3f scaleInterpolated;
-@@ -83 +99,6 @@ Gfx *geo_intro_super_mario_64_logo(s32 state, struct GraphNode *node, UNUSED voi
+@@ -83 +103,6 @@ Gfx *geo_intro_super_mario_64_logo(s32 state, struct GraphNode *node, UNUSED voi
 -        guScale(scaleMat, scaleX, scaleY, scaleZ);
 +
 +        vec3f_set(scale, scaleX, scaleY, scaleZ);
@@ -4213,6 +4250,89 @@ index 48d53f8..b5b6d8f 100644
 +        vec3f_set(sIntroScale, scaleX, scaleY, scaleZ);
 +        guScale(scaleMat, scaleInterpolated[0], scaleInterpolated[1], scaleInterpolated[2]);
 +        sIntroScalePos = dlIter;
+@@ -140 +165 @@ Gfx *geo_intro_tm_copyright(s32 state, struct GraphNode *node, UNUSED void *cont
+-static Gfx *intro_backdrop_one_image(s32 index, s8 *backgroundTable) {
++static Gfx *intro_backdrop_tile_at(f32 x, f32 y, s8 bgType) {
+@@ -145,14 +169,0 @@ static Gfx *intro_backdrop_one_image(s32 index, s8 *backgroundTable) {
+-    // intro screen background texture X offsets
+-    static float xCoords[] = {
+-        0, 80, 160, 240,
+-        0, 80, 160, 240,
+-        0, 80, 160, 240,
+-    };
+-
+-    // intro screen background texture Y offsets
+-    static float yCoords[] = {
+-        160, 160, 160, 160,
+-        80,  80,  80,  80,
+-        0,   0,   0,   0,
+-    };
+-
+@@ -165 +176 @@ static Gfx *intro_backdrop_one_image(s32 index, s8 *backgroundTable) {
+-    const u8 *const *vIntroBgTable = segmented_to_virtual(textureTables[backgroundTable[index]]);
++    const u8 *const *vIntroBgTable = segmented_to_virtual(textureTables[bgType]);
+@@ -168 +179 @@ static Gfx *intro_backdrop_one_image(s32 index, s8 *backgroundTable) {
+-    guTranslate(mtx, xCoords[index], yCoords[index], 0.0f);
++    guTranslate(mtx, x, y, 0.0f);
+@@ -180,0 +192,13 @@ static Gfx *intro_backdrop_one_image(s32 index, s8 *backgroundTable) {
++static s32 intro_backdrop_extra_cols(void) {
++#ifndef TARGET_N64
++    f32 aspect = gfx_current_dimensions.aspect_ratio;
++    if (aspect > (4.0f / 3.0f) + 0.01f) {
++        s32 extra = (s32) ceilf((120.0f * aspect - 160.0f) / 80.0f);
++        if (extra < 0) extra = 0;
++        if (extra > 4) extra = 4;
++        return extra;
++    }
++#endif
++    return 0;
++}
++
+@@ -192 +216 @@ static s8 *introBackgroundTables[] = { introBackgroundIndexTable };
+- * Geo callback to render the intro background tiles
++ * Geo callback to render the intro background tiles (seamlessly extended to fill widescreen / 16:9!)
+@@ -200 +224,3 @@ Gfx *geo_intro_regular_backdrop(s32 state, struct GraphNode *node, UNUSED void *
+-    s32 i;
++    s32 extraCols = intro_backdrop_extra_cols();
++    s32 totalCols = 4 + 2 * extraCols;
++    s32 row, col;
+@@ -203 +229 @@ Gfx *geo_intro_regular_backdrop(s32 state, struct GraphNode *node, UNUSED void *
+-        dl = alloc_display_list(16 * sizeof(*dl));
++        dl = alloc_display_list((4 + totalCols * 3) * sizeof(*dl));
+@@ -208,2 +234,6 @@ Gfx *geo_intro_regular_backdrop(s32 state, struct GraphNode *node, UNUSED void *
+-        for (i = 0; i < 12; ++i) {
+-            gSPDisplayList(dlIter++, intro_backdrop_one_image(i, backgroundTable));
++        for (row = 0; row < 3; ++row) {
++            f32 y = (f32)(160 - row * 80);
++            for (col = -extraCols; col < 4 + extraCols; ++col) {
++                s32 srcCol = (col < 0) ? 0 : (col > 3 ? 3 : col);
++                gSPDisplayList(dlIter++, intro_backdrop_tile_at((f32)(col * 80), y, backgroundTable[row * 4 + srcCol]));
++            }
+@@ -225 +255 @@ static s8 gameOverBackgroundTable[] = {
+- * Geo callback to render the Game Over background tiles
++ * Geo callback to render the Game Over background tiles (seamlessly extended to fill widescreen / 16:9!)
+@@ -231,2 +261,3 @@ Gfx *geo_intro_gameover_backdrop(s32 state, struct GraphNode *node, UNUSED void
+-    s32 j;
+-    s32 i;
++    s32 i, row, col;
++    s32 extraCols = intro_backdrop_extra_cols();
++    s32 totalCols = 4 + 2 * extraCols;
+@@ -240 +271 @@ Gfx *geo_intro_gameover_backdrop(s32 state, struct GraphNode *node, UNUSED void
+-        dl = alloc_display_list(16 * sizeof(*dl));
++        dl = alloc_display_list((4 + totalCols * 3) * sizeof(*dl));
+@@ -263 +294 @@ Gfx *geo_intro_gameover_backdrop(s32 state, struct GraphNode *node, UNUSED void
+-        // draw all the tiles
++        // draw all the tiles across full widescreen width
+@@ -266,2 +297,7 @@ Gfx *geo_intro_gameover_backdrop(s32 state, struct GraphNode *node, UNUSED void
+-        for (j = 0; j < ARRAY_COUNT(gameOverBackgroundTable); ++j)
+-            gSPDisplayList(dlIter++, intro_backdrop_one_image(j, gameOverBackgroundTable));
++        for (row = 0; row < 3; ++row) {
++            f32 y = (f32)(160 - row * 80);
++            for (col = -extraCols; col < 4 + extraCols; ++col) {
++                s32 srcCol = (col < 0) ? 0 : (col > 3 ? 3 : col);
++                gSPDisplayList(dlIter++, intro_backdrop_tile_at((f32)(col * 80), y, gameOverBackgroundTable[row * 4 + srcCol]));
++            }
++        }
 diff --git a/src/menu/star_select.c b/src/menu/star_select.c
 index b283bb8..bfc912e 100644
 --- a/src/menu/star_select.c
