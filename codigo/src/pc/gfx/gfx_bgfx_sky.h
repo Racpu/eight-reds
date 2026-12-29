@@ -98,7 +98,7 @@ static void gfx_bgfx_draw_sky(int background) {
     const bool vista_enhanced = (configTrees || configHaze || configClouds);
     const bool vista_full_sky = vista_enhanced && (
         (background == 0 && (scene->vista_biome == 1 || scene->vista_biome == 2 || scene->vista_biome == 6))
-        || (background == 4 && day->active && scene->vista_biome == 4)
+        || (background == 4 && scene->vista_biome == 4)
     );
     u[10][3] = (background == 3 || background == 8) ? 1.0f : (vista_full_sky ? -1.0f : ((background == 4 || background == 5) ? 0.25f : 0.0f));
     // Natural rainbow after rain showers (while puddles glisten and sun returns) or during light sunshowers

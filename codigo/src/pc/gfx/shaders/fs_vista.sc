@@ -517,12 +517,12 @@ void main()
 		float snow_strength = max(extra, snows * 1.45);
 		if (snow_strength > 0.05)
 		{
-			float snow_line = (snow_strength > 1.5) ? 0.22 : mix(0.74, 0.54, saturate(snow_strength));
+			float snow_line = (snow_strength > 1.5) ? 0.30 : mix(0.74, 0.54, saturate(snow_strength));
 			float drift = (fbm_macro - 0.5) * 0.24 + (fbm_fine - 0.5) * 0.12;
 			float height_snow = smoothstep(snow_line + drift - 0.08, snow_line + drift + 0.12, elev);
 			float ledge_snow = smoothstep(0.42, 0.76, n.y + (fbm_detail - 0.5) * 0.22);
 			float snow_mask = saturate(height_snow * mix(ledge_snow, 1.0, smoothstep(0.88, 0.99, elev)));
-			vec3 snow_col = mix(vec3(0.76, 0.84, 0.94), vec3(0.96, 0.98, 1.0), slope_flat * 0.6 + fbm_detail * 0.4);
+			vec3 snow_col = mix(vec3(0.74, 0.82, 0.92), vec3(0.95, 0.97, 1.0), slope_flat * 0.6 + fbm_detail * 0.4);
 			albedo = mix(albedo, snow_col, snow_mask);
 			spec = snow_mask * 0.14;
 		}
@@ -987,23 +987,27 @@ void main()
 	float direct_str = mix(0.84, 0.24, night) * (0.35 + 0.65 * SHADE) * cloud_soft * (1.0 - 0.84 * storm);
 	vec3 direct = DAY_LIGHT * wrap_lit * direct_str;
 	vec3 lit_col = albedo * (ambient + direct);
-	// Alpine sunset alpenglow on snowy peaks + subtle emerald-blue Aurora bounce on snowy nights!
+	float winter_night = (winter_env > 0.35) ? smoothstep(0.12, 0.85, night) : 0.0;
+	// Compensate for snow's ~4x brighter albedo & ACES lift so snowy alpine horizons turn genuinely deep midnight-navy at night!
 	if (winter_env > 0.35)
 	{
-		float peak_catch = saturate(wrap_lit * 0.7 + hemi * 0.3) * smoothstep(0.15, 0.75, lp.y);
-		lit_col += vec3(1.00, 0.56, 0.34) * peak_catch * warm * (1.0 - night) * (1.0 - 0.75 * storm) * 0.24;
-		lit_col += vec3(0.08, 0.34, 0.38) * hemi * night * (1.0 - 0.70 * storm) * 0.14;
+		lit_col *= mix(1.0, 0.28, winter_night);
+		float peak_catch = saturate(wrap_lit * 0.7 + hemi * 0.3) * smoothstep(0.18, 0.78, lp.y);
+		lit_col += vec3(1.00, 0.54, 0.30) * peak_catch * warm * (1.0 - night) * (1.0 - 0.75 * storm) * 0.28;
+		// Whisper-subtle cool moonlight/aurora sheen strictly on the highest ridges at night (never washes out dark silhouettes!)
+		float ridge_sheen = smoothstep(0.58, 0.96, lp.y) * (0.35 + 0.65 * ndl) * winter_night * (1.0 - 0.75 * storm);
+		lit_col += vec3(0.05, 0.11, 0.18) * ridge_sheen * 0.22;
 	}
 
-	// Crisp specular highlight on sunlit snow/roofs (softens under clouds, vanishes in rain)
+	// Crisp specular highlight on sunlit snow/roofs (softens under clouds, vanishes in rain & deep winter night)
 	if (spec > 0.001)
 	{
 		vec3 hvec = normalize(view_dir + key_dir);
-		lit_col += DAY_LIGHT * pow(saturate(dot(n, hvec)), 34.0) * spec * (1.0 - 0.90 * storm) * (1.0 - 0.60 * night);
+		lit_col += DAY_LIGHT * pow(saturate(dot(n, hvec)), 34.0) * spec * (1.0 - 0.90 * storm) * (1.0 - mix(0.60, 0.92, winter_night) * night);
 	}
-	// Warm golden sunset rim / cool silver moonlight rim along ridge silhouettes
-	vec3 rim_tint = mix(DAY_LIGHT, vec3(0.62, 0.76, 1.0), night);
-	lit_col += rim_tint * rim * mix(0.14, 0.32, warm) * (1.0 - 0.88 * storm) * mix(1.0, 0.42, night);
+	// Warm golden sunset rim / subtle cool silver moonlight rim along ridge silhouettes
+	vec3 rim_tint = mix(DAY_LIGHT, vec3(0.54, 0.68, 0.94), night);
+	lit_col += rim_tint * rim * mix(0.14, 0.32, warm) * (1.0 - 0.88 * storm) * mix(1.0, mix(0.42, 0.16, winter_night), night);
 
 	// Add warm glowing windows, cabin lanterns & hearth lights
 	lit_col += emissive_col * emissive;
@@ -1011,13 +1015,14 @@ void main()
 	// === EXACT PHYSICAL CONTINUITY WITH PLAYABLE LEVEL HAZE (fs_final.sc u_effects[1]) ===
 	// Guarantees anything behind the playable level (dist > level_z) is ALWAYS at least as hazy as
 	// the farthest original platform in front of it — in sun, rain, mist, snow, sunset, and night!
-	vec3 level_haze_col = u_vista[7].rgb;
+	vec3 level_haze_col = u_vista[7].rgb * mix(1.0, 0.34, winter_night);
 	float level_haze_dens = u_vista[7].a;
 	if (level_haze_dens > 0.0)
 	{
 		float h_amt = dist * level_haze_dens;
-		// Matches fs_final.sc's exact curve (0.7 * (1 - exp(-amt * sqrt(amt)))), continuing smoothly to 0.84 at horizon distances
-		float lvl_haze = 0.84 * (1.0 - exp(-h_amt * sqrt(h_amt)));
+		// Matches fs_final.sc's exact curve, keeping winter-night silhouettes crisp & deep navy instead of washed-out bright blue
+		float max_haze = mix(0.84, 0.56, winter_night);
+		float lvl_haze = max_haze * (1.0 - exp(-h_amt * sqrt(h_amt)));
 		lvl_haze *= (1.0 - 0.65 * saturate(emissive));
 		lit_col = mix(lit_col, level_haze_col, lvl_haze);
 	}
@@ -1034,10 +1039,10 @@ void main()
 	// Extra golden-horizon forward scatter right behind silhouetted ridges facing the setting/rising sun
 	float sun_fwd = pow(saturate(dot(ray, sun_disc)), 5.0) * warm * (1.0 - night) * (1.0 - storm);
 	sky_grad += vec3(1.0, 0.62, 0.28) * sun_fwd * 0.34;
-	// Match sky.sh storm sky darkening (and much darker on rainy nights!)
+	// Match sky.sh storm sky darkening (and much darker on snowy & rainy nights!)
 	vec3 storm_atmo = mix(haze_col * 0.60, haze_col * 0.84, snows) * mix(bright, bright * 0.52, night);
 	storm_atmo *= mix(0.80, 0.94, snows);
-	vec3 atmo_col = mix(sky_grad, storm_atmo, saturate(storm * 0.92));
+	vec3 atmo_col = mix(sky_grad, storm_atmo, saturate(storm * 0.92)) * mix(1.0, 0.38, winter_night);
 
 	// Exponential sky-horizon aerial perspective (layered gently on top of level haze for far peaks & sky haze)
 	float fog_scale = mix(105000.0, 26000.0, saturate(storm * 0.92 + wetness * 0.30 + snows * 0.40));

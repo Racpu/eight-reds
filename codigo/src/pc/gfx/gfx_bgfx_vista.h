@@ -1436,14 +1436,14 @@ static void draw_world_beyond(const float sky_u[13][4]) {
             float sXZ  = 14800.0f + 4200.0f * (float) (k % 2);
             float sY   = 18500.0f + 4800.0f * (0.5f + 0.5f * sinf((float) k * 2.9f));
             vista_push(mountains, &nMtn, camX + cosf(a) * dist, camY - 12200.0f, camZ + sinf(a) * dist, sXZ, sY, a + 0.5f * k, 0.0f, 0.0f,
-                       0.32f, 0.42f, 0.56f, 0, 0.28f, 0.34f, 0.46f, 2.0f);
+                       0.22f, 0.30f, 0.42f, 0, 0.20f, 0.25f, 0.35f, 2.0f);
         }
         for (int k = 0; k < 12; k++) {
             float a = (float) k * (6.2831853f / 12.0f) + 0.30f;
             float dist = 21000.0f + 3600.0f * (float) (k & 1);
             float sY   = 9600.0f + 1600.0f * (float) (k % 2);
             vista_push(foothills, &nFoot, camX + cosf(a) * dist, camY - 8200.0f, camZ + sinf(a) * dist, 10800.0f, sY, a, 0.0f, 0.0f,
-                       0.72f, 0.80f, 0.88f, 7, 0.36f, 0.42f, 0.54f, 2.0f);
+                       0.40f, 0.50f, 0.62f, 7, 0.24f, 0.30f, 0.40f, 1.75f);
             if (k % 3 == 0) {
                 float wx, wy, wz;
                 foothill_point_world(&foothills[nFoot - 1], 0.0f, 0.0f, &wx, &wy, &wz);

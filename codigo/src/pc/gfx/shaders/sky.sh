@@ -386,11 +386,16 @@ vec4 day_sky(vec2 at, vec3 behind)
 	// The sunset is on one side
 	float side = dot(level, normalize(DISC.xz));
 	c = mix(c, mix(c, TOP * 1.25 + vec3_splat(0.10), 0.65 * (1.0 - smoothstep(-0.9, 0.35, side))), WARM);
-	// Below the horizon on 3D alpine snow vistas, blend smoothly into deep time-of-day alpine valley mist!
-	if (use_3d_ocean && SNOWS > 0.5 && l.d.y < 0.0)
+	// On 3D alpine snow vistas, deepen the nocturnal horizon band & below-horizon valley mist so snowy nights feel genuinely dark!
+	if (use_3d_ocean && SNOWS > 0.5)
 	{
-		vec3 valley = mix(HORIZON.rgb, HAZE, 0.72) * mix(1.0, 0.50, smoothstep(0.0, 0.45, -l.d.y));
-		c = mix(c, valley, smoothstep(0.0, 0.16, -l.d.y));
+		float w_night = smoothstep(0.15, 0.85, NIGHT);
+		c *= mix(1.0, 0.44, w_night * (1.0 - smoothstep(0.0, 0.36, max(l.d.y, 0.0))));
+		if (l.d.y < 0.0)
+		{
+			vec3 valley = mix(HORIZON.rgb, HAZE, 0.72) * mix(1.0, 0.30, w_night) * mix(1.0, 0.45, smoothstep(0.0, 0.45, -l.d.y));
+			c = mix(c, valley, smoothstep(0.0, 0.16, -l.d.y));
+		}
 	}
 	BRANCH
 	if (NIGHT * clear > 0.0 && (use_3d_ocean ? (l.d.y > 0.01) : (l.p > 0.05)))
@@ -439,10 +444,11 @@ vec4 day_sky(vec2 at, vec3 behind)
 		float distant = 1.0 - smoothstep(0.10, 0.42, l.up);
 		vec3 rain_col = vec3(0.90, 0.97, 1.10) * dark * mix(BRIGHT, BRIGHT * 0.85, NIGHT);
 		vec3 snow_day = (vec3(0.68, 0.72, 0.82) + vec3_splat(0.42 * (dark - 0.35))) * BRIGHT;
-		vec3 snow_night = mix(UNDER, HORIZON.rgb * 0.90 + vec3(0.04, 0.07, 0.14), 0.55) * (0.65 + 0.45 * dark);
-		vec3 snow_col = mix(snow_day, snow_night, NIGHT);
+		vec3 snow_night = mix(UNDER * 0.52, HORIZON.rgb * 0.38, 0.50) * (0.55 + 0.45 * dark);
+		vec3 snow_col = mix(snow_day, snow_night, smoothstep(0.10, 0.85, NIGHT));
 		snow_col = mix(snow_col, CLOUD.rgb * (0.72 + 0.34 * dark), WARM * 0.70 * (1.0 - NIGHT));
-		vec3 rain = mix(mix(rain_col, snow_col, SNOWS), HAZE * mix(0.72, 0.88, SNOWS), 0.6 * distant);
+		vec3 haze_cloud = HAZE * mix(0.72, 0.88, SNOWS) * mix(1.0, 0.36, SNOWS * smoothstep(0.15, 0.85, NIGHT));
+		vec3 rain = mix(mix(rain_col, snow_col, SNOWS), haze_cloud, 0.6 * distant);
 		vec3 color = mix(white, rain, smoothstep(0.05, 0.75, STORM));
 		cover *= mix(1.0 - 0.45 * distant, 1.0, STORM) * (PICTURE > 0.0 ? edge : 1.0);
 		c = mix(c, color, cover * mix(1.0, 0.86, NIGHT * clear));
