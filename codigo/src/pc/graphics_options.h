@@ -47,6 +47,7 @@ extern bool configCheatSuperJump;           // Higher jump velocity on every lea
 extern unsigned int configCheatCap;         // 0 = Off, 1 = Wing, 2 = Metal, 3 = Vanish
 extern bool configCheatInfiniteCap;         // Active cap timer never expires
 extern bool configCheatAllDoors;            // Open any star door without altering save data
+extern unsigned int configLanguage;         // 0=EN, 1=PT-PT, 2=ES-ES, 3=FR-FR, 4=IT-IT, 5=DE-DE
 extern bool configStartMenu;                // Show the settings before the game starts
 extern unsigned int configAntialiasing;     // Samples per pixel: 1, 2 or 4
 extern unsigned int configRenderer;         // enum Renderer in gfx_bgfx.h. Used when the game starts

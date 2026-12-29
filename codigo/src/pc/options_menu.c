@@ -16,6 +16,7 @@
 #include "configfile.h"
 #include "controls.h"
 #include "graphics_options.h"
+#include "i18n.h"
 #include "options_menu.h"
 #include "photo_mode.h"
 #include "gfx/gfx_sdl.h"
@@ -64,6 +65,9 @@ static const char *const sResolutionHelp[] = {
 #endif
 static const char *const sRelief[] = { "Off", "Normal", "Strong" };
 static const char *const sCheatCaps[] = { "Off", "Wing", "Metal", "Vanish" };
+static const char *const sLanguages[NUM_LANGUAGES] = {
+    "English", "Português", "Español", "Français", "Italiano", "Deutsch"
+};
 
 #ifndef ENABLE_BGFX
 // Only the weather works with the other renderers
@@ -248,6 +252,9 @@ static const struct {
 } sOptions[] = {
 #ifdef ENABLE_BGFX
     { PAGE_MAIN, "Visuals", OPTION_MODE, NULL, NULL, 2, "" },
+#endif
+    { PAGE_MAIN, "Language", OPTION_LIST, &configLanguage, sLanguages, NUM_LANGUAGES, "Menus, course names and dialogs" },
+#ifdef ENABLE_BGFX
     { PAGE_GRAPHICS, "Quality", OPTION_QUALITY, NULL, NULL, 4, "Changes several options at once" },
 #endif
     { PAGE_GRAPHICS, "Full screen", OPTION_FULLSCREEN, &configFullscreen, sOffOn, 2, FULLSCREEN_HELP },
@@ -332,7 +339,7 @@ enum { ROW_BACK = -1, ROW_START = -2, ROW_QUIT = -3, ROW_TITLE = -4, ROW_SAVE_LE
 
 static s8 sLeaveGame;     // What was chosen: 1 = close the game, 0 = go to the start menu
 static s8 sWantsTitle;    // Leave the level for the start menu
-static char sToast[80];
+static char sToast[128];
 static s32 sToastTimer;
 
 static bool is_option(s32 row) {
@@ -401,32 +408,11 @@ static s32 page_rows(s8 *rows) {
     return n;
 }
 
-// To the character set of the in-game font
+// Translates and encodes a UTF-8 string into the in-game font (with full European diacritics)
 static void print_ascii(s16 x, s16 y, const char *text) {
-    u8 buf[64];
-    s32 n = 0;
-
-    for (; *text != '\0' && n < 63; text++) {
-        char c = *text;
-        if (c >= '0' && c <= '9') {
-            buf[n++] = c - '0';
-        } else if (c >= 'A' && c <= 'Z') {
-            buf[n++] = c - 'A' + 0x0A;
-        } else if (c >= 'a' && c <= 'z') {
-            buf[n++] = c - 'a' + 0x24;
-        } else {
-            switch (c) {
-                case '-': buf[n++] = 0x9F; break;
-                case '.': buf[n++] = 0x3F; break;
-                case ',': buf[n++] = 0x6F; break;
-                case '(': buf[n++] = 0xE1; break;
-                case ')': buf[n++] = 0xE3; break;
-                case ':': buf[n++] = 0xE6; break;
-                default:  buf[n++] = 0x9E; break;
-            }
-        }
-    }
-    buf[n] = 0xFF;
+    u8 buf[128];
+    const char *shown = i18n_ui(text);
+    i18n_encode_utf8(shown, buf, sizeof(buf), false);
     print_generic_string(x, y, buf);
 }
 
@@ -963,7 +949,7 @@ void render_performance(void) {
                 n += snprintf(text + n, sizeof(text) - n, "    ");
                 resolution_text(text + n, sizeof(text) - n);
                 n = strlen(text);
-                snprintf(text + n, sizeof(text) - n, "    Filter: %s", sFilter[configFilter % 5]);
+                snprintf(text + n, sizeof(text) - n, "    %s%s", i18n_ui("Filter: "), i18n_ui(sFilter[configFilter % 5]));
             }
 #endif
         }
@@ -1050,9 +1036,9 @@ s32 options_menu_update_and_render(void) {
     if (!sOpen) {
         gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
         gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, 220);
-        char key[24], text[64];
+        char key[24], text[96];
         controls_code_name(false, configKeys[ACTION_CAMERA_MODE][0], key, sizeof(key));
-        snprintf(text, sizeof(text), "Menu, controls and quit: %s", key);
+        snprintf(text, sizeof(text), "%s%s", i18n_ui("Menu, controls and quit: "), key);
         print_ascii(44, 16, text);
         gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
         if (gPlayer3Controller->buttonPressed & R_TRIG) {

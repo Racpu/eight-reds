@@ -1116,15 +1116,29 @@ index 8c7de52..cb9d731 100644
 +            }
 +#endif
 diff --git a/src/game/ingame_menu.c b/src/game/ingame_menu.c
-index 6bf1673..d4f9df6 100644
+index 6bf1673..ff5e8f1 100644
 --- a/src/game/ingame_menu.c
 +++ b/src/game/ingame_menu.c
-@@ -24,0 +25,4 @@
+@@ -24,0 +25,5 @@
 +#ifndef TARGET_N64
++#include "pc/i18n.h"
 +#include "pc/options_menu.h"
 +#include "pc/photo_mode.h"
 +#endif
-@@ -113,0 +118,35 @@ s32 gDialogResponse = DIALOG_RESPONSE_NONE;
+@@ -96,0 +102,12 @@ u8 gDialogCharWidths[256] = { // TODO: Is there a way to auto generate this?
++#ifndef TARGET_N64
++static void ensure_i18n_char_widths(void) {
++    static bool sInit = false;
++    if (!sInit) {
++        sInit = true;
++#if defined(VERSION_US) || defined(VERSION_EU)
++        i18n_init_char_widths(gDialogCharWidths);
++#endif
++    }
++}
++#endif
++
+@@ -113,0 +131,35 @@ s32 gDialogResponse = DIALOG_RESPONSE_NONE;
 +static Gfx *sInterpolatedDialogOffsetPos;
 +static f32 sInterpolatedDialogOffset;
 +static Gfx *sInterpolatedDialogRotationPos;
@@ -1160,7 +1174,79 @@ index 6bf1673..d4f9df6 100644
 +        sInterpolatedDialogZoomPos = NULL;
 +    }
 +}
-@@ -947,0 +987,8 @@ void render_dialog_box_type(struct DialogEntry *dialog, s8 linesPerBox) {
+@@ -240,0 +293,33 @@ void render_generic_char(u8 c) {
++
++#if !defined(TARGET_N64) && defined(VERSION_US)
++    {
++        uint8_t baseGlyph = 0xFF;
++        const uint8_t *baseTex = NULL;
++        const uint8_t *markTex = NULL;
++        float dx = 0.0f, dy = 0.0f;
++        ensure_i18n_char_widths();
++        if (i18n_ext_char_info(c, &baseGlyph, &baseTex, &markTex, &dx, &dy)) {
++            const void *tex = (baseTex != NULL) ? (const void *) baseTex
++                                                : segmented_to_virtual(fontLUT[baseGlyph]);
++            if (tex != NULL) {
++                gDPPipeSync(gDisplayListHead++);
++                gDPSetTextureImage(gDisplayListHead++, G_IM_FMT_IA, G_IM_SIZ_16b, 1,
++                                   VIRTUAL_TO_PHYSICAL((void *) tex));
++                gSPDisplayList(gDisplayListHead++, dl_ia_text_tex_settings);
++            }
++            if (markTex != NULL) {
++                create_dl_translation_matrix(MENU_MTX_PUSH, dx, dy, 0.0f);
++                gDPPipeSync(gDisplayListHead++);
++                gDPSetTextureImage(gDisplayListHead++, G_IM_FMT_IA, G_IM_SIZ_16b, 1,
++                                   VIRTUAL_TO_PHYSICAL((void *) markTex));
++                gSPDisplayList(gDisplayListHead++, dl_ia_text_tex_settings);
++                gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);
++            }
++            return;
++        }
++    }
++#endif
++
++    if (fontLUT[c] == NULL) {
++        return;
++    }
+@@ -377,0 +463,4 @@ void print_generic_string(s16 x, s16 y, const u8 *str) {
++#ifndef TARGET_N64
++    ensure_i18n_char_widths();
++#endif
++
+@@ -649,5 +738,14 @@ void print_menu_generic_string(s16 x, s16 y, const u8 *str) {
+-                gDPSetTextureImage(gDisplayListHead++, G_IM_FMT_IA, G_IM_SIZ_8b, 1, fontLUT[str[strPos]]);
+-                gDPLoadSync(gDisplayListHead++);
+-                gDPLoadBlock(gDisplayListHead++, G_TX_LOADTILE, 0, 0, 8 * 8 - 1, CALC_DXT(8, G_IM_SIZ_8b_BYTES));
+-                gSPTextureRectangle(gDisplayListHead++, curX << 2, curY << 2, (curX + 8) << 2,
+-                                    (curY + 8) << 2, G_TX_RENDERTILE, 0, 0, 1 << 10, 1 << 10);
++            {
++#ifndef TARGET_N64
++                u8 ch = i18n_menu_fallback_glyph(str[strPos]);
++                ensure_i18n_char_widths();
++#else
++                u8 ch = str[strPos];
++#endif
++                if (fontLUT[ch] != NULL) {
++                    gDPSetTextureImage(gDisplayListHead++, G_IM_FMT_IA, G_IM_SIZ_8b, 1, fontLUT[ch]);
++                    gDPLoadSync(gDisplayListHead++);
++                    gDPLoadBlock(gDisplayListHead++, G_TX_LOADTILE, 0, 0, 8 * 8 - 1, CALC_DXT(8, G_IM_SIZ_8b_BYTES));
++                    gSPTextureRectangle(gDisplayListHead++, curX << 2, curY << 2, (curX + 8) << 2,
++                                        (curY + 8) << 2, G_TX_RENDERTILE, 0, 0, 1 << 10, 1 << 10);
++                }
+@@ -669 +767 @@ void print_menu_generic_string(s16 x, s16 y, const u8 *str) {
+-                curX += gDialogCharWidths[str[strPos]];
++                curX += gDialogCharWidths[ch];
+@@ -670,0 +769 @@ void print_menu_generic_string(s16 x, s16 y, const u8 *str) {
++            }
+@@ -767,0 +867,3 @@ s16 get_str_x_pos_from_center(s16 centerPos, u8 *str, UNUSED f32 scale) {
++#ifndef TARGET_N64
++    ensure_i18n_char_widths();
++#endif
+@@ -804,0 +907,3 @@ s16 get_string_width(u8 *str) {
++#ifndef TARGET_N64
++    ensure_i18n_char_widths();
++#endif
+@@ -947,0 +1053,8 @@ void render_dialog_box_type(struct DialogEntry *dialog, s8 linesPerBox) {
 +                sInterpolatedDialogRotationPos = reserve_display_list(2);
 +                if (gDialogBoxState == DIALOG_STATE_OPENING) {
 +                    sInterpolatedDialogScale = gDialogBoxScale - 2 / 2;
@@ -1169,20 +1255,145 @@ index 6bf1673..d4f9df6 100644
 +                    sInterpolatedDialogScale = gDialogBoxScale + 2 / 2;
 +                    sInterpolatedDialogRotation = gDialogBoxOpenTimer + 7.5f / 2;
 +                }
-@@ -955,0 +1003,6 @@ void render_dialog_box_type(struct DialogEntry *dialog, s8 linesPerBox) {
+@@ -955,0 +1069,6 @@ void render_dialog_box_type(struct DialogEntry *dialog, s8 linesPerBox) {
 +                sInterpolatedDialogZoomPos = reserve_display_list(2);
 +                if (gDialogBoxState == DIALOG_STATE_OPENING) {
 +                    sInterpolatedDialogScale = gDialogBoxScale - 2 / 2;
 +                } else {
 +                    sInterpolatedDialogScale = gDialogBoxScale + 2 / 2;
 +                }
-@@ -1237,0 +1291,2 @@ void handle_dialog_text_and_pages(s8 colorMode, struct DialogEntry *dialog, s8 l
+@@ -1203,0 +1323,9 @@ void handle_dialog_text_and_pages(s8 colorMode, struct DialogEntry *dialog, s8 l
++#ifndef TARGET_N64
++    {
++        const u8 *locStr = i18n_dialog_text(gDialogID);
++        ensure_i18n_char_widths();
++        if (locStr != NULL) {
++            str = (u8 *) locStr;
++        }
++    }
++#endif
+@@ -1237,0 +1366,2 @@ void handle_dialog_text_and_pages(s8 colorMode, struct DialogEntry *dialog, s8 l
 +        sInterpolatedDialogOffset = gDialogScrollOffsetY + dialog->linesPerBox;
 +        sInterpolatedDialogOffsetPos = gDisplayListHead;
-@@ -2165 +2220 @@ void render_pause_red_coins(void) {
+@@ -1955,0 +2086,21 @@ void do_cutscene_handler(void) {
++#ifndef TARGET_N64
++    {
++        static const char *const sEndCutsceneKeys[9] = {
++            "Mario!",
++            "The power of the Stars is restored to the castle...",
++            "...and it's all thanks to you!",
++            "Thank you, Mario!",
++            "We have to do something special for you...",
++            "Listen, everybody,",
++            "let's bake a delicious cake...",
++            "...for Mario...",
++            "Mario?",
++        };
++        u8 *cutsceneStr = gEndCutsceneStringsEn[gCutsceneMsgIndex];
++        if (configLanguage != LANG_EN && gCutsceneMsgIndex >= 0 && gCutsceneMsgIndex < 9) {
++            cutsceneStr = (u8 *) i18n_sm64_str(sEndCutsceneKeys[gCutsceneMsgIndex]);
++        }
++        x = get_str_x_pos_from_center(gCutsceneMsgXOffset, cutsceneStr, 10.0f);
++        print_generic_string(x, 240 - gCutsceneMsgYOffset, cutsceneStr);
++    }
++#else
+@@ -1957,0 +2109 @@ void do_cutscene_handler(void) {
++#endif
+@@ -2027,0 +2180,8 @@ void print_peach_letter_message(void) {
++#ifndef TARGET_N64
++    {
++        const u8 *locStr = i18n_dialog_text(gDialogID);
++        if (locStr != NULL) {
++            str = (u8 *) locStr;
++        }
++    }
++#endif
+@@ -2165 +2325 @@ void render_pause_red_coins(void) {
 -        print_animated_red_coin(GFX_DIMENSIONS_FROM_RIGHT_EDGE(30) - x * 20, 16);
 +        print_animated_red_coin(72 + x * 18, 105);
-@@ -2629,0 +2685,18 @@ s16 render_pause_courses_and_castle(void) {
+@@ -2255,0 +2416,4 @@ void render_pause_my_score_coins(void) {
++#ifndef TARGET_N64
++        const u8 *myScoreStr = (configLanguage != LANG_EN) ? i18n_sm64_str("MY SCORE") : textMyScore;
++        print_generic_string(MYSCORE_X, 121, myScoreStr);
++#else
+@@ -2256,0 +2421 @@ void render_pause_my_score_coins(void) {
++#endif
+@@ -2259,0 +2425,8 @@ void render_pause_my_score_coins(void) {
++#ifndef TARGET_N64
++    {
++        const u8 *locCourse = i18n_course_name(courseIndex);
++        if (locCourse != NULL) {
++            courseName = (u8 *) locCourse;
++        }
++    }
++#endif
+@@ -2263,0 +2437,7 @@ void render_pause_my_score_coins(void) {
++#elif !defined(TARGET_N64)
++        {
++            const u8 *courseLbl = (configLanguage != LANG_EN) ? i18n_sm64_str("COURSE") : textCourse;
++            print_generic_string(63, 157, courseLbl);
++            int_to_str(gCurrCourseNum, strCourseNum);
++            print_generic_string(63 + get_string_width((u8 *) courseLbl) + 4, 157, strCourseNum);
++        }
+@@ -2266 +2445,0 @@ void render_pause_my_score_coins(void) {
+-#endif
+@@ -2267,0 +2447,2 @@ void render_pause_my_score_coins(void) {
++        print_generic_string(CRS_NUM_X1, 157, strCourseNum);
++#endif
+@@ -2268,0 +2450 @@ void render_pause_my_score_coins(void) {
++        int_to_str(gCurrCourseNum, strCourseNum);
+@@ -2270,2 +2451,0 @@ void render_pause_my_score_coins(void) {
+-#else
+-        print_generic_string(CRS_NUM_X1, 157, strCourseNum);
+@@ -2274,0 +2455,8 @@ void render_pause_my_score_coins(void) {
++#ifndef TARGET_N64
++        {
++            const u8 *locAct = i18n_act_name((gCurrCourseNum - 1) * 6 + gDialogCourseActNum - 1);
++            if (locAct != NULL) {
++                actName = (u8 *) locAct;
++            }
++        }
++#endif
+@@ -2336,0 +2525,7 @@ void render_pause_camera_options(s16 x, s16 y, s8 *index, s16 xIndex) {
++#if !defined(TARGET_N64) && !defined(VERSION_EU)
++    print_generic_string(x + TXT1_X, y - 13,
++                         (configLanguage != LANG_EN) ? i18n_sm64_str("(NORMAL)(UP-CLOSE)") : textNormalUpClose);
++    print_generic_string(x + 124, y + 2, textLakituStop);
++    print_generic_string(x + TXT2_X, y - 13,
++                         (configLanguage != LANG_EN) ? i18n_sm64_str("(NORMAL)(FIXED)") : textNormalFixed);
++#else
+@@ -2339,0 +2535 @@ void render_pause_camera_options(s16 x, s16 y, s8 *index, s16 xIndex) {
++#endif
+@@ -2395,0 +2592,8 @@ void render_pause_course_options(s16 x, s16 y, s8 *index, s16 yIndex) {
++#if !defined(TARGET_N64) && !defined(VERSION_EU)
++    print_generic_string(x + 10, y - 2, (configLanguage != LANG_EN) ? i18n_sm64_str("CONTINUE") : textContinue);
++    print_generic_string(x + 10, y - 17, (configLanguage != LANG_EN) ? i18n_sm64_str("EXIT COURSE") : textExitCourse);
++
++    if (*index != MENU_OPT_CAMERA_ANGLE_R) {
++        print_generic_string(x + 10, y - 33,
++                             (configLanguage != LANG_EN) ? i18n_sm64_str("SET CAMERA ANGLE WITH R") : textCameraAngleR);
++#else
+@@ -2400,0 +2605 @@ void render_pause_course_options(s16 x, s16 y, s8 *index, s16 yIndex) {
++#endif
+@@ -2568,0 +2774,8 @@ void render_pause_castle_main_strings(s16 x, s16 y) {
++#ifndef TARGET_N64
++        {
++            const u8 *locCourse = i18n_course_name(gDialogLineNum);
++            if (locCourse != NULL) {
++                courseName = (void *) locCourse;
++            }
++        }
++#endif
+@@ -2581,0 +2795,8 @@ void render_pause_castle_main_strings(s16 x, s16 y) {
++#ifndef TARGET_N64
++        {
++            const u8 *locCourse = i18n_course_name(COURSE_MAX);
++            if (locCourse != NULL) {
++                courseName = (void *) locCourse;
++            }
++        }
++#endif
+@@ -2629,0 +2851,18 @@ s16 render_pause_courses_and_castle(void) {
 +#ifndef TARGET_N64
 +            if (photo_mode_consume_menu_request()) {
 +                level_set_transition(0, NULL);
@@ -1201,10 +1412,10 @@ index 6bf1673..d4f9df6 100644
 +                return MENU_OPT_TITLE;
 +            }
 +#endif
-@@ -2634 +2707 @@ s16 render_pause_courses_and_castle(void) {
+@@ -2634 +2873 @@ s16 render_pause_courses_and_castle(void) {
 -                render_pause_course_options(99, 93, &gDialogLineNum, 15);
 +                render_pause_course_options(99, 82, &gDialogLineNum, 15);
-@@ -2659,0 +2733,18 @@ s16 render_pause_courses_and_castle(void) {
+@@ -2659,0 +2899,18 @@ s16 render_pause_courses_and_castle(void) {
 +#ifndef TARGET_N64
 +            if (photo_mode_consume_menu_request()) {
 +                level_set_transition(0, NULL);
@@ -1222,6 +1433,59 @@ index 6bf1673..d4f9df6 100644
 +                gMenuMode = MENU_MODE_NONE;
 +                return MENU_OPT_TITLE;
 +            }
++#endif
+@@ -2863,0 +3121,8 @@ void render_course_complete_lvl_info_and_hud_str(void) {
++#ifndef TARGET_N64
++            {
++                const u8 *locAct = i18n_act_name((gLastCompletedCourseNum - 1) * 6 + gLastCompletedStarNum - 1);
++                if (locAct != NULL) {
++                    name = (u8 *) locAct;
++                }
++            }
++#endif
+@@ -2867,0 +3133,12 @@ void render_course_complete_lvl_info_and_hud_str(void) {
++#if !defined(TARGET_N64) && !defined(VERSION_EU)
++        {
++            const u8 *courseLbl = (configLanguage != LANG_EN) ? i18n_sm64_str("COURSE") : textCourse;
++            s16 numX = 65 + get_string_width((u8 *) courseLbl) + 4;
++            gDPSetEnvColor(gDisplayListHead++, 0, 0, 0, gDialogTextAlpha);
++            print_generic_string(65, 165, courseLbl);
++            print_generic_string(numX, 165, strCourseNum);
++            gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
++            print_generic_string(63, 167, courseLbl);
++            print_generic_string(numX - 2, 167, strCourseNum);
++        }
++#else
+@@ -2873,0 +3151 @@ void render_course_complete_lvl_info_and_hud_str(void) {
++#endif
+@@ -2876,0 +3155,8 @@ void render_course_complete_lvl_info_and_hud_str(void) {
++#ifndef TARGET_N64
++        {
++            const u8 *locCourse = i18n_course_name(gLastCompletedCourseNum - 1);
++            if (locCourse != NULL) {
++                name = (u8 *) locCourse;
++            }
++        }
++#endif
+@@ -2897,0 +3184,8 @@ void render_course_complete_lvl_info_and_hud_str(void) {
++#ifndef TARGET_N64
++        {
++            const u8 *locExtra = i18n_extra_text(0);
++            if (locExtra != NULL) {
++                name = (u8 *) locExtra;
++            }
++        }
++#endif
+@@ -2975,0 +3270,8 @@ void render_save_confirmation(s16 x, s16 y, s8 *index, s16 sp6e)
++#if !defined(TARGET_N64) && !defined(VERSION_EU)
++    print_generic_string(TXT_SAVEOPTIONS_X, y + TXT_SAVECONT_Y,
++                         (configLanguage != LANG_EN) ? i18n_sm64_str("SAVE & CONTINUE") : textSaveAndContinue);
++    print_generic_string(TXT_SAVEOPTIONS_X, y - TXT_SAVEQUIT_Y,
++                         (configLanguage != LANG_EN) ? i18n_sm64_str("SAVE & QUIT") : textSaveAndQuit);
++    print_generic_string(TXT_SAVEOPTIONS_X, y - TXT_CONTNOSAVE_Y,
++                         (configLanguage != LANG_EN) ? i18n_sm64_str("CONTINUE, DON'T SAVE") : textContinueWithoutSave);
++#else
+@@ -2978,0 +3281 @@ void render_save_confirmation(s16 x, s16 y, s8 *index, s16 sp6e)
 +#endif
 diff --git a/src/game/interaction.c b/src/game/interaction.c
 index 0d00061..71f01f9 100644
@@ -3308,6 +3572,247 @@ index 1eb1feb..ee9c4d4 100644
 @@ -233 +233 @@ void unload_object(struct Object *obj) {
 -    obj->header.gfx.node.flags &= ~GRAPH_RENDER_ACTIVE;
 +    obj->header.gfx.node.flags &= ~(GRAPH_RENDER_ACTIVE | GRAPH_RENDER_FAR);
+diff --git a/src/menu/file_select.c b/src/menu/file_select.c
+index 9437dcc..f823212 100644
+--- a/src/menu/file_select.c
++++ b/src/menu/file_select.c
+@@ -23,0 +24,10 @@
++#ifndef TARGET_N64
++#include <stdio.h>
++#include "pc/i18n.h"
++
++static const char *const sSoundModeKeys[3] = { "STEREO", "MONO", "HEADSET" };
++
++static u8 *loc_fs(const char *key, u8 *orig) {
++    return (configLanguage != LANG_EN) ? (u8 *) i18n_sm64_str(key) : orig;
++}
++#endif
+@@ -1838,0 +1849,13 @@ void print_main_menu_strings(void) {
++#ifndef TARGET_N64
++    {
++        u8 *sScore = loc_fs("SCORE", textScore);
++        u8 *sCopy  = loc_fs("COPY",  textCopy);
++        u8 *sErase = loc_fs("ERASE", textErase);
++        u8 *sSound = loc_fs(sSoundModeKeys[sSoundMode], textSoundModes[sSoundMode]);
++        print_generic_string(get_str_x_pos_from_center(67, sScore, 10.0f), 39, sScore);
++        print_generic_string(get_str_x_pos_from_center(129, sCopy, 10.0f), 39, sCopy);
++        print_generic_string(get_str_x_pos_from_center(192, sErase, 10.0f), 39, sErase);
++        sSoundTextX = get_str_x_pos_from_center(254, sSound, 10.0f);
++        print_generic_string(SOUNDMODE_X1, 39, sSound);
++    }
++#else
+@@ -1845,0 +1869 @@ void print_main_menu_strings(void) {
++#endif
+@@ -1920 +1943,0 @@ void score_menu_display_message(s8 messageID) {
+-#endif
+@@ -1921,0 +1945,8 @@ void score_menu_display_message(s8 messageID) {
++#elif !defined(TARGET_N64)
++            {
++                u8 *msg = loc_fs("NO SAVED DATA EXISTS", textNoSavedDataExists);
++                print_generic_string_fade(get_str_x_pos_from_center(160, msg, 10.0f), 190, msg);
++            }
++#else
++            print_generic_string_fade(NOSAVE_DATA_X1, 190, LANGUAGE_ARRAY(textNoSavedDataExists));
++#endif
+@@ -1984 +2014,0 @@ void print_score_menu_strings(void) {
+-#endif
+@@ -1986 +2015,0 @@ void print_score_menu_strings(void) {
+-#ifdef VERSION_EU
+@@ -1988 +2016,0 @@ void print_score_menu_strings(void) {
+-#endif
+@@ -1990 +2017,0 @@ void print_score_menu_strings(void) {
+-#ifdef VERSION_EU
+@@ -1992 +2018,0 @@ void print_score_menu_strings(void) {
+-#endif
+@@ -1993,0 +2020,14 @@ void print_score_menu_strings(void) {
++#elif !defined(TARGET_N64)
++    {
++        u8 *sRet  = loc_fs("RETURN",     textReturn);
++        u8 *sCopy = loc_fs("COPY FILE",  textCopyFileButton);
++        u8 *sEra  = loc_fs("ERASE FILE", textEraseFileButton);
++        print_generic_string(get_str_x_pos_from_center(65, sRet, 10.0f), 35, sRet);
++        print_generic_string(get_str_x_pos_from_center(162, sCopy, 10.0f), 35, sCopy);
++        print_generic_string(get_str_x_pos_from_center(255, sEra, 10.0f), 35, sEra);
++    }
++#else
++    print_generic_string(RETURN_X, 35, LANGUAGE_ARRAY(textReturn));
++    print_generic_string(COPYFILE_X1, 35, LANGUAGE_ARRAY(textCopyFileButton));
++    print_generic_string(ERASEFILE_X1, 35, LANGUAGE_ARRAY(textEraseFileButton));
++#endif
+@@ -2046 +2085,0 @@ void copy_menu_display_message(s8 messageID) {
+-#endif
+@@ -2047,0 +2087,8 @@ void copy_menu_display_message(s8 messageID) {
++#elif !defined(TARGET_N64)
++                {
++                    u8 *msg = loc_fs("NO EMPTY FILE", textNoFileToCopyFrom);
++                    print_generic_string_fade(get_str_x_pos_from_center(160, msg, 10.0f), 190, msg);
++                }
++#else
++                print_generic_string_fade(NOFILE_COPY_X, 190, LANGUAGE_ARRAY(textNoFileToCopyFrom));
++#endif
+@@ -2058 +2104,0 @@ void copy_menu_display_message(s8 messageID) {
+-#endif
+@@ -2059,0 +2106,8 @@ void copy_menu_display_message(s8 messageID) {
++#elif !defined(TARGET_N64)
++            {
++                u8 *msg = loc_fs("COPY IT TO WHERE?", textCopyItToWhere);
++                print_generic_string_fade(get_str_x_pos_from_center(160, msg, 10.0f), 190, msg);
++            }
++#else
++            print_generic_string_fade(COPYIT_WHERE_X, 190, LANGUAGE_ARRAY(textCopyItToWhere));
++#endif
+@@ -2064,0 +2119,5 @@ void copy_menu_display_message(s8 messageID) {
++#elif !defined(TARGET_N64)
++            {
++                u8 *msg = loc_fs("NO SAVED DATA EXISTS", textNoSavedDataExistsCopy);
++                print_generic_string_fade(get_str_x_pos_from_center(160, msg, 10.0f), 190, msg);
++            }
+@@ -2072 +2130,0 @@ void copy_menu_display_message(s8 messageID) {
+-#endif
+@@ -2073,0 +2132,8 @@ void copy_menu_display_message(s8 messageID) {
++#elif !defined(TARGET_N64)
++            {
++                u8 *msg = loc_fs("COPYING COMPLETED", textCopyCompleted);
++                print_generic_string_fade(get_str_x_pos_from_center(160, msg, 10.0f), 190, msg);
++            }
++#else
++            print_generic_string_fade(COPYCOMPLETE_X, 190, LANGUAGE_ARRAY(textCopyCompleted));
++#endif
+@@ -2078 +2143,0 @@ void copy_menu_display_message(s8 messageID) {
+-#endif
+@@ -2079,0 +2145,8 @@ void copy_menu_display_message(s8 messageID) {
++#elif !defined(TARGET_N64)
++            {
++                u8 *msg = loc_fs("SAVED DATA EXISTS", textSavedDataExists);
++                print_generic_string_fade(get_str_x_pos_from_center(160, msg, 10.0f), 190, msg);
++            }
++#else
++            print_generic_string_fade(SAVE_EXISTS_X1, 190, LANGUAGE_ARRAY(textSavedDataExists));
++#endif
+@@ -2170 +2242,0 @@ void print_copy_menu_strings(void) {
+-#endif
+@@ -2172 +2243,0 @@ void print_copy_menu_strings(void) {
+-#ifdef VERSION_EU
+@@ -2174 +2244,0 @@ void print_copy_menu_strings(void) {
+-#endif
+@@ -2176 +2245,0 @@ void print_copy_menu_strings(void) {
+-#ifdef VERSION_EU
+@@ -2178 +2246,0 @@ void print_copy_menu_strings(void) {
+-#endif
+@@ -2179,0 +2248,14 @@ void print_copy_menu_strings(void) {
++#elif !defined(TARGET_N64)
++    {
++        u8 *sRet  = loc_fs("RETURN",      textReturn);
++        u8 *sView = loc_fs("CHECK SCORE", textViewScore);
++        u8 *sEra  = loc_fs("ERASE FILE",  textEraseFileButton);
++        print_generic_string(get_str_x_pos_from_center(65, sRet, 10.0f), 35, sRet);
++        print_generic_string(get_str_x_pos_from_center(162, sView, 10.0f), 35, sView);
++        print_generic_string(get_str_x_pos_from_center(255, sEra, 10.0f), 35, sEra);
++    }
++#else
++    print_generic_string(RETURN_X, 35, LANGUAGE_ARRAY(textReturn));
++    print_generic_string(VIEWSCORE_X1, 35, LANGUAGE_ARRAY(textViewScore));
++    print_generic_string(ERASEFILE_X2, 35, LANGUAGE_ARRAY(textEraseFileButton));
++#endif
+@@ -2280,0 +2363,5 @@ void print_erase_menu_prompt(s16 x, s16 y) {
++#if !defined(TARGET_N64) && !defined(VERSION_EU)
++    print_generic_string(x + 56, y, loc_fs("YES", textYes));
++    gDPSetEnvColor(gDisplayListHead++, sYesNoColor[1], sYesNoColor[1], sYesNoColor[1], sTextBaseAlpha);
++    print_generic_string(x + 98, y, loc_fs("NO", textNo));
++#else
+@@ -2283,0 +2371 @@ void print_erase_menu_prompt(s16 x, s16 y) {
++#endif
+@@ -2338,0 +2427,3 @@ void erase_menu_display_message(s8 messageID) {
++#if !defined(TARGET_N64) && !defined(VERSION_EU)
++            print_generic_string_fade(86, 190, loc_fs("SURE?", textSure));
++#else
+@@ -2339,0 +2431 @@ void erase_menu_display_message(s8 messageID) {
++#endif
+@@ -2345 +2436,0 @@ void erase_menu_display_message(s8 messageID) {
+-#endif
+@@ -2346,0 +2438,8 @@ void erase_menu_display_message(s8 messageID) {
++#elif !defined(TARGET_N64)
++            {
++                u8 *msg = loc_fs("NO SAVED DATA EXISTS", textNoSavedDataExists);
++                print_generic_string_fade(get_str_x_pos_from_center(160, msg, 10.0f), 190, msg);
++            }
++#else
++            print_generic_string_fade(NOSAVE_DATA_X3, 190, LANGUAGE_ARRAY(textNoSavedDataExists));
++#endif
+@@ -2348,0 +2448,11 @@ void erase_menu_display_message(s8 messageID) {
++#if !defined(TARGET_N64) && !defined(VERSION_EU)
++            if (configLanguage != LANG_EN) {
++                char erasedUtf8[48];
++                u8 erasedSm64[48];
++                snprintf(erasedUtf8, sizeof(erasedUtf8), "MARIO %c %s", 'A' + sSelectedFileIndex,
++                         i18n_ui("JUST ERASED"));
++                i18n_encode_utf8(erasedUtf8, erasedSm64, sizeof(erasedSm64), false);
++                print_generic_string_fade(get_str_x_pos_from_center(160, erasedSm64, 10.0f), 190, erasedSm64);
++                break;
++            }
++#endif
+@@ -2358 +2467,0 @@ void erase_menu_display_message(s8 messageID) {
+-#endif
+@@ -2359,0 +2469,8 @@ void erase_menu_display_message(s8 messageID) {
++#elif !defined(TARGET_N64)
++            {
++                u8 *msg = loc_fs("SAVED DATA EXISTS", textSavedDataExists);
++                print_generic_string_fade(get_str_x_pos_from_center(160, msg, 10.0f), 190, msg);
++            }
++#else
++            print_generic_string_fade(SAVE_EXISTS_X2, 190, LANGUAGE_ARRAY(textSavedDataExists));
++#endif
+@@ -2449,0 +2567,9 @@ void print_erase_menu_strings(void) {
++#elif !defined(TARGET_N64)
++    {
++        u8 *sRet  = loc_fs("RETURN",      textReturn);
++        u8 *sView = loc_fs("CHECK SCORE", textViewScore);
++        u8 *sCopy = loc_fs("COPY FILE",   textCopyFileButton);
++        print_generic_string(get_str_x_pos_from_center(65, sRet, 10.0f), 35, sRet);
++        print_generic_string(get_str_x_pos_from_center(162, sView, 10.0f), 35, sView);
++        print_generic_string(get_str_x_pos_from_center(255, sCopy, 10.0f), 35, sCopy);
++    }
+@@ -2544,2 +2670,9 @@ void print_sound_mode_menu_strings(void) {
+-            textX = get_str_x_pos_from_center(mode * 74 + 87, textSoundModes[mode], 10.0f);
+-            print_generic_string(textX, 87, textSoundModes[mode]);
++            {
++#ifndef TARGET_N64
++                u8 *modeStr = loc_fs(sSoundModeKeys[mode], textSoundModes[mode]);
++#else
++                u8 *modeStr = textSoundModes[mode];
++#endif
++                textX = get_str_x_pos_from_center(mode * 74 + 87, modeStr, 10.0f);
++                print_generic_string(textX, 87, modeStr);
++            }
+@@ -2730,0 +2864,10 @@ void print_save_file_scores(s8 fileIndex) {
++#ifndef TARGET_N64
++#define PRINT_COURSE_SCORES(courseIndex, pad) \
++    { \
++        const u8 *locCourse = i18n_course_name(courseIndex - 1); \
++        print_menu_generic_string(LEVEL_NAME_X + (pad * LEVEL_NUM_PAD), 23 + 12 * courseIndex, \
++                                  locCourse != NULL ? locCourse : segmented_to_virtual(levelNameTable[courseIndex - 1])); \
++    } \
++    print_score_file_star_score(fileIndex, courseIndex - 1, STAR_SCORE_X, 23 + 12 * courseIndex); \
++    print_score_file_course_coin_score(fileIndex, courseIndex - 1, 213, 23 + 12 * courseIndex);
++#else
+@@ -2735,0 +2879 @@ void print_save_file_scores(s8 fileIndex) {
++#endif
+@@ -2756,0 +2901,7 @@ void print_save_file_scores(s8 fileIndex) {
++#ifndef TARGET_N64
++    {
++        const u8 *locSecret = i18n_course_name(25);
++        print_menu_generic_string(LEVEL_NAME_X + SECRET_STARS_PAD, 23 + 12 * 16,
++                                  locSecret != NULL ? locSecret : segmented_to_virtual(levelNameTable[25]));
++    }
++#else
+@@ -2758,0 +2910 @@ void print_save_file_scores(s8 fileIndex) {
++#endif
+@@ -2766,0 +2919,2 @@ void print_save_file_scores(s8 fileIndex) {
++#elif !defined(TARGET_N64)
++        print_menu_generic_string(MYSCORE_X, 24, loc_fs("MY SCORE", textMyScore));
+@@ -2773,0 +2928,2 @@ void print_save_file_scores(s8 fileIndex) {
++#elif !defined(TARGET_N64)
++        print_menu_generic_string(HISCORE_X, 24, loc_fs("HI SCORE", textHiScore));
 diff --git a/src/menu/intro_geo.c b/src/menu/intro_geo.c
 index 48d53f8..b5b6d8f 100644
 --- a/src/menu/intro_geo.c
@@ -3340,8 +3845,37 @@ index 48d53f8..b5b6d8f 100644
 +        vec3f_set(sIntroScale, scaleX, scaleY, scaleZ);
 +        guScale(scaleMat, scaleInterpolated[0], scaleInterpolated[1], scaleInterpolated[2]);
 +        sIntroScalePos = dlIter;
+diff --git a/src/menu/star_select.c b/src/menu/star_select.c
+index b283bb8..bfc912e 100644
+--- a/src/menu/star_select.c
++++ b/src/menu/star_select.c
+@@ -22,0 +23,3 @@
++#ifndef TARGET_N64
++#include "pc/i18n.h"
++#endif
+@@ -318,0 +322,2 @@ void print_act_selector_strings(void) {
++#elif !defined(TARGET_N64)
++        print_generic_string(102, 118, (configLanguage != LANG_EN) ? i18n_sm64_str("MY SCORE") : myScore);
+@@ -323,0 +329,8 @@ void print_act_selector_strings(void) {
++#ifndef TARGET_N64
++    {
++        const u8 *locCourse = i18n_course_name(gCurrCourseNum - 1);
++        if (locCourse != NULL) {
++            currLevelName = (u8 *) locCourse;
++        }
++    }
++#endif
+@@ -343,0 +357,8 @@ void print_act_selector_strings(void) {
++#ifndef TARGET_N64
++        {
++            const u8 *locAct = i18n_act_name((gCurrCourseNum - 1) * 6 + sSelectedActIndex);
++            if (locAct != NULL) {
++                selectedActName = (u8 *) locAct;
++            }
++        }
++#endif
 diff --git a/src/pc/configfile.c b/src/pc/configfile.c
-index 10ff1e6..bbbde63 100644
+index 10ff1e6..693d7a0 100644
 --- a/src/pc/configfile.c
 +++ b/src/pc/configfile.c
 @@ -9,0 +10 @@
@@ -3350,7 +3884,7 @@ index 10ff1e6..bbbde63 100644
 +    CONFIG_TYPE_STRING, // TEXTURE_PACK_NAME_SIZE characters, without spaces
 @@ -25,0 +28 @@ struct ConfigOption {
 +        char *stringValue;
-@@ -32,15 +35,58 @@ struct ConfigOption {
+@@ -32,15 +35,59 @@ struct ConfigOption {
 -bool configFullscreen            = false;
 -// Keyboard mappings (scancode values)
 -unsigned int configKeyA          = 0x26;
@@ -3416,6 +3950,7 @@ index 10ff1e6..bbbde63 100644
 +unsigned int configCheatCap      = 0;
 +bool configCheatInfiniteCap      = false;
 +bool configCheatAllDoors         = false;
++unsigned int configLanguage      = 0;
 +
 +struct SceneEffects gSceneEffects;
 +bool gCanFadeObjects;
@@ -3424,7 +3959,7 @@ index 10ff1e6..bbbde63 100644
 +bool gCanDrawPuddles;
 +bool gCanDrawClouds;
 +bool gCanDrawParticles;
-@@ -50,14 +96,94 @@ static const struct ConfigOption options[] = {
+@@ -50,14 +97,95 @@ static const struct ConfigOption options[] = {
 -    {.name = "fullscreen",     .type = CONFIG_TYPE_BOOL, .boolValue = &configFullscreen},
 -    {.name = "key_a",          .type = CONFIG_TYPE_UINT, .uintValue = &configKeyA},
 -    {.name = "key_b",          .type = CONFIG_TYPE_UINT, .uintValue = &configKeyB},
@@ -3526,6 +4061,7 @@ index 10ff1e6..bbbde63 100644
 +    {.name = "cheat_cap",         .type = CONFIG_TYPE_UINT, .uintValue = &configCheatCap},
 +    {.name = "cheat_infinite_cap",.type = CONFIG_TYPE_BOOL, .boolValue = &configCheatInfiniteCap},
 +    {.name = "cheat_all_doors",   .type = CONFIG_TYPE_BOOL, .boolValue = &configCheatAllDoors},
++    {.name = "language",          .type = CONFIG_TYPE_UINT, .uintValue = &configLanguage},
 +    {.name = "gfx_start_menu",    .type = CONFIG_TYPE_BOOL, .boolValue = &configStartMenu},
 +    {.name = "gfx_antialiasing",  .type = CONFIG_TYPE_UINT, .uintValue = &configAntialiasing},
 +    {.name = "gfx_renderer",      .type = CONFIG_TYPE_UINT, .uintValue = &configRenderer},
@@ -3533,19 +4069,19 @@ index 10ff1e6..bbbde63 100644
 +    {.name = "gfx_resolution",    .type = CONFIG_TYPE_UINT, .uintValue = &configResolution},
 +    {.name = "gfx_filter",        .type = CONFIG_TYPE_UINT, .uintValue = &configFilter},
 +    {.name = "gfx_show_fps",      .type = CONFIG_TYPE_UINT, .uintValue = &configShowFps},
-@@ -148,0 +275,2 @@ void configfile_load(const char *filename) {
+@@ -148,0 +277,2 @@ void configfile_load(const char *filename) {
 +    // Those who already play keep the keys that they know
 +    controls_set_scheme(file == NULL ? SCHEME_PC : SCHEME_ORIGINAL);
-@@ -168,0 +297,4 @@ void configfile_load(const char *filename) {
+@@ -168,0 +299,4 @@ void configfile_load(const char *filename) {
 +                if (strcmp(tokens[0], "gfx_mario_weather") == 0) {
 +                    tokens[0] = "gfx_player_weather"; // The name it had before
 +                }
 +
-@@ -190,0 +323,3 @@ void configfile_load(const char *filename) {
+@@ -190,0 +325,3 @@ void configfile_load(const char *filename) {
 +                        case CONFIG_TYPE_STRING:
 +                            snprintf(option->stringValue, TEXTURE_PACK_NAME_SIZE, "%s", tokens[1]);
 +                            break;
-@@ -229,0 +365,3 @@ void configfile_save(const char *filename) {
+@@ -229,0 +367,3 @@ void configfile_save(const char *filename) {
 +            case CONFIG_TYPE_STRING:
 +                fprintf(file, "%s %s\n", option->name, option->stringValue);
 +                break;
