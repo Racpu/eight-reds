@@ -222,7 +222,7 @@ struct SceneEffects {
     bool underwater;            // The camera is
     bool open_sky;
     int vista_biome;            // 0 = none, 1 = Castle Valley, 2 = Meadow, 3 = Sky Kingdom, 4 = Snow Peaks, 5 = Desert, 6 = Ocean Archipelago
-    int vista_level;            // 0 = generic, 1 = Castle, 2 = BOB, 3 = WF, 4 = TTM, 5 = THI, 6 = CCM, 7 = SL, 8 = Sky/RR, 9 = SSL
+    int vista_level;            // 0 = generic, 1 = Castle, 2 = BOB, 3 = WF, 4 = TTM, 5 = THI, 6 = CCM, 7 = SL, 8 = Sky/RR, 9 = SSL, 10 = BBH, 11 = Courtyard, 12 = JRB
     float vista_sea_y;          // True 3D world-space sea level for ocean-skybox levels (zero pitch drift!)
     int castle_portal;          // 0 = none, 1 = outside looking into castle, 2 = inside looking out onto bridge & garden
     float god_rays;             // 0 to 1: outdoor atmospheric sunbeam strength

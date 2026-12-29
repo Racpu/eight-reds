@@ -23,6 +23,88 @@ void main()
 	vec3 lp = a_position.xyz;
 	vec3 ln = a_normal.xyz;
 
+	// === LIVING 3D WILDLIFE: ANIMATED BIRDS (kind == 12) & NIGHT BATS (kind == 13) ===
+	// Rendered inside the main 3D SM64 scene pass using exact to_clip(world) depth occlusion!
+	if (kind > 11.5)
+	{
+		bool is_bat = (kind > 12.5);
+		float scale = scale_xz;
+		float flap_freq = scale_y;     // i_data1.x: wingbeat frequency (rad/s)
+		float bank = bob_amp;          // i_data1.z: aerodynamic roll angle into turns (rad)
+		float phase = bob_phase;       // i_data1.w: individual wingbeat phase
+		float glide_ratio = i_data3.w; // 0 = continuous flapping, 1 = frequent long soaring glides
+
+		if (!is_bat)
+		{
+			// Natural Bird Flap-then-Glide cycle (alternate graceful wingbeats with outstretched soaring!)
+			float glide_cyc = sin(TIME_NOW * 0.58 + phase * 1.43);
+			float flap_env = mix(1.0, smoothstep(-0.32, 0.28, glide_cyc), glide_ratio);
+			float flap_phase = TIME_NOW * flap_freq + phase;
+
+			if (part > 2.5)
+			{
+				// Articulated 3D swept wings with spanwise phase lag & gentle soaring dihedral
+				float span = saturate((abs(lp.x) - 0.10) / 1.62);
+				float beat = sin(flap_phase - span * 0.78);
+				float dihedral = (1.0 - flap_env) * 0.15 * span;
+				float dy = beat * 0.68 * flap_env * pow(span, 1.12) + dihedral;
+				lp.y += dy;
+				lp.x *= 1.0 - 0.11 * saturate(dy * dy);
+				lp.z -= 0.08 * cos(flap_phase - span * 0.60) * span * flap_env;
+				ln = normalize(ln + vec3(-sign(lp.x) * beat * 0.42 * flap_env, 0.12, 0.0));
+			}
+			else
+			{
+				// Subtle aerodynamic body recoil opposite wing stroke
+				lp.y -= sin(flap_phase) * 0.055 * flap_env;
+				if (part > 1.5 && part < 2.5)
+				{
+					lp.y += sin(flap_phase - 0.90) * 0.045 * flap_env;
+				}
+			}
+		}
+		else
+		{
+			// Energetic, agile nocturnal Bat flutter (faster beats, deeper leathery downstroke, brief swoops!)
+			float flutter_var = 0.32 * sin(TIME_NOW * 2.15 + phase * 2.3);
+			float flap_phase = TIME_NOW * flap_freq + phase + flutter_var;
+			float flap_env = mix(1.0, 0.38 + 0.62 * smoothstep(-0.52, 0.16, sin(TIME_NOW * 1.15 + phase * 1.7)), glide_ratio);
+
+			if (part > 1.5)
+			{
+				float span = saturate((abs(lp.x) - 0.08) / 1.50);
+				float beat = sin(flap_phase - span * 0.88);
+				float dy = beat * 0.82 * flap_env * pow(span, 1.06);
+				lp.y += dy;
+				lp.x *= 1.0 - 0.15 * saturate(dy * dy);
+				lp.z += 0.11 * cos(flap_phase - span * 0.68) * span * flap_env;
+				ln = normalize(ln + vec3(-sign(lp.x) * beat * 0.48 * flap_env, 0.10, 0.0));
+			}
+			else
+			{
+				lp.y -= sin(flap_phase) * 0.075 * flap_env;
+			}
+		}
+
+		// Aerodynamic banking roll around local forward axis (+Z), then scale & yaw into world space
+		float cb = cos(bank);
+		float sb = sin(bank);
+		vec3 bp = vec3(lp.x * cb - lp.y * sb, lp.x * sb + lp.y * cb, lp.z);
+		vec3 bn = vec3(ln.x * cb - ln.y * sb, ln.x * sb + ln.y * cb, ln.z);
+		vec3 scaled_w = bp * scale;
+		vec3 rot_pw = vec3(scaled_w.x * cy + scaled_w.z * sy, scaled_w.y, -scaled_w.x * sy + scaled_w.z * cy);
+		vec3 rot_nw = normalize(vec3(bn.x * cy + bn.z * sy, bn.y, -bn.x * sy + bn.z * cy) + vec3(0.0, 1e-5, 0.0));
+		vec3 world_w = pos + rot_pw;
+
+		gl_Position = to_clip(world_w);
+		v_world = vec4(world_w, part);
+		v_direction = vec4(lp, length(world_w - CAMERA));
+		v_facing = vec4(rot_nw, kind);
+		v_leaf = vec4(i_data2.rgb, i_data3.w);
+		v_light = vec4(i_data3.rgb, 0.0);
+		return;
+	}
+
 	// Gentle living micro-motion for Toad House chimney smoke puffs (kind == 1, part == 5)
 	if (kind > 0.5 && kind < 1.5 && part > 4.5 && part < 5.5)
 	{

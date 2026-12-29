@@ -338,6 +338,7 @@ static bool draw_footprints(const struct Target *from);
 static bool draw_occlusion(const struct Target *from);
 static bool draw_bloom(const struct Target *from);
 static void draw_particles(void);
+static void draw_wildlife(void);
 static void draw_castle_portal(void);
 static void capture_castle_portal(const struct Target *from);
 
@@ -465,6 +466,7 @@ static void gfx_bgfx_scene_end(void) {
         return;
     }
     draw_castle_portal();
+    draw_wildlife();
     if (scene->valid && scene->particles.visible) {
         draw_particles();
     }

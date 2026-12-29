@@ -20,6 +20,8 @@ enum VistaMeshId {
     VISTA_MESH_CASTLE,        // Distant Peach's Castle landmark (visible across the valley from Level 1)
     VISTA_MESH_SPIRAL_PEAK,   // Distant Level 1 terraced spiral mountain (visible from Level 2)
     VISTA_MESH_SEA,           // True 3D distant ocean plane (100% pitch-locked to mountains & islands!)
+    VISTA_MESH_BIRD,          // Living 3D animated bird (doves, seagulls, songbirds, hawks)
+    VISTA_MESH_BAT,           // Living 3D animated nocturnal bat (night skies, BBH, Courtyard)
     NUM_VISTA_MESHES,
 };
 
@@ -464,6 +466,81 @@ static void vb_add_waterfall_curtain(struct VistaBuilder *b, float ox, float oy,
     }
 }
 
+// Smooth elliptical 3D loft along +Z (used for sleek bird/bat bodies, beaks & fan tails)
+static void vb_add_z_loft(struct VistaBuilder *b, const float *z, const float *rx, const float *ry,
+                          const float *yc, int rings, int segs, float part) {
+    const int v0 = b->nv;
+    const int i0 = b->ni;
+    for (int k = 0; k < rings; k++) {
+        for (int s = 0; s < segs; s++) {
+            float a = (float) s * (6.2831853f / (float) segs);
+            float ca = cosf(a), sa = sinf(a);
+            vb_push_v(b, rx[k] * ca, yc[k] + ry[k] * sa, z[k], ca, sa, 0.0f, part);
+        }
+    }
+    for (int k = 0; k < rings - 1; k++) {
+        for (int s = 0; s < segs; s++) {
+            int s2 = (s + 1) % segs;
+            uint16_t a0 = (uint16_t) (v0 + k * segs + s);
+            uint16_t a1 = (uint16_t) (v0 + k * segs + s2);
+            uint16_t b0 = (uint16_t) (v0 + (k + 1) * segs + s);
+            uint16_t b1 = (uint16_t) (v0 + (k + 1) * segs + s2);
+            vb_tri(b, a0, a1, b1);
+            vb_tri(b, a0, b1, b0);
+        }
+    }
+    vb_recompute_normals(b, v0, i0);
+}
+
+struct WingStation {
+    float x, zLead, zTrail, yOff, thick;
+};
+
+// Closed solid 3D airfoil/membrane wing pair (+X and -X) with smooth outward normals
+static void vb_add_wing_pair(struct VistaBuilder *b, const struct WingStation *st, int n, float part) {
+    for (int side = 0; side < 2; side++) {
+        const float sx = (side == 0) ? 1.0f : -1.0f;
+        const int v0 = b->nv;
+        const int i0 = b->ni;
+        for (int k = 0; k < n; k++) {
+            float x = sx * st[k].x;
+            float zl = st[k].zLead, zt = st[k].zTrail;
+            float y = st[k].yOff, th = st[k].thick;
+            // 4-point closed chord ring: leading edge -> upper camber -> trailing edge -> lower camber
+            vb_push_v(b, x, y,               zl,                      0.0f,  0.2f,  1.0f, part);
+            vb_push_v(b, x, y + th,          zl * 0.64f + zt * 0.36f, 0.0f,  1.0f,  0.0f, part);
+            vb_push_v(b, x, y - th * 0.15f,  zt,                      0.0f,  0.0f, -1.0f, part);
+            vb_push_v(b, x, y - th * 0.62f,  zl * 0.54f + zt * 0.46f, 0.0f, -1.0f,  0.0f, part);
+        }
+        for (int k = 0; k < n - 1; k++) {
+            for (int p = 0; p < 4; p++) {
+                int p2 = (p + 1) & 3;
+                uint16_t a0 = (uint16_t) (v0 + k * 4 + p);
+                uint16_t a1 = (uint16_t) (v0 + k * 4 + p2);
+                uint16_t b0 = (uint16_t) (v0 + (k + 1) * 4 + p);
+                uint16_t b1 = (uint16_t) (v0 + (k + 1) * 4 + p2);
+                if (side == 0) {
+                    vb_tri(b, a0, b0, b1);
+                    vb_tri(b, a0, b1, a1);
+                } else {
+                    vb_tri(b, a0, b1, b0);
+                    vb_tri(b, a0, a1, b1);
+                }
+            }
+        }
+        // Close wingtip cap cleanly
+        uint16_t t0 = (uint16_t) (v0 + (n - 1) * 4);
+        if (side == 0) {
+            vb_tri(b, t0, t0 + 1, t0 + 2);
+            vb_tri(b, t0, t0 + 2, t0 + 3);
+        } else {
+            vb_tri(b, t0, t0 + 2, t0 + 1);
+            vb_tri(b, t0, t0 + 3, t0 + 2);
+        }
+        vb_recompute_normals(b, v0, i0);
+    }
+}
+
 static void init_vista(enum Renderer renderer) {
     static struct VistaVertex verts[6000];
     static uint16_t inds[24000];
@@ -751,6 +828,69 @@ static void init_vista(enum Renderer renderer) {
         b.nv = b.ni = 0;
         vb_add_terrain_grid(&b, 18, 48, sea_flat_y, 0.0f);
         sVista.meshes[VISTA_MESH_SEA] = finish_vista_mesh(&b);
+    }
+
+    // 14. MESH_BIRD: Sculpted 3D streamlined bird (body+head, golden beak, fan tail, gull-swept airfoil wings)
+    {
+        b.nv = b.ni = 0;
+        // Part 0: Sleek aerodynamic body, plump breast, neck & rounded head (+Z forward)
+        const float bz[8]  = { -0.58f, -0.34f, -0.06f,  0.18f,  0.36f,  0.48f,  0.58f,  0.66f };
+        const float brx[8] = {  0.04f,  0.15f,  0.21f,  0.19f,  0.13f,  0.13f,  0.09f,  0.001f };
+        const float bry[8] = {  0.03f,  0.13f,  0.18f,  0.17f,  0.12f,  0.13f,  0.09f,  0.001f };
+        const float byc[8] = {  0.01f,  0.00f, -0.01f,  0.01f,  0.06f,  0.09f,  0.08f,  0.06f };
+        vb_add_z_loft(&b, bz, brx, bry, byc, 8, 10, 0.0f);
+        // Part 1: Pointed 3D beak
+        const float kz[3]  = { 0.56f, 0.72f, 0.90f };
+        const float krx[3] = { 0.060f, 0.032f, 0.001f };
+        const float kry[3] = { 0.048f, 0.024f, 0.001f };
+        const float kyc[3] = { 0.065f, 0.055f, 0.035f };
+        vb_add_z_loft(&b, kz, krx, kry, kyc, 3, 6, 1.0f);
+        // Part 2: Broad feathered fan tail
+        const float tz[4]  = { -0.44f, -0.68f, -0.94f, -1.08f };
+        const float trx[4] = {  0.11f,  0.22f,  0.34f,  0.30f };
+        const float try_[4]= {  0.028f, 0.020f, 0.012f, 0.004f };
+        const float tyc[4] = {  0.02f,  0.03f,  0.04f,  0.04f };
+        vb_add_z_loft(&b, tz, trx, try_, tyc, 4, 8, 2.0f);
+        // Part 3: Swept 3D gull-curved airfoil wings (forward to wrist, gracefully swept back to tapered tips!)
+        static const struct WingStation bw[6] = {
+            { 0.10f,  0.26f, -0.26f,  0.02f, 0.065f },
+            { 0.46f,  0.35f, -0.22f,  0.06f, 0.054f },
+            { 0.86f,  0.34f, -0.15f,  0.05f, 0.040f },
+            { 1.24f,  0.18f, -0.17f,  0.01f, 0.028f },
+            { 1.54f, -0.04f, -0.22f, -0.03f, 0.016f },
+            { 1.74f, -0.20f, -0.27f, -0.05f, 0.006f },
+        };
+        vb_add_wing_pair(&b, bw, 6, 3.0f);
+        sVista.meshes[VISTA_MESH_BIRD] = finish_vista_mesh(&b);
+    }
+
+    // 15. MESH_BAT: Sculpted 3D nocturnal bat (compact furry body, pointed ears & scalloped leathery wings!)
+    {
+        b.nv = b.ni = 0;
+        // Part 0: Compact furry bat torso & round head
+        const float bz[6]  = { -0.38f, -0.18f,  0.06f,  0.24f,  0.36f,  0.44f };
+        const float brx[6] = {  0.03f,  0.14f,  0.19f,  0.15f,  0.11f,  0.001f };
+        const float bry[6] = {  0.03f,  0.13f,  0.17f,  0.15f,  0.10f,  0.001f };
+        const float byc[6] = {  0.00f,  0.00f,  0.00f,  0.04f,  0.04f,  0.02f };
+        vb_add_z_loft(&b, bz, brx, bry, byc, 6, 8, 0.0f);
+        // Part 1: Twin pointed nocturnal bat ears atop head
+        const float er[3] = { 0.052f, 0.028f, 0.001f };
+        const float ey[3] = { 0.12f,  0.24f,  0.37f };
+        vb_add_lathe(&b, er, ey, 3, 6, -0.095f, 0.0f, 0.24f, 1.0f);
+        vb_add_lathe(&b, er, ey, 3, 6,  0.095f, 0.0f, 0.24f, 1.0f);
+        // Part 2: Scalloped leathery bat wings (concave membrane bays between wing fingers + wrist thumb spur!)
+        static const struct WingStation batw[8] = {
+            { 0.08f,  0.20f, -0.24f,  0.01f, 0.044f },
+            { 0.34f,  0.30f, -0.08f,  0.05f, 0.034f }, // inner bay scallop
+            { 0.56f,  0.38f, -0.34f,  0.06f, 0.030f }, // finger 1 peak + wrist thumb spur
+            { 0.80f,  0.30f, -0.10f,  0.04f, 0.024f }, // middle bay scallop
+            { 1.04f,  0.22f, -0.32f,  0.02f, 0.020f }, // finger 2 peak
+            { 1.28f,  0.10f, -0.10f, -0.01f, 0.015f }, // outer bay scallop
+            { 1.48f, -0.04f, -0.24f, -0.03f, 0.011f }, // finger 3 peak
+            { 1.62f, -0.16f, -0.22f, -0.05f, 0.005f }, // pointed bat wingtip
+        };
+        vb_add_wing_pair(&b, batw, 8, 2.0f);
+        sVista.meshes[VISTA_MESH_BAT] = finish_vista_mesh(&b);
     }
 
 #if defined(__APPLE__) || defined(__linux__)
@@ -1235,4 +1375,343 @@ static void draw_world_beyond(const float sky_u[13][4]) {
     next_view(sScene.scene.buffer, 0, 0, sSceneWidth, sSceneHeight, BGFX_CLEAR_DEPTH, 0);
     bgfx_touch(sView);
     sViewportChanged = true;
+}
+
+// Evaluates a smooth organic 3D flight trajectory (elliptical soaring + figure-8 weave + thermal undulations)
+static void wildlife_eval_path(float t, float cx, float cy, float cz, float rx, float rz,
+                               float speed, float phase, float weave, float yAmp, float *ox, float *oy, float *oz) {
+    float a = t * speed + phase;
+    float w = sinf(a * 2.0f + phase * 0.7f) * weave;
+    *ox = cx + cosf(a) * rx + sinf(a * 0.5f + phase) * w * 0.45f;
+    *oz = cz + sinf(a) * rz + cosf(a * 1.5f - phase * 0.5f) * w;
+    *oy = cy + sinf(a * 1.3f + phase * 1.1f) * yAmp + cosf(a * 2.7f + phase) * (yAmp * 0.30f);
+}
+
+// Pushes a single animated 3D bird or bat with exact tangent heading & aerodynamic turn banking!
+static void wildlife_push_flyer(struct VistaInstance *list, int *count, int kind,
+                                float t, float cx, float cy, float cz, float rx, float rz,
+                                float speed, float phase, float weave, float yAmp,
+                                float scale, float flapFreq, float glideRatio,
+                                float pr, float pg, float pb, float ar, float ag, float ab) {
+    const float dt = 0.08f;
+    float x0, y0, z0, xm, ym, zm, xp, yp, zp;
+    wildlife_eval_path(t,      cx, cy, cz, rx, rz, speed, phase, weave, yAmp, &x0, &y0, &z0);
+    wildlife_eval_path(t - dt, cx, cy, cz, rx, rz, speed, phase, weave, yAmp, &xm, &ym, &zm);
+    wildlife_eval_path(t + dt, cx, cy, cz, rx, rz, speed, phase, weave, yAmp, &xp, &yp, &zp);
+    (void) ym;
+    (void) yp;
+
+    float vx = (xp - xm) / (2.0f * dt);
+    float vz = (zp - zm) / (2.0f * dt);
+    float ax = (xp - 2.0f * x0 + xm) / (dt * dt);
+    float az = (zp - 2.0f * z0 + zm) / (dt * dt);
+    float spd = sqrtf(vx * vx + vz * vz);
+    float yaw = (spd > 1e-3f) ? atan2f(vx, vz) : 0.0f;
+
+    // Aerodynamic banking: inner wing dips cleanly toward the center of every turn!
+    float aLeft = (spd > 1e-3f) ? ((ax * vz - az * vx) / spd) : 0.0f;
+    float bankGain = (kind == 13) ? 0.00055f : 0.00075f;
+    float bank = fminf(fmaxf(-aLeft * bankGain, -0.58f), 0.58f);
+
+    vista_push(list, count, x0, y0, z0, scale, flapFreq, yaw, bank, phase * 3.17f,
+               pr, pg, pb, kind, ar, ag, ab, glideRatio);
+}
+
+// Pushes a cohesive V-formation flock of 3D birds led by a single soaring flight path
+static void wildlife_push_vflock(struct VistaInstance *list, int *count, int nBirds,
+                                 float t, float cx, float cy, float cz, float rx, float rz,
+                                 float speed, float phase, float weave, float yAmp,
+                                 float scale, float flapFreq, float glideRatio, float spacing,
+                                 float pr, float pg, float pb, float ar, float ag, float ab) {
+    const float dt = 0.08f;
+    float lx, ly, lz, xm, ym, zm, xp, yp, zp;
+    wildlife_eval_path(t,      cx, cy, cz, rx, rz, speed, phase, weave, yAmp, &lx, &ly, &lz);
+    wildlife_eval_path(t - dt, cx, cy, cz, rx, rz, speed, phase, weave, yAmp, &xm, &ym, &zm);
+    wildlife_eval_path(t + dt, cx, cy, cz, rx, rz, speed, phase, weave, yAmp, &xp, &yp, &zp);
+    (void) ym;
+    (void) yp;
+
+    float vx = (xp - xm) / (2.0f * dt);
+    float vz = (zp - zm) / (2.0f * dt);
+    float ax = (xp - 2.0f * lx + xm) / (dt * dt);
+    float az = (zp - 2.0f * lz + zm) / (dt * dt);
+    float spd = sqrtf(vx * vx + vz * vz);
+    float fx = (spd > 1e-3f) ? (vx / spd) : 0.0f;
+    float fz = (spd > 1e-3f) ? (vz / spd) : 1.0f;
+    float rxv = fz, rzv = -fx; // perpendicular lateral vector
+    float yaw = atan2f(fx, fz);
+    float aLeft = (spd > 1e-3f) ? ((ax * vz - az * vx) / spd) : 0.0f;
+    float bank = fminf(fmaxf(-aLeft * 0.00075f, -0.52f), 0.52f);
+
+    for (int k = 0; k < nBirds; k++) {
+        int rank = (k + 1) / 2;
+        float side = (k == 0) ? 0.0f : ((k & 1) ? 1.0f : -1.0f);
+        float back = (float) rank * spacing * 1.12f;
+        float lat  = side * (float) rank * spacing * 0.92f;
+        // Subtle organic individual drift so the V-flock breathes naturally rather than staying rigidly locked!
+        float driftB = 22.0f * sinf(t * 0.85f + (float) k * 2.1f);
+        float driftL = 18.0f * cosf(t * 0.72f + (float) k * 1.7f);
+        float driftY = 18.0f * sinf(t * 1.05f + (float) k * 2.5f) - (float) rank * 14.0f;
+        float bx = lx - fx * (back + driftB) + rxv * (lat + driftL);
+        float bz = lz - fz * (back + driftB) + rzv * (lat + driftL);
+        float by = ly + driftY;
+        float sc = scale * (0.94f + 0.06f * cosf((float) k * 1.9f));
+        float fq = flapFreq * (0.94f + 0.07f * sinf((float) k * 2.3f));
+        vista_push(list, count, bx, by, bz, sc, fq, yaw, bank, phase * 3.17f + (float) k * 1.35f,
+                   pr, pg, pb, 12, ar, ag, ab, glideRatio);
+    }
+}
+
+// Draws living 3D animated bird flocks (daytime/sunset) and nocturnal bats (night & BBH/Courtyard)
+// inside the main 3D SM64 scene pass with exact 3D depth occlusion against Castle, trees & terrain!
+static void draw_wildlife(void) {
+    const struct SceneEffects *scene = &gSceneEffects;
+    const struct SceneDay *day = &scene->day;
+    if (!sVista.ready || !scene->valid || scene->underwater || !scene->open_sky) {
+        return;
+    }
+    if (!configTrees && !configHaze && !configClouds && configParticles == 0) {
+        return;
+    }
+
+    const int lvl = scene->vista_level;
+    if (lvl <= 0) {
+        return; // Keep lava, Bowser, indoor & underground levels clean
+    }
+
+    const float t = scene->particles.time;
+    const bool isHaunted = (lvl == 10 || lvl == 11); // BBH & Castle Courtyard
+    const bool isSnowLvl = (lvl == 6 || lvl == 7);   // CCM & SL
+    const float night = isHaunted ? 1.0f : (day->active ? day->night : 0.0f);
+    const float storm = configClouds ? fminf(fmaxf(scene->clouds, 0.0f), 1.0f) : 0.0f;
+    const float wetness = fminf(fmaxf(scene->wetness, 0.0f), 1.0f);
+    const float snows = scene->snow > 0.0f ? 1.0f : 0.0f;
+    const float warm = day->active ? (day->own_haze * (1.0f - night)) : 0.0f;
+    const float camX = scene->camera[0];
+    const float camY = scene->camera[1];
+    const float camZ = scene->camera[2];
+
+    // Smooth weather & day/night reactivity (birds shelter during storms, snow & night; bats emerge at night!)
+    float badWeather = storm * 1.05f + wetness * 0.85f + snows * 1.15f;
+    if (lvl == 12) {
+        // JRB seagulls tolerate misty marine overcast, retreating only in heavier rain/storms
+        badWeather = fmaxf(0.0f, badWeather - 0.35f);
+    }
+    float weatherHide = fminf(fmaxf((badWeather - 0.16f) / 0.36f, 0.0f), 1.0f);
+    float nightHide = fminf(fmaxf((night - 0.06f) / 0.34f, 0.0f), 1.0f);
+    float birdVis = isHaunted ? 0.0f : (1.0f - weatherHide) * (1.0f - nightHide);
+    birdVis = birdVis * birdVis * (3.0f - 2.0f * birdVis);
+
+    float batWeatherHide = fminf(fmaxf((wetness - (isHaunted ? 0.50f : 0.32f)) / 0.32f, 0.0f), 1.0f);
+    float batNightShow = isHaunted ? 1.0f : fminf(fmaxf((night - 0.18f) / 0.34f, 0.0f), 1.0f);
+    float batVis = (isSnowLvl || snows > 0.45f) ? 0.0f : batNightShow * (1.0f - batWeatherHide);
+    batVis = batVis * batVis * (3.0f - 2.0f * batVis);
+
+    if (birdVis <= 0.02f && batVis <= 0.02f) {
+        return;
+    }
+
+    float u[8][4] = { { 0 } };
+    u[0][3] = night;
+    u[1][3] = storm;
+    u[2][3] = warm;
+    u[3][3] = snows;
+    u[4][3] = day->active ? day->bright : 1.0f;
+    u[5][0] = wetness;
+    u[5][1] = fminf(fmaxf(scene->cloud_cover, 0.0f), 1.0f);
+    u[5][2] = t;
+    u[5][3] = (float) scene->vista_biome;
+
+    struct VistaInstance birds[32], bats[24];
+    int nBirds = 0, nBats = 0;
+
+    // === PART A: BIOME-MATCHED 3D DAYTIME BIRD FLOCKS ===
+    if (birdVis > 0.02f) {
+        const float liftY = (1.0f - birdVis) * 1400.0f;
+        const float scVis = 0.25f + 0.75f * birdVis;
+
+        if (lvl == 1) {
+            // CASTLE GROUNDS:
+            // 1) Majestic V-flock of 5 white doves circling wide around the Castle spires & front garden!
+            wildlife_push_vflock(birds, &nBirds, 5, t,
+                                 0.0f, 2550.0f + liftY, -2800.0f, 4350.0f, 3800.0f,
+                                 0.088f, 0.45f, 320.0f, 180.0f,
+                                 40.0f * scVis, 6.8f, 0.48f, 230.0f,
+                                 0.96f, 0.96f, 0.94f, 0.78f, 0.80f, 0.84f);
+            // 2) Graceful pair of high doves soaring over the front moat, lawn & hills
+            wildlife_push_vflock(birds, &nBirds, 2, t,
+                                 -600.0f, 2950.0f + liftY, 800.0f, 3400.0f, 2600.0f,
+                                 -0.072f, 2.65f, 280.0f, 150.0f,
+                                 42.0f * scVis, 6.4f, 0.56f, 260.0f,
+                                 0.97f, 0.96f, 0.93f, 0.82f, 0.84f, 0.86f);
+            // 3) 5 agile woodland songbirds (soft azure/russet/warm-gold backs) sweeping closer above the trees & bridge
+            static const float songP[5][3] = {
+                { 0.34f, 0.54f, 0.80f }, { 0.76f, 0.44f, 0.24f }, { 0.94f, 0.94f, 0.92f },
+                { 0.42f, 0.62f, 0.82f }, { 0.72f, 0.50f, 0.30f },
+            };
+            static const float songA[5][3] = {
+                { 0.16f, 0.26f, 0.42f }, { 0.38f, 0.22f, 0.14f }, { 0.72f, 0.74f, 0.78f },
+                { 0.20f, 0.32f, 0.48f }, { 0.34f, 0.24f, 0.18f },
+            };
+            for (int k = 0; k < 5; k++) {
+                float dir = (k & 1) ? 1.0f : -1.0f;
+                wildlife_push_flyer(birds, &nBirds, 12, t,
+                                    (k - 2) * 320.0f, 1020.0f + 165.0f * (float) (k % 3) + liftY, 2100.0f,
+                                    2100.0f + 260.0f * (float) (k % 3), 1450.0f + 240.0f * (float) ((k + 1) % 3),
+                                    dir * (0.145f + 0.018f * (float) (k % 3)), (float) k * 1.32f + 0.3f,
+                                    340.0f, 125.0f,
+                                    28.0f * scVis, 9.2f + 0.7f * (float) (k % 3), 0.26f,
+                                    songP[k][0], songP[k][1], songP[k][2],
+                                    songA[k][0], songA[k][1], songA[k][2]);
+            }
+        } else if (lvl == 2) {
+            // BOB-OMB BATTLEFIELD: V-flock of meadow doves + circling valley songbirds + high summit hawks
+            wildlife_push_vflock(birds, &nBirds, 5, t,
+                                 400.0f, 2900.0f + liftY, 200.0f, 4400.0f, 4000.0f,
+                                 0.082f, 0.7f, 380.0f, 220.0f,
+                                 42.0f * scVis, 6.8f, 0.50f, 250.0f,
+                                 0.95f, 0.95f, 0.92f, 0.74f, 0.76f, 0.80f);
+            for (int k = 0; k < 4; k++) {
+                float dir = (k & 1) ? 1.0f : -1.0f;
+                wildlife_push_flyer(birds, &nBirds, 12, t,
+                                    camX * 0.35f, fmaxf(camY + 620.0f, 1250.0f) + 210.0f * (float) k + liftY, camZ * 0.35f,
+                                    2600.0f + 350.0f * (float) k, 2100.0f + 300.0f * (float) (k & 1),
+                                    dir * (0.125f + 0.015f * (float) k), (float) k * 1.65f, 320.0f, 140.0f,
+                                    30.0f * scVis, 8.6f + 0.6f * (float) k, 0.32f,
+                                    (k & 1) ? 0.38f : 0.74f, (k & 1) ? 0.56f : 0.46f, (k & 1) ? 0.78f : 0.26f,
+                                    0.22f, 0.24f, 0.30f);
+            }
+            for (int k = 0; k < 2; k++) {
+                wildlife_push_flyer(birds, &nBirds, 12, t,
+                                    1800.0f, 4450.0f + 380.0f * (float) k + liftY, -1600.0f,
+                                    2400.0f + 500.0f * (float) k, 2200.0f,
+                                    0.068f * (k == 0 ? 1.0f : -1.0f), (float) k * 3.1f + 0.5f, 220.0f, 160.0f,
+                                    52.0f * scVis, 5.4f, 0.76f,
+                                    0.54f, 0.38f, 0.24f, 0.20f, 0.14f, 0.10f);
+            }
+        } else if (lvl == 4 || lvl == 5 || lvl == 12) {
+            // TTM, THI & JRB: Coastal Seagulls (crisp white wings + dark slate wingtips) wheeling over the 3D ocean & cliffs!
+            float baseH = (lvl == 12) ? 1450.0f : fmaxf(camY + 580.0f, scene->vista_sea_y + 1800.0f);
+            wildlife_push_vflock(birds, &nBirds, 5, t,
+                                 camX * 0.45f, baseH + 420.0f + liftY, camZ * 0.45f,
+                                 3500.0f, 3000.0f, 0.084f, 0.6f, 360.0f, 210.0f,
+                                 50.0f * scVis, 6.0f, 0.66f, 290.0f,
+                                 0.96f, 0.97f, 0.98f, 0.22f, 0.25f, 0.30f);
+            wildlife_push_vflock(birds, &nBirds, 3, t,
+                                 camX * 0.45f + 600.0f, baseH + 920.0f + liftY, camZ * 0.45f - 500.0f,
+                                 4200.0f, 3600.0f, -0.070f, 3.2f, 400.0f, 240.0f,
+                                 54.0f * scVis, 5.6f, 0.72f, 320.0f,
+                                 0.95f, 0.96f, 0.98f, 0.20f, 0.23f, 0.28f);
+            for (int k = 0; k < 4; k++) {
+                float dir = (k & 1) ? 1.0f : -1.0f;
+                wildlife_push_flyer(birds, &nBirds, 12, t,
+                                    camX * 0.50f, baseH + 160.0f + 240.0f * (float) k + liftY, camZ * 0.50f,
+                                    2100.0f + 420.0f * (float) k, 1850.0f + 350.0f * (float) (k & 1),
+                                    dir * (0.105f + 0.014f * (float) k), (float) k * 1.55f + 1.1f, 340.0f, 165.0f,
+                                    46.0f * scVis, 6.4f + 0.4f * (float) (k & 1), 0.62f,
+                                    0.97f, 0.97f, 0.98f, 0.24f, 0.26f, 0.32f);
+            }
+        } else if (lvl == 3 || lvl == 8) {
+            // WF, RR, TOTWC, WMOTR: Soaring Sky Doves & Sky Hawks gliding among the floating islands!
+            wildlife_push_vflock(birds, &nBirds, 5, t,
+                                 camX * 0.55f, camY + 860.0f + liftY, camZ * 0.55f,
+                                 3800.0f, 3400.0f, 0.078f, 1.0f, 380.0f, 220.0f,
+                                 48.0f * scVis, 5.8f, 0.68f, 280.0f,
+                                 0.97f, 0.96f, 0.94f, 0.72f, 0.78f, 0.88f);
+            for (int k = 0; k < 5; k++) {
+                float dir = (k & 1) ? 1.0f : -1.0f;
+                bool isHawk = (k % 2 == 0);
+                wildlife_push_flyer(birds, &nBirds, 12, t,
+                                    camX * 0.60f, camY + 420.0f + 290.0f * (float) k + liftY, camZ * 0.60f,
+                                    2500.0f + 500.0f * (float) (k % 3), 2300.0f + 420.0f * (float) ((k + 1) % 3),
+                                    dir * (0.088f + 0.015f * (float) (k % 3)), (float) k * 1.28f + 0.4f, 340.0f, 190.0f,
+                                    (isHawk ? 54.0f : 42.0f) * scVis, isHawk ? 5.2f : 6.6f, isHawk ? 0.78f : 0.58f,
+                                    isHawk ? 0.62f : 0.96f, isHawk ? 0.46f : 0.96f, isHawk ? 0.30f : 0.98f,
+                                    isHawk ? 0.22f : 0.68f, isHawk ? 0.16f : 0.76f, isHawk ? 0.12f : 0.86f);
+            }
+        } else if (lvl == 6 || lvl == 7) {
+            // CCM & SL: Calm-sky alpine snow-birds (pale icy-white & winter-slate plumage)
+            wildlife_push_vflock(birds, &nBirds, 4, t,
+                                 camX * 0.45f, fmaxf(camY + 750.0f, 1400.0f) + liftY, camZ * 0.45f,
+                                 3200.0f, 2800.0f, 0.090f, 0.9f, 260.0f, 160.0f,
+                                 38.0f * scVis, 7.2f, 0.52f, 240.0f,
+                                 0.90f, 0.94f, 0.98f, 0.46f, 0.54f, 0.66f);
+        } else if (lvl == 9) {
+            // SSL: Desert hawks / falcons soaring slowly on high hot thermals over the oasis & pyramid
+            for (int k = 0; k < 5; k++) {
+                float dir = (k & 1) ? 1.0f : -1.0f;
+                wildlife_push_flyer(birds, &nBirds, 12, t,
+                                    0.0f, 1750.0f + 260.0f * (float) k + liftY, 0.0f,
+                                    2800.0f + 480.0f * (float) (k % 3), 2500.0f + 420.0f * (float) ((k + 1) % 3),
+                                    dir * (0.068f + 0.012f * (float) (k % 3)), (float) k * 1.35f + 0.2f, 260.0f, 160.0f,
+                                    56.0f * scVis, 5.0f, 0.82f,
+                                    0.66f, 0.48f, 0.28f, 0.24f, 0.16f, 0.10f);
+            }
+        }
+    }
+
+    // === PART B: NOCTURNAL 3D BATS (NIGHT SKIES, BIG BOO'S HAUNT & CASTLE COURTYARD!) ===
+    if (batVis > 0.02f) {
+        const float dropY = (1.0f - batVis) * 1100.0f;
+        const float scBat = 0.28f + 0.72f * batVis;
+        int count = (lvl == 10 || lvl == 11) ? 12 : (lvl == 1 ? 10 : 7);
+
+        for (int k = 0; k < count; k++) {
+            float dir = (k & 1) ? 1.0f : -1.0f;
+            float cx, cy, cz, rx, rz;
+            if (lvl == 1) {
+                // Castle Grounds at night: half fluttering over the moonlit front garden/trees, half around the Castle towers!
+                if (k < 6) {
+                    cx = (k - 2.5f) * 260.0f;
+                    cz = 1750.0f;
+                    cy = 680.0f + 130.0f * (float) (k % 4) + dropY;
+                    rx = 1650.0f + 260.0f * (float) (k % 3);
+                    rz = 1250.0f + 220.0f * (float) ((k + 1) % 3);
+                } else {
+                    cx = 0.0f;
+                    cz = -2700.0f;
+                    cy = 1950.0f + 240.0f * (float) (k - 6) + dropY;
+                    rx = 3950.0f + 240.0f * (float) ((k - 6) & 1);
+                    rz = 3400.0f;
+                }
+            } else if (lvl == 10 || lvl == 11) {
+                // Big Boo's Haunt & Castle Courtyard: eerie fluttering bats weaving near dead trees, fountain & mansion roof!
+                cx = camX * 0.40f;
+                cz = camZ * 0.40f;
+                cy = fmaxf(camY + 240.0f, 380.0f) + 125.0f * (float) (k % 5) + dropY;
+                rx = 820.0f + 240.0f * (float) (k % 4);
+                rz = 760.0f + 210.0f * (float) ((k + 2) % 4);
+            } else {
+                // Outdoor levels at night (BOB, TTM, THI, JRB, WF, SSL): agile night bats sweeping overhead
+                cx = camX * 0.55f;
+                cz = camZ * 0.55f;
+                cy = fmaxf(camY + 420.0f, 750.0f) + 165.0f * (float) (k % 4) + dropY;
+                rx = 1550.0f + 320.0f * (float) (k % 3);
+                rz = 1350.0f + 290.0f * (float) ((k + 1) % 3);
+            }
+
+            float spd = dir * (0.20f + 0.032f * (float) (k % 4));
+            float weave = (lvl == 10 || lvl == 11) ? 260.0f : 340.0f;
+            float yAmp = 115.0f + 30.0f * (float) (k % 3);
+            float sc = (28.0f + 5.0f * (float) (k % 3)) * scBat;
+            float fq = 11.4f + 1.3f * (float) (k % 4);
+            // Velvety dark midnight-indigo fur + plum-charcoal scalloped wings
+            wildlife_push_flyer(bats, &nBats, 13, t,
+                                cx, cy, cz, rx, rz, spd, (float) k * 1.47f + 0.25f, weave, yAmp,
+                                sc, fq, 0.18f,
+                                0.11f, 0.10f, 0.14f,
+                                0.17f, 0.13f, 0.21f);
+        }
+    }
+
+    if (nBirds == 0 && nBats == 0) {
+        return;
+    }
+
+    next_view(sScene.scene.buffer, 0, 0, sSceneWidth, sSceneHeight, BGFX_CLEAR_NONE, 0);
+    sViewportChanged = true;
+    const uint64_t wildlifeState = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_WRITE_Z
+        | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_CULL_CW | BGFX_STATE_MSAA;
+    submit_vista_mesh_state(VISTA_MESH_BIRD, birds, nBirds, u, wildlifeState);
+    submit_vista_mesh_state(VISTA_MESH_BAT,  bats,  nBats,  u, wildlifeState);
 }

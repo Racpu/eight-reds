@@ -352,6 +352,18 @@ static void update_atmosphere_extras(const struct SceneDay *day) {
                 gSceneEffects.vista_biome = gCurrAreaIndex == 1 ? 5 : 0;
                 gSceneEffects.vista_level = gCurrAreaIndex == 1 ? 9 : 0;
                 break;
+            case LEVEL_BBH:
+                gSceneEffects.vista_biome = 0;
+                gSceneEffects.vista_level = gCurrAreaIndex == 1 ? 10 : 0;
+                break;
+            case LEVEL_CASTLE_COURTYARD:
+                gSceneEffects.vista_biome = 0;
+                gSceneEffects.vista_level = 11;
+                break;
+            case LEVEL_JRB:
+                gSceneEffects.vista_biome = 0;
+                gSceneEffects.vista_level = gCurrAreaIndex == 1 ? 12 : 0;
+                break;
             default:
                 gSceneEffects.vista_biome = 0;
                 break;

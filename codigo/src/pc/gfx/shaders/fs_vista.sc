@@ -56,6 +56,91 @@ void main()
 	float clip_lp    = u_vista[6].y;
 	float shore_mist = u_vista[6].z;
 	float has_3d_sea = u_vista[6].w;
+
+	// === LIVING 3D WILDLIFE: DAYTIME BIRDS (kind == 12) & NOCTURNAL BATS (kind == 13) ===
+	// Rendered into the main SM64 3D scene buffer (pre-DAY_LIGHT, alpha=0.0 caster mark),
+	// so fs_final.sc automatically applies exact DAY_LIGHT, level haze, MSAA & Photo Mode DoF!
+	if (kind == 12 || kind == 13)
+	{
+		vec3 ray_w = normalize(world - CAMERA);
+		vec3 view_w = -ray_w;
+		vec3 key_w = normalize(SUN + vec3(0.0, 1e-4, 0.0));
+		float ndl_w = saturate(dot(n, key_w));
+		float wrap_w = mix(0.32 + 0.68 * ndl_w, 0.62 + 0.38 * ndl_w, storm);
+		float hemi_w = 0.5 + 0.5 * n.y;
+		float rim_w = pow(1.0 - saturate(abs(dot(n, view_w))), 2.6);
+
+		if (kind == 12)
+		{
+			// 3D Bird: streamlined plumage (doves, seagulls, songbirds, alpine birds & desert hawks)
+			vec3 col_b = primary;
+			if (part == 0)
+			{
+				// Soft lighter belly underneath + tiny crisp dark eyes on sides of head
+				vec3 belly = mix(vec3(0.95, 0.94, 0.90), primary, 0.25);
+				col_b = mix(primary, belly, smoothstep(0.12, -0.48, n.y));
+				if (lp.z > 0.44 && lp.z < 0.56 && lp.y > 0.02 && lp.y < 0.14 && abs(lp.x) > 0.065)
+				{
+					col_b = vec3(0.05, 0.05, 0.06);
+				}
+			}
+			else if (part == 1)
+			{
+				// Warm golden-amber pointed beak
+				col_b = vec3(0.94, 0.66, 0.16);
+			}
+			else if (part == 2)
+			{
+				// Feathered fan tail with subtle tip accent
+				float tip = smoothstep(-0.68, -1.04, lp.z);
+				col_b = mix(primary, accent, tip * 0.72);
+			}
+			else
+			{
+				// Swept 3D airfoil wings: primary inner feathers blending to crisp accent primary tips!
+				float span_t = smoothstep(0.84, 1.48, abs(lp.x));
+				float under_wing = smoothstep(0.08, -0.35, n.y);
+				vec3 top_wing = mix(primary, accent, span_t * 0.88);
+				vec3 bot_wing = mix(mix(primary, vec3(0.94, 0.94, 0.92), 0.42), accent * 0.85, span_t * 0.78);
+				col_b = mix(top_wing, bot_wing, under_wing);
+			}
+
+			// Natural pre-DAY_LIGHT sky/ground hemisphere fill + crisp sunlit feather rim glow
+			vec3 amb_b = mix(vec3(0.42, 0.46, 0.54), vec3(0.68, 0.74, 0.84), hemi_w) * mix(0.62, 0.82, storm);
+			float dir_b = 0.72 * wrap_w * (0.40 + 0.60 * SHADE) * (1.0 - 0.70 * storm);
+			vec3 lit_b = col_b * (amb_b + vec3_splat(dir_b));
+			// Translucent sunlit feather edge gleam (makes bright doves & seagulls pop cleanly against the sky!)
+			lit_b += mix(vec3(1.0, 0.98, 0.92), vec3(1.0, 0.84, 0.62), warm) * rim_w * 0.22 * (1.0 - 0.75 * storm);
+			gl_FragColor = vec4(saturate(lit_b), 0.0);
+			return;
+		}
+		else
+		{
+			// 3D Nocturnal Bat: velvety dark fur, pointed ears & moonlit scalloped leathery wings!
+			vec3 col_bat = primary;
+			if (part == 1)
+			{
+				// Subtle dark plum-grey inner ear tint
+				col_bat = mix(primary, accent * 1.15, 0.45);
+			}
+			else if (part == 2)
+			{
+				// Scalloped leathery wing membrane with subtle finger-rib shading & backlit moonlight sheen
+				float rib = 0.86 + 0.14 * abs(sin(abs(lp.x) * 8.5));
+				col_bat = accent * rib;
+			}
+
+			vec3 amb_bat = mix(vec3(0.32, 0.34, 0.46), vec3(0.54, 0.58, 0.76), hemi_w);
+			float dir_bat = 0.64 * wrap_w * (1.0 - 0.55 * storm);
+			vec3 lit_bat = col_bat * (amb_bat + vec3_splat(dir_bat));
+			// Cool silver-indigo moonlight rim so bats remain crisp, legible silhouettes against night sky & BBH mist!
+			float moon_back = 0.45 + 0.55 * saturate(dot(ray_w, key_w) * 0.5 + 0.5);
+			lit_bat += vec3(0.36, 0.46, 0.72) * rim_w * moon_back * (part == 2 ? 0.52 : 0.30);
+			gl_FragColor = vec4(saturate(lit_bat), 0.0);
+			return;
+		}
+	}
+
 	vec3 v_cam       = seen(world - CAMERA);
 	float sky_lp     = sea_or_ctr + v_cam.y / (max(v_cam.z, 1.0) * TAN_HALF_FOV);
 	if (has_3d_sea < 0.5 && sky_lp < clip_lp)

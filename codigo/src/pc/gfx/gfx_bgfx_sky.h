@@ -328,7 +328,7 @@ static void draw_lamps(const struct Target *from) {
     const bool sunny_day = scene->open_sky && !scene->underwater && (!day->active || day->night < 0.25f) && scene->wetness < 0.15f && scene->snow <= 0.0f;
     const float butterfly_vis = (sunny_day && scene->particles.visible && scene->particles.leaves > 0.15f)
         ? fminf(1.0f, scene->particles.leaves * 1.4f) * (1.0f - scene->wetness * 6.0f) * (day->active ? 1.0f - day->night * 4.0f : 1.0f) : 0.0f;
-    const float seagull_vis = (sunny_day && configParticles > 0 && scene->clouds < 0.65f)
+    const float seagull_vis = (!sVista.ready && sunny_day && configParticles > 0 && scene->clouds < 0.65f)
         ? (1.0f - scene->clouds) * (day->active ? 1.0f - day->night * 4.0f : 1.0f) : 0.0f;
     if (!scene->valid || (!has_night && !has_local && !has_castle_dust && butterfly_vis <= 0.01f && seagull_vis <= 0.01f)) {
         return;
