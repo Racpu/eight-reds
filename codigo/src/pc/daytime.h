@@ -7,5 +7,7 @@ void daytime_update(void);
 void daytime_tint_haze(void);
 // Refreshes god rays, castle skylight and heat haze once weather & open_sky are known
 void daytime_update_atmosphere(void);
+// Returns current 24-hour game clock (hour 0..23, minute 0..59) for outdoor HUD display
+void daytime_get_clock_hm(s32 *outHour, s32 *outMin);
 
 #endif

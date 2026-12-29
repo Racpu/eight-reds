@@ -43,13 +43,14 @@ void main()
 
 	if (part >= 10)
 	{
-		// === SCULPTED 3D ROCKS, PEBBLE CLUSTERS, STEPPING SLABS & ICE CRYSTALS ===
+		// === SCULPTED 3D ANGULAR BOULDERS, STEPPING SLABS, MULTI-COLOR PEBBLES & ICE CRYSTALS ===
 		bool is_desert = (MEADOW > 22.5 && MEADOW < 23.5);
 		bool is_snow = (MEADOW > 23.5 && MEADOW < 24.5);
 		bool is_mountain = (MEADOW > 24.5);
-		int rock_style = is_snow   ? (sub_rnd < 0.34 ? 3 : sub_rnd < 0.70 ? 0 : 1)
-		               : is_desert ? (sub_rnd < 0.56 ? 0 : 1)
-		               : (sub_rnd < 0.44 ? 0 : sub_rnd < 0.74 ? 1 : 2);
+		// Snow levels feature gleaming ice crystal clusters & rare frost-mantled flat ledges (no dark grey blobs!)
+		int rock_style = is_snow   ? (sub_rnd < 0.72 ? 3 : 2)
+		               : is_desert ? (sub_rnd < 0.45 ? 0 : sub_rnd < 0.78 ? 2 : 1)
+		               : (sub_rnd < 0.36 ? 0 : sub_rnd < 0.68 ? 2 : 1);
 
 		vec3 rx_dir = normalize(cross(up, vec3(0.0, 0.0, 1.0)) + vec3(0.001, 0.0, 0.0));
 		vec3 rz_dir = cross(rx_dir, up);
@@ -59,123 +60,142 @@ void main()
 		vec3 basis_z = -rx_dir * sa + rz_dir * ca;
 
 		vec3 lp = a_position.xyz;
-		vec3 center = part == 10 ? vec3(0.00, 0.42, 0.00)
-		            : part == 11 ? vec3(0.62, 0.28, 0.26)
-		            : vec3(-0.56, 0.18, 0.42);
+		vec3 center = part == 10 ? vec3(0.00, 0.34, 0.00)
+		            : part == 11 ? vec3(0.68, 0.22, 0.24)
+		            : vec3(-0.60, 0.14, 0.44);
 		vec3 rel = lp - center;
 		vec3 rn = normalize(rel + vec3(0.0, 1e-4, 0.0));
 
-		float crag = 1.0 + 0.16 * sin(rn.x * 5.0 + r0 * 6.28) * cos(rn.z * 4.0 - r2 * 6.28)
-		                 + 0.10 * sin(rn.y * 6.0 + r3 * 6.28);
-		float size_r = (0.78 + 0.54 * r0) * grown;
-		float rad_xz = 30.0 * size_r;
-		float h_y = 26.0 * size_r;
+		float crag = 1.0 + 0.22 * sin(rn.x * 5.2 + r0 * 6.28) * cos(rn.z * 4.4 - r2 * 6.28)
+		                 + 0.12 * sin(rn.y * 6.5 + r3 * 6.28);
+		float size_r = (0.76 + 0.56 * r0) * grown;
+		float rad_xz = 32.0 * size_r;
+		float h_y = 22.0 * size_r;
 
 		if (rock_style == 0)
 		{
-			lp = center + rel * crag;
-			if (part == 12 && r2 < 0.45)
+			// Angular grounded outcrop boulder with crisp bevelled top
+			vec3 ang = rel * crag;
+			ang.y = clamp(ang.y, -0.42, 0.42) * 0.92;
+			lp = center + ang;
+			if (part == 12 && r2 < 0.42)
 			{
-				lp = center * 0.2;
+				lp = center * 0.15;
 			}
-			rad_xz = 31.0 * size_r;
-			h_y = 28.0 * size_r;
+			rad_xz = 35.0 * size_r;
+			h_y = 24.0 * size_r;
 		}
 		else if (rock_style == 1)
 		{
-			vec3 spread = part == 10 ? vec3(0.0, 0.0, 0.0)
-			            : part == 11 ? vec3(0.24, 0.02, 0.16)
-			            : vec3(-0.22, 0.04, 0.20);
-			lp = (center + spread) + rel * vec3(0.92, 0.78, 0.92);
-			rad_xz = 28.0 * size_r;
-			h_y = 22.0 * size_r;
+			// Low flat multi-colored river-pebble & cobble cluster seated deeply in turf/sand
+			vec3 spread = part == 10 ? vec3(0.0, -0.04, 0.0)
+			            : part == 11 ? vec3(0.28, -0.02, 0.18)
+			            : vec3(-0.26, 0.00, 0.22);
+			lp = (center + spread) + rel * vec3(1.06, 0.62, 0.94);
+			rad_xz = 29.0 * size_r;
+			h_y = 18.0 * size_r;
 		}
 		else if (rock_style == 2)
 		{
+			// Wide stratified stepping slab / shelf stone hugging the ground
 			vec3 flat_rel = rel;
-			flat_rel.y = clamp(flat_rel.y, -0.45, 0.26) * 0.92;
-			lp = vec3(center.x * 0.85, center.y * 0.62, center.z * 0.85) + flat_rel * (0.95 + 0.14 * crag);
+			flat_rel.y = clamp(flat_rel.y, -0.38, 0.20) * 0.85;
+			lp = vec3(center.x * 0.90, center.y * 0.52, center.z * 0.90) + flat_rel * (1.02 + 0.16 * crag);
 			if (part == 12)
 			{
-				lp = vec3(-0.78, 0.16, 0.45) + rel * vec3(0.85, 0.55, 0.85);
+				lp = vec3(-0.82, 0.12, 0.48) + rel * vec3(0.92, 0.44, 0.88);
 			}
-			rad_xz = 39.0 * size_r;
-			h_y = 20.0 * size_r;
+			rad_xz = (is_snow ? 34.0 : 42.0) * size_r;
+			h_y = (is_snow ? 14.0 : 17.0) * size_r;
 		}
 		else
 		{
+			// Faceted glacier ice crystal cluster (translucent sky-cyan to frost-white tips)
 			vec3 tilt_c = part == 10 ? vec3(0.0, 0.0, 0.0)
-			            : part == 11 ? vec3(0.32, 0.0, 0.16)
-			            : vec3(-0.28, 0.0, 0.24);
-			float tip_pinch = saturate(1.15 - max(rn.y, 0.0) * 0.65);
-			vec3 spire = vec3(rel.x * 0.52 * tip_pinch, rel.y * 1.45, rel.z * 0.52 * tip_pinch);
+			            : part == 11 ? vec3(0.36, 0.0, 0.18)
+			            : vec3(-0.32, 0.0, 0.26);
+			float tip_pinch = saturate(1.12 - max(rn.y, 0.0) * 0.72);
+			vec3 spire = vec3(rel.x * 0.48 * tip_pinch, rel.y * 1.50, rel.z * 0.48 * tip_pinch);
 			spire.xz += tilt_c.xz * max(rel.y + 0.3, 0.0);
-			lp = vec3(center.x * 0.75, center.y * 1.15, center.z * 0.75) + spire;
-			rad_xz = 22.0 * size_r;
-			h_y = 36.0 * size_r;
+			lp = vec3(center.x * 0.72, center.y * 1.18, center.z * 0.72) + spire;
+			rad_xz = 21.0 * size_r;
+			h_y = 34.0 * size_r;
 		}
 
-		vec3 world_off = basis_x * (lp.x * rad_xz) + up * (lp.y * h_y - 3.5 * grown) + basis_z * (lp.z * rad_xz);
+		vec3 world_off = basis_x * (lp.x * rad_xz) + up * (lp.y * h_y - 4.8 * grown) + basis_z * (lp.z * rad_xz);
 		at = p + world_off;
 
-		vec3 wn = normalize(basis_x * rn.x + up * (rn.y * (rock_style == 2 ? 1.5 : 1.0)) + basis_z * rn.z);
-		float ndl = 0.44 + 0.56 * saturate(dot(wn, SUN));
-		float top_face = smoothstep(0.28, 0.78, dot(wn, up));
+		vec3 wn = normalize(basis_x * rn.x + up * (rn.y * (rock_style == 2 ? 1.65 : 1.15)) + basis_z * rn.z);
+		float ndl = 0.46 + 0.54 * saturate(dot(wn, SUN));
+		float top_face = smoothstep(0.24, 0.74, dot(wn, up));
 
 		if (rock_style == 3)
 		{
-			vec3 ice_deep = vec3(0.38, 0.70, 0.94);
-			vec3 ice_tip = vec3(0.90, 0.98, 1.00);
-			float glint = pow(saturate(dot(wn, normalize(SUN + normalize(CAMERA - at)))), 26.0);
-			color = mix(ice_deep, ice_tip, saturate(lp.y * 0.85) * 0.75 + 0.25 * ndl) + vec3_splat(glint * 0.60);
+			// Diverse glacier crystal tones: aquamarine, ice-sapphire, and sparkling frost-white
+			vec3 ice_a = vec3(0.42, 0.76, 0.98);
+			vec3 ice_b = vec3(0.56, 0.86, 0.96);
+			vec3 ice_c = vec3(0.48, 0.68, 0.96);
+			vec3 ice_deep = r3 < 0.45 ? mix(ice_a, ice_b, r2) : mix(ice_a, ice_c, r2);
+			vec3 ice_tip = vec3(0.92, 0.99, 1.00);
+			float glint = pow(saturate(dot(wn, normalize(SUN + normalize(CAMERA - at)))), 22.0);
+			color = mix(ice_deep, ice_tip, saturate(lp.y * 0.82) * 0.72 + 0.28 * ndl) + vec3_splat(glint * 0.65);
 		}
 		else
 		{
-			float geo_n = noise3(vec3(p.x / 850.0, 2.0, p.z / 850.0));
+			float geo_n = noise3(vec3(p.x / 680.0, 2.0, p.z / 680.0));
+			float part_pick = fract(r3 + (part == 10 ? 0.0 : part == 11 ? 0.37 : 0.71));
 			vec3 stone_base;
 			vec3 top_accent;
 			if (is_desert)
 			{
-				vec3 ochre = vec3(0.80, 0.54, 0.28);
-				vec3 terra = vec3(0.74, 0.42, 0.24);
-				vec3 pale_sand = vec3(0.88, 0.74, 0.50);
-				stone_base = mix(mix(ochre, terra, smoothstep(0.25, 0.75, geo_n)), pale_sand, rock_style == 1 ? 0.52 : 0.22 * r3);
-				stone_base *= 0.88 + 0.22 * sin(lp.y * 14.0 + r1 * 6.28);
-				top_accent = vec3(0.88, 0.76, 0.56);
+				vec3 ochre = vec3(0.84, 0.56, 0.28);
+				vec3 terra = vec3(0.76, 0.38, 0.22);
+				vec3 cream_sand = vec3(0.90, 0.78, 0.54);
+				vec3 rose_sand = vec3(0.82, 0.50, 0.36);
+				stone_base = part_pick < 0.30 ? mix(ochre, cream_sand, r2)
+				           : part_pick < 0.62 ? mix(terra, rose_sand, r2)
+				           : mix(ochre, terra, smoothstep(0.20, 0.80, geo_n));
+				stone_base *= 0.88 + 0.22 * sin(lp.y * 16.0 + r1 * 6.28);
+				top_accent = vec3(0.92, 0.82, 0.60);
 			}
 			else if (is_snow)
 			{
-				vec3 dark_slate = vec3(0.28, 0.34, 0.44);
-				vec3 frost_grey = vec3(0.48, 0.56, 0.66);
-				stone_base = mix(dark_slate, frost_grey, 0.35 * r3 + (rock_style == 1 ? 0.30 : 0.0));
-				top_accent = vec3(0.93, 0.97, 1.00);
+				// Bright frost-blue & pale alpine quartz outcrops heavily dusted with snow (blends softly into snowfields!)
+				vec3 alpine_ice = vec3(0.68, 0.78, 0.90);
+				vec3 pale_quartz = vec3(0.80, 0.85, 0.92);
+				vec3 soft_slate = vec3(0.58, 0.68, 0.80);
+				stone_base = part_pick < 0.45 ? mix(alpine_ice, pale_quartz, r2) : mix(soft_slate, alpine_ice, r2);
+				top_accent = vec3(0.95, 0.98, 1.00);
 			}
 			else
 			{
-				vec3 cool_slate = vec3(0.44, 0.48, 0.53);
-				vec3 warm_granite = vec3(0.60, 0.54, 0.46);
-				vec3 pale_lime = vec3(0.68, 0.66, 0.60);
-				stone_base = geo_n < 0.38 ? mix(cool_slate, warm_granite, r3)
-				           : geo_n < 0.72 ? mix(warm_granite, pale_lime, r3)
-				           : mix(cool_slate, pale_lime, r3);
+				// Rich natural multi-mineral palette: sandstone ochre, warm terracotta, cream limestone, warm brown granite & mossy blue-stone
+				vec3 sandstone   = vec3(0.78, 0.62, 0.40);
+				vec3 terracotta  = vec3(0.70, 0.46, 0.34);
+				vec3 limestone   = vec3(0.82, 0.77, 0.66);
+				vec3 river_brown = vec3(0.60, 0.50, 0.40);
+				vec3 sage_stone  = vec3(0.50, 0.58, 0.52);
+				stone_base = part_pick < 0.24 ? mix(sandstone, limestone, r2)
+				           : part_pick < 0.46 ? mix(terracotta, sandstone, r2)
+				           : part_pick < 0.68 ? mix(river_brown, sandstone, r2)
+				           : part_pick < 0.86 ? mix(limestone, river_brown, geo_n)
+				           : mix(sage_stone, limestone, r2);
 				if (is_mountain)
 				{
-					stone_base = mix(stone_base, vec3(0.56, 0.48, 0.40), 0.35);
+					vec3 canyon_red = vec3(0.68, 0.42, 0.30);
+					vec3 highland_tan = vec3(0.74, 0.60, 0.42);
+					stone_base = mix(stone_base, mix(canyon_red, highland_tan, geo_n), 0.42);
 				}
-				if (rock_style == 1)
-				{
-					stone_base *= part == 10 ? vec3(0.96, 0.98, 1.04)
-					            : part == 11 ? vec3(1.08, 1.00, 0.90)
-					            : vec3(0.86, 0.88, 0.92);
-				}
-				top_accent = is_mountain ? vec3(0.28, 0.42, 0.16) : vec3(0.24, 0.48, 0.14);
+				// Subtle mineral banding & per-stone contrast inside clusters
+				stone_base *= 0.92 + 0.14 * sin(lp.y * 12.0 + r1 * 6.28);
+				top_accent = is_mountain ? vec3(0.32, 0.50, 0.18) : vec3(0.24, 0.54, 0.16);
 			}
-			float accent_amt = is_snow   ? top_face * 0.90
-			                 : is_desert ? top_face * 0.32
-			                 : top_face * (rock_style == 1 ? 0.14 : 0.48 * smoothstep(0.22, 0.82, r2));
+			float accent_amt = is_snow   ? (0.48 + 0.48 * top_face)
+			                 : is_desert ? top_face * 0.34
+			                 : top_face * (rock_style == 1 ? 0.16 : 0.52 * smoothstep(0.18, 0.78, r2));
 			color = mix(stone_base, top_accent, accent_amt) * ndl;
-			color *= mix(0.68, 1.05, saturate(lp.y * 1.4));
-			color *= mix(vec3(1.04, 0.98, 0.90), vec3(0.92, 0.98, 1.08), top_face * 0.38 * OPEN_SKY);
+			color *= mix(0.74, 1.06, saturate(lp.y * 1.45));
+			color *= mix(vec3(1.05, 0.98, 0.89), vec3(0.92, 0.98, 1.08), top_face * 0.36 * OPEN_SKY);
 		}
 	}
 	else

@@ -256,6 +256,20 @@ static const struct UiTranslation sUiTable[] = {
         "Mostra le Red Coins raccolte nel livello",
         "Zeigt gesammelte Red Coins im Level"
     } },
+    { "Clock and weather HUD", {
+        "Relógio e clima no HUD",
+        "Reloj y clima en el HUD",
+        "Horloge et météo HUD",
+        "Orologio e meteo HUD",
+        "Uhr und Wetter im HUD"
+    } },
+    { "Shows time of day and weather icon outdoors", {
+        "Mostra a hora do dia e o ícone do clima no exterior",
+        "Muestra la hora del día y el icono del clima en exteriores",
+        "Affiche l'heure et l'icône météo en extérieur",
+        "Mostra ora del giorno e icona meteo all'aperto",
+        "Zeigt Tageszeit und Wettersymbol im Freien"
+    } },
     { "Speedrun timer", { "Cronómetro speedrun", "Cronómetro speedrun", "Chrono speedrun", "Timer speedrun", "Speedrun-Timer" } },
     { "Shows a live timer during play", { "Mostra um cronómetro ao vivo ao jogar", "Muestra un cronómetro al jugar", "Affiche un chronomètre en jeu", "Mostra un cronometro durante il gioco", "Zeigt eine Live-Stoppuhr beim Spielen" } },
     { "Menu at start", { "Menu ao iniciar", "Menú al iniciar", "Menu au démarrage", "Menu all'avvio", "Startmenü zeigen" } },

@@ -1884,19 +1884,19 @@ static void wildlife_init_level_perches(const struct SceneEffects *scene, int lv
     sWildlifeDustCursor = 0;
 
     if (lvl == 1) {
-        // === CASTLE GROUNDS: FACADE, PILLARS, BRIDGE, COURTYARD, FRONT & FAR BACK GARDENS ===
+        // === CASTLE GROUNDS: BRIDGE PILLARS, REAL CASTLE ROOFTOPS, COURTYARD & GARDENS ===
         static const float castleFacade[6][4] = {
             {  -500.0f,  964.0f,  -262.0f,  0.35f }, // Left bridge entrance stone pillar
             {   502.0f,  964.0f,  -258.0f, -0.35f }, // Right bridge entrance stone pillar
-            {  -520.0f, 1692.0f, -2135.0f,  0.15f }, // Castle front balcony ledge (left)
-            {   520.0f, 1692.0f, -2135.0f, -0.15f }, // Castle front balcony ledge (right)
-            { -1850.0f, 2339.0f, -2600.0f,  0.22f }, // Upper front left cornice
-            {  1850.0f, 2339.0f, -2600.0f, -0.22f }, // Upper front right cornice
+            { -1540.0f, 3174.0f, -4410.0f,  0.45f }, // Castle upper roof (west flat terrace)
+            {  1240.0f, 3174.0f, -3890.0f, -0.30f }, // Castle upper roof (front-east flat terrace)
+            {  -920.0f, 3174.0f, -5280.0f,  0.25f }, // Castle upper roof (central-west near Yoshi)
+            {  1540.0f, 3174.0f, -4750.0f, -0.55f }, // Castle upper roof (east flat terrace)
         };
         for (int k = 0; k < 6; k++) {
             uint32_t sd = 1001u + (uint32_t) k * 37u;
             float pr[3], ac[3];
-            int v = wildlife_biome_palette(1, (k < 2) ? 0 : (k == 2 || k == 3) ? 5 : k, pr, ac);
+            int v = wildlife_biome_palette(1, (k < 2) ? 0 : k, pr, ac);
             wildlife_add_perch(castleFacade[k][0], castleFacade[k][1], castleFacade[k][2], castleFacade[k][3],
                                54.0f, 0, false, true, false, v,
                                pr[0], pr[1], pr[2], ac[0], ac[1], ac[2], sd);

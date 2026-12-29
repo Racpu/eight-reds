@@ -35,9 +35,10 @@ static struct Shape new_shape(const float (*vertices)[4], int num_vertices, cons
                             bgfx_create_index_buffer(bgfx_copy(indices, num_indices * sizeof(*indices)), BGFX_BUFFER_NONE), num_indices };
 }
 
-// Appends a closed 12-vertex, 20-triangle 3D icosahedron puff/boulder to a procedural prop mesh
-static void add_ico_puff(float (*verts)[4], int *nv, uint16_t *idx, int *ni,
-                         float cx, float cy, float cz, float rx, float ry, float rz, float part) {
+// Appends a sculpted angular boulder/stone with faceted ridges and a flattened seated base
+static void add_rock_chunk(float (*verts)[4], int *nv, uint16_t *idx, int *ni,
+                           float cx, float cy, float cz, float rx, float ry, float rz,
+                           float seed, float part) {
     static const float raw[12][3] = {
         { -0.525731f,  0.850651f,  0.000000f }, {  0.525731f,  0.850651f,  0.000000f },
         { -0.525731f, -0.850651f,  0.000000f }, {  0.525731f, -0.850651f,  0.000000f },
@@ -54,9 +55,14 @@ static void add_ico_puff(float (*verts)[4], int *nv, uint16_t *idx, int *ni,
     };
     const uint16_t base = (uint16_t) *nv;
     for (int i = 0; i < 12; i++) {
-        verts[*nv][0] = cx + raw[i][0] * rx;
-        verts[*nv][1] = cy + raw[i][1] * ry;
-        verts[*nv][2] = cz + raw[i][2] * rz;
+        float vx = raw[i][0], vy = raw[i][1], vz = raw[i][2];
+        // Sculpted angular fracture & broad seated skirt (less spherical, more natural rock)
+        float facet = 0.84f + 0.24f * sinf((float) i * 2.17f + seed) + 0.14f * cosf((float) i * 3.71f - seed * 1.3f);
+        float skirt = vy < 0.0f ? 1.16f : (1.0f - 0.18f * vy);
+        float fy = vy < -0.35f ? (-0.35f + (vy + 0.35f) * 0.45f) : (vy > 0.55f ? (0.55f + (vy - 0.55f) * 0.62f) : vy);
+        verts[*nv][0] = cx + vx * rx * facet * skirt;
+        verts[*nv][1] = cy + fy * ry * (0.88f + 0.18f * facet);
+        verts[*nv][2] = cz + vz * rz * facet * skirt;
         verts[*nv][3] = part;
         (*nv)++;
     }
@@ -102,14 +108,14 @@ static void init_grass(enum Renderer renderer) {
     }
     sPlants.flower = new_shape(vertices, FLOWER_VERTICES, indices, FLOWER_INDICES);
 
-    // Sculpted 3D closed multi-stone boulder & river-pebble cluster mesh (3 faceted stones, grounded below y=0)
+    // Sculpted 3D angular multi-stone boulder, stepping-slab & pebble cluster mesh (3 faceted stones, deeply seated)
     {
         float rv[3 * 12][4];
         uint16_t ri[3 * 60];
         int nv = 0, ni = 0;
-        add_ico_puff(rv, &nv, ri, &ni,  0.00f, 0.42f,  0.00f, 0.68f, 0.54f, 0.62f, 10.0f);
-        add_ico_puff(rv, &nv, ri, &ni,  0.62f, 0.28f,  0.26f, 0.44f, 0.36f, 0.40f, 11.0f);
-        add_ico_puff(rv, &nv, ri, &ni, -0.56f, 0.18f,  0.42f, 0.30f, 0.24f, 0.28f, 12.0f);
+        add_rock_chunk(rv, &nv, ri, &ni,  0.00f, 0.34f,  0.00f, 0.74f, 0.48f, 0.66f, 0.7f, 10.0f);
+        add_rock_chunk(rv, &nv, ri, &ni,  0.68f, 0.22f,  0.24f, 0.48f, 0.32f, 0.42f, 2.9f, 11.0f);
+        add_rock_chunk(rv, &nv, ri, &ni, -0.60f, 0.14f,  0.44f, 0.34f, 0.22f, 0.30f, 5.1f, 12.0f);
         sPlants.rock = new_shape(rv, nv, ri, ni);
     }
 

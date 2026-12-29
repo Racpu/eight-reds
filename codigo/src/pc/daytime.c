@@ -418,6 +418,38 @@ void daytime_update_atmosphere(void) {
     update_atmosphere_extras(&gSceneEffects.day);
 }
 
+void daytime_get_clock_hm(s32 *outHour, s32 *outMin) {
+    // Map sTime (0..1) smoothly onto an intuitive 24-hour clock matching sun/sunset/midnight/dawn phases
+    static const f32 kTime[8] = { 0.000f, 0.187f, 0.322f, 0.570f, 0.655f, 0.715f, 0.845f, 1.000f };
+    static const f32 kHour[8] = {  6.50f, 10.00f, 13.00f, 17.00f, 19.00f, 20.50f, 24.00f, 30.50f };
+    f32 t = configDaytime == 2 ? TIME_SUNSET : configDaytime == 3 ? TIME_NIGHT : sTime;
+    if (t < 0.0f) {
+        t = 0.0f;
+    } else if (t > 1.0f) {
+        t = 1.0f;
+    }
+    f32 h = 12.0f;
+    for (s32 i = 0; i < 7; i++) {
+        if (t <= kTime[i + 1] || i == 6) {
+            f32 frac = (t - kTime[i]) / (kTime[i + 1] - kTime[i]);
+            if (frac < 0.0f) frac = 0.0f;
+            if (frac > 1.0f) frac = 1.0f;
+            h = kHour[i] + (kHour[i + 1] - kHour[i]) * frac;
+            break;
+        }
+    }
+    s32 totalMins = ((s32) (h * 60.0f + 0.5f)) % (24 * 60);
+    if (totalMins < 0) {
+        totalMins += 24 * 60;
+    }
+    if (outHour != NULL) {
+        *outHour = totalMins / 60;
+    }
+    if (outMin != NULL) {
+        *outMin = totalMins % 60;
+    }
+}
+
 void daytime_update(void) {
     struct SceneDay *day = &gSceneEffects.day;
     // The story begins and ends by day

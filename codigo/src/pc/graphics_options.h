@@ -40,6 +40,7 @@ extern bool configNoGameOver;               // Lives never drop below 1
 extern bool configWallSlide;                // Gentle wall-slide for easier wall kicks
 extern bool configSpeedrunTimer;            // Live MM:SS.cc timer on screen
 extern bool configRedCoinsHud;              // Show collected red coins (x/8) on HUD during play
+extern bool configWeatherHud;               // Show compact outdoor time-of-day clock and weather icon on HUD
 extern bool configCheatMoonJump;            // Hold Jump in midair to rise smoothly
 extern bool configCheatGodMode;             // Infinite health and underwater air
 extern bool configCheatSuperSpeed;          // Faster running and swimming

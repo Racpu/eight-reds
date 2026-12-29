@@ -470,8 +470,8 @@ size_t grass_keep_rocks(size_t count, bool castle_grounds, bool sparse_biome) {
         float patch = 0.5f + 0.5f * (0.60f * sinf(x * 0.0052f - 2.1f) * cosf(z * 0.0044f + 1.8f)
                                      + 0.40f * cosf((x - z) * 0.0092f - 0.6f));
         float chance = sparse_biome
-            ? (patch > 0.48f ? 0.075f + 0.22f * (patch - 0.48f) / 0.52f : 0.034f)
-            : (patch > 0.52f ? 0.065f + 0.20f * (patch - 0.52f) / 0.48f : 0.028f);
+            ? (patch > 0.56f ? 0.042f + 0.14f * (patch - 0.56f) / 0.44f : 0.016f)
+            : (patch > 0.54f ? 0.058f + 0.18f * (patch - 0.54f) / 0.46f : 0.024f);
         if (castle_grounds) {
             for (int k = 0; k < NUM_CASTLE_POOLS; k++) {
                 float dx = x - pools[k][0], dz = z - pools[k][1];
