@@ -395,6 +395,13 @@ index a42849a..ce03d94 100644
 +#include "pc/particles.h"
 +#define FAR_SPAWN configFarView
 +#endif
+diff --git a/src/game/behaviors/bub.inc.c b/src/game/behaviors/bub.inc.c
+index e8e6309..2c8d9cb 100644
+--- a/src/game/behaviors/bub.inc.c
++++ b/src/game/behaviors/bub.inc.c
+@@ -11 +11 @@ void bub_spawner_act_0(void) {
+-    if (o->oDistanceToMario < 1500.0f) {
++    if (o->oDistanceToMario < (FAR_SPAWN ? 9000.0f : 1500.0f)) {
 diff --git a/src/game/behaviors/butterfly.inc.c b/src/game/behaviors/butterfly.inc.c
 index 2b530d8..7329ded 100644
 --- a/src/game/behaviors/butterfly.inc.c
@@ -435,8 +442,19 @@ index 2b530d8..7329ded 100644
 +        return;
 +    }
 +#endif
+diff --git a/src/game/behaviors/chain_chomp.inc.c b/src/game/behaviors/chain_chomp.inc.c
+index 57afa83..41d7c6d 100644
+--- a/src/game/behaviors/chain_chomp.inc.c
++++ b/src/game/behaviors/chain_chomp.inc.c
+@@ -53 +53 @@ static void chain_chomp_act_uninitialized(void) {
+-    if (o->oDistanceToMario < 3000.0f) {
++    if (o->oDistanceToMario < (FAR_SPAWN ? 18000.0f : 3000.0f)) {
+@@ -358 +358,2 @@ static void chain_chomp_act_move(void) {
+-    if (o->oChainChompReleaseStatus == CHAIN_CHOMP_NOT_RELEASED && o->oDistanceToMario > 4000.0f) {
++    if (o->oChainChompReleaseStatus == CHAIN_CHOMP_NOT_RELEASED
++        && o->oDistanceToMario > (FAR_SPAWN ? 19500.0f : 4000.0f)) {
 diff --git a/src/game/behaviors/coin.inc.c b/src/game/behaviors/coin.inc.c
-index ea6b84c..f0f2485 100644
+index ea6b84c..a934740 100644
 --- a/src/game/behaviors/coin.inc.c
 +++ b/src/game/behaviors/coin.inc.c
 @@ -117,0 +118,4 @@ void bhv_coin_formation_spawn_loop(void) {
@@ -452,7 +470,7 @@ index ea6b84c..f0f2485 100644
 @@ -190 +195,18 @@ void bhv_coin_formation_loop(void) {
 -                o->oAction++;
 +                o->oAction = 1;
-+            } else if (FAR_SPAWN && o->oDistanceToMario < 9000.0f) {
++            } else if (FAR_SPAWN && o->oDistanceToMario < 18000.0f) {
 +                o->oAction = 3;
 +                for (bitIndex = 0; bitIndex < 8; bitIndex++) {
 +                    if (!(o->oCoinUnkF4 & (1 << bitIndex)))
@@ -467,18 +485,25 @@ index ea6b84c..f0f2485 100644
 +                    if (!(o->oCoinUnkF4 & (1 << bitIndex)))
 +                        spawn_coin_in_formation(bitIndex, o->oBehParams2ndByte);
 +                }
-+            } else if (o->oDistanceToMario > 9500.0f || !FAR_SPAWN) {
++            } else if (o->oDistanceToMario > 19500.0f || !FAR_SPAWN) {
 +                o->oAction = 2;
+diff --git a/src/game/behaviors/fish.inc.c b/src/game/behaviors/fish.inc.c
+index 33cc602..9b4dc6d 100644
+--- a/src/game/behaviors/fish.inc.c
++++ b/src/game/behaviors/fish.inc.c
+@@ -42 +42 @@ static void fish_spawner_act_spawn(void) {
+-    if (o->oDistanceToMario < minDistToMario || gCurrLevelNum == LEVEL_SA) {
++    if (o->oDistanceToMario < (FAR_SPAWN ? 9000.0f : minDistToMario) || gCurrLevelNum == LEVEL_SA) {
 diff --git a/src/game/behaviors/goomba.inc.c b/src/game/behaviors/goomba.inc.c
-index 2dab2fe..f5aef20 100644
+index 2dab2fe..7e53e8c 100644
 --- a/src/game/behaviors/goomba.inc.c
 +++ b/src/game/behaviors/goomba.inc.c
 @@ -81 +81 @@ void bhv_goomba_triplet_spawner_update(void) {
 -        if (o->oDistanceToMario < 3000.0f) {
-+        if (o->oDistanceToMario < (FAR_SPAWN ? 7000.0f : 3000.0f)) {
++        if (o->oDistanceToMario < (FAR_SPAWN ? 18000.0f : 3000.0f)) {
 @@ -102 +102 @@ void bhv_goomba_triplet_spawner_update(void) {
 -    } else if (o->oDistanceToMario > 4000.0f) {
-+    } else if (o->oDistanceToMario > (FAR_SPAWN ? 8000.0f : 4000.0f)) {
++    } else if (o->oDistanceToMario > (FAR_SPAWN ? 19500.0f : 4000.0f)) {
 diff --git a/src/game/behaviors/piranha_plant.inc.c b/src/game/behaviors/piranha_plant.inc.c
 index 17f298d..eed9e16 100644
 --- a/src/game/behaviors/piranha_plant.inc.c
@@ -489,6 +514,16 @@ index 17f298d..eed9e16 100644
 +#else
 @@ -334,0 +338 @@ void bhv_piranha_plant_loop(void) {
 +#endif
+diff --git a/src/game/behaviors/pokey.inc.c b/src/game/behaviors/pokey.inc.c
+index df5d11f..703a712 100644
+--- a/src/game/behaviors/pokey.inc.c
++++ b/src/game/behaviors/pokey.inc.c
+@@ -154 +154 @@ static void pokey_act_uninitialized(void) {
+-    if (o->oDistanceToMario < 2000.0f) {
++    if (o->oDistanceToMario < (FAR_SPAWN ? 14000.0f : 2000.0f)) {
+@@ -188 +188 @@ static void pokey_act_wander(void) {
+-    } else if (o->oDistanceToMario > 2500.0f) {
++    } else if (o->oDistanceToMario > (FAR_SPAWN ? 15000.0f : 2500.0f)) {
 diff --git a/src/game/behaviors/sound_waterfall.inc.c b/src/game/behaviors/sound_waterfall.inc.c
 index 5763ac8..ee6b4b0 100644
 --- a/src/game/behaviors/sound_waterfall.inc.c
@@ -1839,7 +1874,7 @@ index d98ea9a..2db1834 100644
 +            }
 +#endif
 diff --git a/src/game/rendering_graph_node.c b/src/game/rendering_graph_node.c
-index 1f94b56..756814d 100644
+index 1f94b56..73bfb97 100644
 --- a/src/game/rendering_graph_node.c
 +++ b/src/game/rendering_graph_node.c
 @@ -7,0 +8 @@
@@ -2827,7 +2862,7 @@ index 1f94b56..756814d 100644
 @@ -840,0 +1633,2 @@ static void geo_process_object(struct Object *node) {
 +            mtxf_to_mtx(mtxInterpolated, gMatStackInterpolated[gMatStackIndex]);
 +            gMatStackInterpolatedFixed[gMatStackIndex] = mtxInterpolated;
-@@ -841,0 +1636,32 @@ static void geo_process_object(struct Object *node) {
+@@ -841,0 +1636,36 @@ static void geo_process_object(struct Object *node) {
 +                struct GraphNode *model = node->header.gfx.sharedChild;
 +
 +#ifndef TARGET_N64
@@ -2844,11 +2879,15 @@ index 1f94b56..756814d 100644
 +                    goto drawn;
 +                }
 +                {
-+                    // Detail that can't be seen from far away would take most of the time
++                    // Detail that can't be seen from far away would take most of the time; keep doors & far-view landmarks consistent
 +                    f32 radius = model->type == GRAPH_NODE_TYPE_CULLING_RADIUS ? ((struct GraphNodeCullingRadius *) model)->cullingRadius : 300.0f;
-+                    if (gCurGraphNodeCamFrustum == NULL || node->behavior == segmented_to_virtual(bhvMrI)
++                    f32 hdDist = configFarView ? HD_MODEL_DISTANCE * 3.5f : HD_MODEL_DISTANCE;
++                    s32 isDoor = node->behavior == segmented_to_virtual(bhvDoor)
++                                 || node->behavior == segmented_to_virtual(bhvDoorWarp)
++                                 || node->behavior == segmented_to_virtual(bhvStarDoor);
++                    if (gCurGraphNodeCamFrustum == NULL || isDoor || node->behavior == segmented_to_virtual(bhvMrI)
 +                        || is_metallic_ball_model(model)
-+                        || -gMatStack[gMatStackIndex][3][2] * tanf(gCurGraphNodeCamFrustum->fov * 0.5f * 3.14159265f / 180.0f) < radius * HD_MODEL_DISTANCE) {
++                        || -gMatStack[gMatStackIndex][3][2] * tanf(gCurGraphNodeCamFrustum->fov * 0.5f * 3.14159265f / 180.0f) < radius * hdDist) {
 +                        model = hd_models_resolve(model);
 +                    }
 +                }
@@ -2860,19 +2899,19 @@ index 1f94b56..756814d 100644
 +                    sTreasure = BODY_PART_PAINTED_METAL;
 +                }
 +#endif
-@@ -843,3 +1669,3 @@ static void geo_process_object(struct Object *node) {
+@@ -843,3 +1673,3 @@ static void geo_process_object(struct Object *node) {
 -                node->header.gfx.sharedChild->parent = &node->header.gfx.node;
 -                geo_process_node_and_siblings(node->header.gfx.sharedChild);
 -                node->header.gfx.sharedChild->parent = NULL;
 +                model->parent = &node->header.gfx.node;
 +                geo_process_node_and_siblings(model);
 +                model->parent = NULL;
-@@ -846,0 +1673,4 @@ static void geo_process_object(struct Object *node) {
+@@ -846,0 +1677,4 @@ static void geo_process_object(struct Object *node) {
 +#ifndef TARGET_N64
 +                sTreasure = BODY_PART_NONE;
 +            drawn:;
 +#endif
-@@ -850,0 +1681,9 @@ static void geo_process_object(struct Object *node) {
+@@ -850,0 +1685,9 @@ static void geo_process_object(struct Object *node) {
 +#ifndef TARGET_N64
 +            if (sFadeOpacity != 255) {
 +                geo_move_fading_object(ends);
@@ -2882,12 +2921,12 @@ index 1f94b56..756814d 100644
 +            node->header.gfx.prevThrowMatrixTimestamp = 0;
 +            node->header.gfx.prevTimestamp = 0;
 +            node->header.gfx.prevScaleTimestamp = 0;
-@@ -855,0 +1695 @@ static void geo_process_object(struct Object *node) {
+@@ -855,0 +1699 @@ static void geo_process_object(struct Object *node) {
 +        node->header.gfx.throwMatrixInterpolated = NULL;
-@@ -881,0 +1722,2 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
+@@ -881,0 +1726,2 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
 +    Mtx *mtxInterpolated = alloc_display_list(sizeof(*mtxInterpolated));
 +    Vec3f scaleInterpolated;
-@@ -896,0 +1739,8 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
+@@ -896,0 +1743,8 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
 +        if (gGlobalTimer == node->objNode->header.gfx.prevScaleTimestamp + 1) {
 +            interpolate_vectors(scaleInterpolated, node->objNode->header.gfx.prevScale, node->objNode->header.gfx.scale);
 +        } else {
@@ -2896,7 +2935,7 @@ index 1f94b56..756814d 100644
 +        vec3f_copy(node->objNode->header.gfx.prevScale, node->objNode->header.gfx.scale);
 +        node->objNode->header.gfx.prevScaleTimestamp = gGlobalTimer;
 +
-@@ -904,0 +1755,7 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
+@@ -904,0 +1759,7 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
 +        mtxf_copy(gMatStackInterpolated[gMatStackIndex + 1], (void *) gCurGraphNodeObject->throwMatrixInterpolated);
 +        gMatStackInterpolated[gMatStackIndex + 1][3][0] = gMatStackInterpolated[gMatStackIndex][3][0];
 +        gMatStackInterpolated[gMatStackIndex + 1][3][1] = gMatStackInterpolated[gMatStackIndex][3][1];
@@ -2904,28 +2943,28 @@ index 1f94b56..756814d 100644
 +        mtxf_mul(gMatStackInterpolated[gMatStackIndex + 1], mat, gMatStackInterpolated[gMatStackIndex + 1]);
 +        mtxf_scale_vec3f(gMatStackInterpolated[gMatStackIndex + 1], gMatStackInterpolated[gMatStackIndex + 1],
 +                         scaleInterpolated);
-@@ -911,0 +1769,2 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
+@@ -911,0 +1773,2 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
 +        mtxf_to_mtx(mtxInterpolated, gMatStackInterpolated[gMatStackIndex]);
 +        gMatStackInterpolatedFixed[gMatStackIndex] = mtxInterpolated;
-@@ -917,0 +1777 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
+@@ -917,0 +1781 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
 +        gGeoTempState.prevFrame = gPrevAnimFrame;
-@@ -923,0 +1784,3 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
+@@ -923,0 +1788,3 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
 +#ifndef TARGET_N64
 +        geo_process_node_and_siblings(hd_models_resolve(node->objNode->header.gfx.sharedChild));
 +#else
-@@ -924,0 +1788 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
+@@ -924,0 +1792 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
 +#endif
-@@ -931,0 +1796 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
+@@ -931,0 +1800 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
 +        gPrevAnimFrame = gGeoTempState.prevFrame;
-@@ -965,0 +1831,3 @@ void geo_process_node_and_siblings(struct GraphNode *firstNode) {
+@@ -965,0 +1835,3 @@ void geo_process_node_and_siblings(struct GraphNode *firstNode) {
 +#ifndef TARGET_N64
 +        if ((curGraphNode->flags & GRAPH_RENDER_ACTIVE) || ((curGraphNode->flags & GRAPH_RENDER_FAR) && configFarView)) {
 +#else
-@@ -966,0 +1835 @@ void geo_process_node_and_siblings(struct GraphNode *firstNode) {
+@@ -966,0 +1839 @@ void geo_process_node_and_siblings(struct GraphNode *firstNode) {
 +#endif
-@@ -1052,0 +1922 @@ void geo_process_root(struct GraphNodeRoot *node, Vp *b, Vp *c, s32 clearColor)
+@@ -1052,0 +1926 @@ void geo_process_root(struct GraphNodeRoot *node, Vp *b, Vp *c, s32 clearColor)
 +        Vp *viewportInterpolated = viewport;
-@@ -1067 +1937,6 @@ void geo_process_root(struct GraphNodeRoot *node, Vp *b, Vp *c, s32 clearColor)
+@@ -1067 +1941,6 @@ void geo_process_root(struct GraphNodeRoot *node, Vp *b, Vp *c, s32 clearColor)
 -            make_viewport_clip_rect(b);
 +            viewportInterpolated = alloc_display_list(sizeof(*viewportInterpolated));
 +            interpolate_vectors_s16(viewportInterpolated->vp.vtrans, sPrevViewport.vp.vtrans, b->vp.vtrans);
@@ -2933,9 +2972,9 @@ index 1f94b56..756814d 100644
 +
 +            sViewportPos = reserve_display_list(2);
 +            make_viewport_clip_rect(viewportInterpolated);
-@@ -1074,0 +1950 @@ void geo_process_root(struct GraphNodeRoot *node, Vp *b, Vp *c, s32 clearColor)
+@@ -1074,0 +1954 @@ void geo_process_root(struct GraphNodeRoot *node, Vp *b, Vp *c, s32 clearColor)
 +        sPrevViewport = *viewport;
-@@ -1079 +1955,5 @@ void geo_process_root(struct GraphNodeRoot *node, Vp *b, Vp *c, s32 clearColor)
+@@ -1079 +1959,5 @@ void geo_process_root(struct GraphNodeRoot *node, Vp *b, Vp *c, s32 clearColor)
 -        gSPViewport(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(viewport));
 +
 +        mtxf_identity(gMatStackInterpolated[gMatStackIndex]);

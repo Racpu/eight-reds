@@ -22,6 +22,7 @@ photo snow_02 natural 600 0.012 .3 .6 .1 snow_02 - 18 .14
 photo snow_field_aerial natural 1400 0.016 .3 .6 .1 snow_field_aerial - 20 .12
 photo white_plaster_02 natural 520 .016 .3 .6 .1
 photo bark_brown_02 uv 0 .04 .3 .6 .1
+photo stump_top uv 0 .022 0 0 0 =stump - 0 .10
 photo metal natural 260 .012 0 0 0 =metal
 photo ice natural 520 .022 0 0 0 =ice - 16 .52
 photo carpet uv 0 .012 0 0 0 =carpet - 0 .06
@@ -493,6 +494,8 @@ actors/warp_pipe/warp_pipe_side.rgba16 own .018 metal .65 .05
 actors/warp_pipe/warp_pipe_top.rgba16 own .018 metal .65 .05
 actors/wooden_signpost/wooden_signpost_front.rgba16 own .024 on wood .55
 actors/wooden_signpost/wooden_signpost_back.rgba16 own .024 on wood .55
+actors/poundable_pole/poundable_pole_side.rgba16 replace bark_brown_02 .92
+actors/poundable_pole/poundable_pole_top.rgba16 replace stump_top .95
 actors/thwomp/thwomp_surface.rgba16 own .016 on basalt .35
 actors/thwomp/thwomp_face.rgba16 own .016 on basalt .35
 actors/whomp/whomp_surface.rgba16 own .016 on rock_face .35

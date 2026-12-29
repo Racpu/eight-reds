@@ -138,10 +138,10 @@ vec3 reflection(vec3 from, vec3 dir, float water_y, float dither)
 			float hit_z = behind_z(uv);
 			vec3 hit_world = from_view(through_screen(uv) * hit_z);
 			// Ignore underwater hits (like underwater Mario or the pool floor) so they never ghost-reflect on top
-			if (hit_z < FAR_Z && hit_world.y > water_y - 4.0)
+			if (hit_z < FAR_Z && hit_world.y > water_y + 10.0)
 			{
 				vec2 edge = smoothstep(vec2_splat(0.0), vec2_splat(0.08), uv) * smoothstep(vec2_splat(0.0), vec2_splat(0.08), vec2_splat(1.0) - uv);
-				float above_fade = smoothstep(water_y - 4.0, water_y + 18.0, hit_world.y);
+				float above_fade = smoothstep(water_y + 10.0, water_y + 32.0, hit_world.y);
 				result = mix(sky, texture2DLod(s_behind, uv, 0.0).rgb, edge.x * edge.y * above_fade);
 				found = true;
 				break;
@@ -205,20 +205,23 @@ vec4 water_color(vec3 shade, vec2 tex, vec3 p, vec3 side, vec3 camera, vec2 pixe
 	float steep = falls(0.45, 0.8, abs(n.y));
 	vec2 slope = wave_slope(p, footprint);
 
-	// The ground is seen a little out of place (keep refraction gentle so underwater Mario never ghosts)
+	// The ground is seen a little out of place; never bend across underwater character silhouettes (alpha == 0) so Mario never duplicates
 	float room = min((ground_z / surface_z - 1.0) * away, 80.0);
 	vec2 bend = seen(vec3(slope.x, 0.0, slope.y)).xy * room * 0.55 / (surface_z * TAN_HALF_FOV) * vec2(0.5 / ASPECT, 0.5 * SCREEN_UP);
-	vec2 there = here + clamp(bend, vec2_splat(-0.015), vec2_splat(0.015));
+	vec2 there = here + clamp(bend, vec2_splat(-0.014), vec2_splat(0.014));
+	vec4 orig_behind = texture2DLod(s_behind, here, 0.0);
+	vec4 bent_behind = texture2DLod(s_behind, there, 0.0);
 	float bent_z = behind_z(there);
-	if (bent_z > surface_z)
+	if (bent_z > surface_z && orig_behind.a > 0.05 && bent_behind.a > 0.05)
 	{
 		ground_z = bent_z;
 	}
 	else
 	{
-		there = here; // Something in front of the water
+		there = here; // Keep underwater Mario and characters crisp without ghost copies
+		bent_behind = orig_behind;
 	}
-	vec3 ground_color = texture2DLod(s_behind, there, 0.0).rgb;
+	vec3 ground_color = bent_behind.rgb;
 	if (ground_z > FAR_Z)
 	{
 		ground_color /= max(DAY_LIGHT, vec3_splat(0.1)); // It has it already

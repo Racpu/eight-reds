@@ -546,6 +546,43 @@ static float canvas_at(float u, float v, float *rgb, float *rough) {
     return 0.45f + 0.35f * weave + 0.20f * (stroke - 0.5f);
 }
 
+static float stump_at(float u, float v, float *rgb, float *rough) {
+    float dx = u - 0.5f, dy = v - 0.5f;
+    float r = sqrtf(dx * dx + dy * dy);
+    float ang = atan2f(dy, dx);
+    float warp = 0.022f * (layered_noise(u, v, 4, 4, 3, 911) - 0.5f)
+                 + 0.010f * sinf(ang * 3.0f + 0.7f) * smooth_between(0.04f, 0.35f, r)
+                 + 0.006f * cosf(ang * 5.0f - 1.2f) * smooth_between(0.10f, 0.42f, r);
+    float rw = fmaxf(0.0f, r + warp);
+    float ringPos = rw * 24.0f + 0.28f * layered_noise(u, v, 10, 10, 3, 937);
+    float ringF = ringPos - floorf(ringPos);
+    float darkRing = smooth_between(0.68f, 0.88f, ringF) * (1.0f - smooth_between(0.92f, 1.0f, ringF));
+    float grain = layered_noise(u, v, 24, 24, 3, 953);
+    float fine = layered_noise(u, v, 48, 48, 2, 971);
+    // Subtle radial drying cracks radiating from near the heartwood
+    float crackAngle = fmodf((ang + 3.14159265f) / 6.2831853f * 7.0f + 0.35f * (layered_noise(u, v, 6, 6, 2, 983) - 0.5f), 1.0f);
+    if (crackAngle < 0.0f) crackAngle += 1.0f;
+    float crackDist = fabsf(crackAngle - 0.5f) * (0.35f + rw * 5.0f);
+    float crack = (1.0f - smooth_between(0.006f, 0.032f, crackDist)) * smooth_between(0.03f, 0.14f, rw) * (1.0f - smooth_between(0.32f, 0.45f, rw)) * 0.72f;
+    float heart = 1.0f - smooth_between(0.05f, 0.34f, rw);
+    float barkRim = smooth_between(0.42f, 0.47f, rw);
+    const float sap[3] = { 0.84f, 0.65f, 0.38f };
+    const float heartCol[3] = { 0.68f, 0.46f, 0.24f };
+    const float late[3] = { 0.52f, 0.31f, 0.14f };
+    const float bark[3] = { 0.30f, 0.18f, 0.10f };
+    for (int c = 0; c < 3; c++) {
+        float base = sap[c] + (heartCol[c] - sap[c]) * heart;
+        base = base + (late[c] - base) * (0.68f * darkRing);
+        base *= 0.90f + 0.16f * (grain - 0.5f) + 0.08f * (fine - 0.5f);
+        base = base + (bark[c] - base) * barkRim;
+        base *= 1.0f - 0.58f * crack;
+        rgb[c] = fminf(1.0f, fmaxf(0.0f, base));
+    }
+    float h = 0.56f + 0.16f * (1.0f - darkRing) + 0.10f * (grain - 0.5f) + 0.12f * barkRim - 0.38f * crack;
+    if (rough != NULL) *rough = 0.52f + 0.26f * darkRing + 0.18f * barkRim + 0.15f * crack;
+    return fminf(1.0f, fmaxf(0.0f, h));
+}
+
 static void draw_material(const char *kind, float *px, float *height, float *rough, int w) {
     for (int y = 0; y < w; y++) {
         for (int x = 0; x < w; x++) {
@@ -583,6 +620,8 @@ static void draw_material(const char *kind, float *px, float *height, float *rou
                 h = wetstone_at(u, v, &px[4 * i], &r);
             } else if (strcmp(kind, "=canvas") == 0) {
                 h = canvas_at(u, v, &px[4 * i], &r);
+            } else if (strcmp(kind, "=stump") == 0) {
+                h = stump_at(u, v, &px[4 * i], &r);
             } else {
                 marble_at(u, v, &px[4 * i]);
                 r = 0.16f + 0.25f * (1.0f - px[4 * i]);

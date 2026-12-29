@@ -43,46 +43,43 @@ vec3 weathered(vec3 c, vec3 p, vec3 n, vec3 own)
 	BRANCH
 	if (wet > 0.0)
 	{
-		// Realistic wet fabric: damp cloth darkens naturally (no plastic latex shell), with fine beaded raindrops & thin sliding droplets
-		float soak = smoothstep(0.0, 0.85, wet);
+		// Delicate natural wet fabric: subtle darkening with fine pinpoint raindrop beads & soft sliding trails
+		float soak = smoothstep(0.0, 0.90, wet);
 		float damp_patch = 0.60 * body_noise(own * 0.95) + 0.40 * body_noise(own * 2.2 + vec3_splat(7.0));
-		float k = smoothstep(damp_patch - 0.22, damp_patch + 0.18, wet * 1.32 - 0.08);
+		float k = smoothstep(damp_patch - 0.24, damp_patch + 0.20, wet * 1.25 - 0.10);
 		float grey = dot(c, vec3(0.3, 0.59, 0.11));
-		// Soaked fabric gets deeper and slightly richer in color without looking muddy on white gloves
-		vec3 wet_fabric = max(mix(vec3_splat(grey), c, 1.12), vec3_splat(0.0)) * mix(0.68, 0.86, smoothstep(0.38, 0.82, grey));
-		c = mix(c, wet_fabric, k * soak * 0.88);
+		vec3 wet_fabric = max(mix(vec3_splat(grey), c, 1.07), vec3_splat(0.0)) * mix(0.78, 0.91, smoothstep(0.38, 0.82, grey));
+		c = mix(c, wet_fabric, k * soak * 0.66);
 
 		vec3 half_v = normalize(light + view);
-		float up_face = smoothstep(0.10, 0.72, n.y);
-		float side_face = 1.0 - smoothstep(0.68, 0.96, abs(n.y));
+		float up_face = smoothstep(0.15, 0.78, n.y);
+		float side_face = 1.0 - smoothstep(0.66, 0.94, abs(n.y));
 
-		// Fine stationary raindrop beads sitting on his cap crown, brim, and shoulders
-		vec3 b_pos = own * 1.95;
+		// Fine sparse raindrop beads sitting delicately on his cap crown and shoulders
+		vec3 b_pos = own * 2.15;
 		vec3 b_cell = floor(b_pos);
 		vec3 b_f = fract(b_pos) - vec3_splat(0.5);
 		float b_rnd = body_hash(b_cell + vec3_splat(13.0));
 		vec3 b_off = (vec3(body_hash(b_cell + vec3_splat(3.0)), body_hash(b_cell + vec3_splat(19.0)), body_hash(b_cell + vec3_splat(37.0))) - vec3_splat(0.5)) * 0.44;
-		float b_rad = 0.16 + 0.12 * b_rnd;
-		float bead = step(0.42, b_rnd) * (1.0 - smoothstep(b_rad * 0.45, b_rad, length(b_f - b_off))) * (0.35 + 0.65 * up_face);
+		float b_rad = 0.12 + 0.08 * b_rnd;
+		float bead = step(0.56, b_rnd) * (1.0 - smoothstep(b_rad * 0.45, b_rad, length(b_f - b_off))) * (0.28 + 0.72 * up_face);
 
-		// Thin animated raindrops trickling downward along his cap sides, sleeves, and overalls
-		vec3 t_pos = vec3(own.x * 1.35 + sin(p.y * 0.08 + own.z * 0.5) * 0.18, p.y * 0.24 + OBJECT_TIME * 2.2, own.z * 1.35 + cos(p.y * 0.08 + own.x * 0.5) * 0.18);
+		// Delicate animated raindrops gliding down his cap sides, sleeves, and overalls
+		vec3 t_pos = vec3(own.x * 1.45 + sin(p.y * 0.08 + own.z * 0.5) * 0.16, p.y * 0.26 + OBJECT_TIME * 2.0, own.z * 1.45 + cos(p.y * 0.08 + own.x * 0.5) * 0.16);
 		vec3 t_cell = floor(t_pos);
 		vec3 t_f = fract(t_pos) - vec3_splat(0.5);
 		float t_rnd = body_hash(t_cell + vec3_splat(51.0));
-		// Elongated teardrop shape: rounded bright head at bottom, delicate wet trail above
-		vec3 td = vec3(t_f.x * 2.4, t_f.y * 0.85, t_f.z * 2.4);
-		float drop_head = step(0.52, t_rnd) * (1.0 - smoothstep(0.16, 0.34, length(td))) * side_face;
-		float trail = step(0.52, t_rnd) * (1.0 - smoothstep(0.06, 0.16, length(t_f.xz))) * smoothstep(-0.45, 0.42, t_f.y) * side_face * 0.38;
+		vec3 td = vec3(t_f.x * 2.6, t_f.y * 0.90, t_f.z * 2.6);
+		float drop_head = step(0.64, t_rnd) * (1.0 - smoothstep(0.14, 0.28, length(td))) * side_face;
+		float trail = step(0.64, t_rnd) * (1.0 - smoothstep(0.05, 0.13, length(t_f.xz))) * smoothstep(-0.42, 0.40, t_f.y) * side_face * 0.26;
 
-		// Micro-normal perturbation strictly inside droplets so each drop catches a crisp pinpoint specular highlight
-		vec3 drop_n = normalize(n + normalize(b_f - b_off + vec3_splat(0.001)) * bead * 0.55 + vec3(t_f.x, -0.35, t_f.z) * drop_head * 0.55);
-		float drop_spec = pow(saturate(dot(drop_n, half_v)), 110.0) * (bead * 0.85 + drop_head * 0.95);
-		// Very gentle damp fabric sheen (subtle, never plastic/waxy) + crisp drop highlights + delicate wet trails
-		float damp_sheen = pow(saturate(dot(n, half_v)), 24.0) * 0.10 + pow(1.0 - saturate(dot(n, view)), 4.0) * 0.09;
+		// Crisp pinpoint glint strictly inside droplets, keeping fabric natural and understated
+		vec3 drop_n = normalize(n + normalize(b_f - b_off + vec3_splat(0.001)) * bead * 0.48 + vec3(t_f.x, -0.35, t_f.z) * drop_head * 0.48);
+		float drop_spec = pow(saturate(dot(drop_n, half_v)), 130.0) * (bead * 0.48 + drop_head * 0.55);
+		float damp_sheen = pow(saturate(dot(n, half_v)), 26.0) * 0.055 + pow(1.0 - saturate(dot(n, view)), 4.2) * 0.05;
 		float droplets = saturate(bead + drop_head);
-		c *= 1.0 - (droplets * 0.10 + trail * 0.08) * k * soak;
-		c += vec3(0.92, 0.97, 1.0) * (damp_sheen * k * soak + (drop_spec + droplets * 0.14 + trail * 0.10) * saturate(wet * 1.5)) * (vec3_splat(1.0) - 0.42 * saturate(c));
+		c *= 1.0 - (droplets * 0.05 + trail * 0.04) * k * soak;
+		c += vec3(0.92, 0.97, 1.0) * (damp_sheen * k * soak + (drop_spec + droplets * 0.065 + trail * 0.05) * saturate(wet * 1.3)) * (vec3_splat(1.0) - 0.45 * saturate(c));
 	}
 	BRANCH
 	if (mud > 0.0)

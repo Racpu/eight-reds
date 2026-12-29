@@ -506,12 +506,14 @@ static void update_micro_details(struct MarioState *m, const struct WeatherHere 
         sBreathTimer = 45;
     }
 
-    // Wing Cap aerodynamic condensation trails off both wingtips during flight
-    if ((m->flags & MARIO_WING_CAP) && (m->action == ACT_FLYING || m->action == ACT_FLYING_TRIPLE_JUMP)) {
+    // Wing Cap aerodynamic condensation trails off both wingtips during flight (slightly richer in rain)
+    bool is_flying = (m->action == ACT_FLYING || m->action == ACT_FLYING_TRIPLE_JUMP);
+    if ((m->flags & MARIO_WING_CAP) && is_flying) {
         if ((gGlobalTimer & 1) == 0) {
             float side = ((gGlobalTimer >> 1) & 1) ? 34.0f : -34.0f;
             float spd = fminf(fmaxf(m->forwardVel / 48.0f, 0.35f), 1.0f);
-            spawn_clean_burst(m, BURST_BREATH, -18.0f, side, 72.0f, 0.34f * spd);
+            float rainBoost = here->rain > 0.10f ? (1.0f + 0.30f * here->rain) : 1.0f;
+            spawn_clean_burst(m, BURST_BREATH, -20.0f, side, 62.0f, 0.30f * spd * rainBoost);
         }
         if (m->forwardVel > 44.0f && (gGlobalTimer % 10) == 0) {
             controls_rumble(0.06f, 0.14f, 60);
@@ -534,18 +536,24 @@ static void update_micro_details(struct MarioState *m, const struct WeatherHere 
         }
     }
 
-    // Tiny raindrop splashes bouncing off Mario's cap crown and shoulders while standing/running in the rain
-    if (here->rain > 0.12f && sCleanKind != CLEAN_WATER) {
+    // Subtle occasional raindrop splashes on Mario's cap only when standing/walking upright (never floating above wings in flight or crouches)
+    unsigned int actGroup = m->action & ACT_GROUP_MASK;
+    bool uprightOnFoot = !is_flying
+                         && (actGroup == ACT_GROUP_STATIONARY || actGroup == ACT_GROUP_MOVING)
+                         && !(m->action & ACT_FLAG_SHORT_HITBOX)
+                         && m->action != ACT_STOMACH_SLIDE && m->action != ACT_DIVE_SLIDE
+                         && m->action != ACT_BUTT_SLIDE && m->action != ACT_CROUCH_SLIDE;
+    if (here->rain > 0.20f && uprightOnFoot && sCleanKind != CLEAN_WATER) {
         static int sRainHitTimer;
-        int hitPeriod = here->rain > 0.65f ? 3 : 5;
+        int hitPeriod = here->rain > 0.70f ? 14 : 22;
         if (++sRainHitTimer >= hitPeriod) {
             sRainHitTimer = 0;
             u32 h = gGlobalTimer * 2654435761u;
             bool onHat = ((h >> 24) & 3u) != 0u;
-            float fwd = onHat ? ((float) ((h >> 16) % 18) - 9.0f) : ((float) ((h >> 16) % 12) - 6.0f);
-            float side = onHat ? ((float) ((h >> 8) % 20) - 10.0f) : (((h >> 20) & 1u) ? 20.0f : -20.0f);
-            float height = onHat ? 148.0f : 108.0f;
-            spawn_clean_burst(m, BURST_WATER, fwd, side, height, 0.08f + 0.05f * here->rain);
+            float fwd = onHat ? ((float) ((h >> 16) % 14) - 7.0f) : ((float) ((h >> 16) % 10) - 5.0f);
+            float side = onHat ? ((float) ((h >> 8) % 16) - 8.0f) : (((h >> 20) & 1u) ? 18.0f : -18.0f);
+            float height = onHat ? 136.0f : 104.0f;
+            spawn_clean_burst(m, BURST_WATER, fwd, side, height, 0.032f + 0.022f * here->rain);
         }
     }
 

@@ -195,20 +195,26 @@ void main()
 					}
 				}
 			}
+			// Do not project underwater Mario's shadow onto the water surface right above him
+			bool water_above_player = !on_caster && !edge && drawn.a < 0.95 && PLAYER.y < world.y + 45.0
+			                          && length(world.xz - PLAYER.xz) < 160.0;
 			// The color of an edge is partly that of the caster and partly that of what is behind it, and so is its shadow.
 			// With only one of them there would be bright dots around trees.
-			LOOP
-			for (int j = 0; j < (edge ? 2 : 1); j++)
+			if (!water_above_player)
 			{
-				bool caster = edge ? j == 0 : on_caster;
-				vec3 place = world;
-				if (edge)
+				LOOP
+				for (int j = 0; j < (edge ? 2 : 1); j++)
 				{
-					ivec2 at = j == 0 ? caster_pixel : ground_pixel;
-					place = from_view(through_screen((vec2(at) + vec2_splat(0.5)) / PICTURE_SIZE) * distance_of(texelFetch(s_tex1, at, 0).r));
+					bool caster = edge ? j == 0 : on_caster;
+					vec3 place = world;
+					if (edge)
+					{
+						ivec2 at = j == 0 ? caster_pixel : ground_pixel;
+						place = from_view(through_screen((vec2(at) + vec2_splat(0.5)) / PICTURE_SIZE) * distance_of(texelFetch(s_tex1, at, 0).r));
+					}
+					float part = !edge ? amount : j == 0 ? 1.0 - drawn.a : drawn.a;
+					shadow += shadow_at(place, caster) * part * (caster ? 0.85 : 1.0);
 				}
-				float part = !edge ? amount : j == 0 ? 1.0 - drawn.a : drawn.a;
-				shadow += shadow_at(place, caster) * part * (caster ? 0.85 : 1.0);
 			}
 		}
 		if (has_sun_sh)
