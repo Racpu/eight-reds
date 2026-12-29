@@ -238,6 +238,56 @@ static void collect_local_lamps(struct SceneDay *day, s32 startSlot, f32 nightBo
         }
     }
 
+    // Add world-themed ambient point lighting from Peach's Castle paintings, skylight & stained glass
+    if (gCurrLevelNum == LEVEL_CASTLE && day->num_lamps < MAX_SCENE_LAMPS) {
+        struct CastlePaintingLight {
+            s32 area;
+            f32 pos[3];
+            f32 col[3];
+            f32 reach;
+            f32 strength;
+        };
+        static const struct CastlePaintingLight sPaintingLights[] = {
+            // Area 1: Grand Hall & Ground-Floor Painting Rooms
+            { 1, { -1023.0f,  210.0f,   742.0f }, { 1.00f, 0.88f, 0.58f }, 860.0f, 0.44f }, // Central sun skylight bounce
+            { 1, { -7040.0f, 1080.0f, -5830.0f }, { 1.00f, 0.64f, 0.78f }, 780.0f, 0.52f }, // Peach stained glass window
+            { 1, { -5020.0f,  680.0f,  -154.0f }, { 0.36f, 0.88f, 0.46f }, 720.0f, 0.46f }, // Bob-omb Battlefield
+            { 1, {   -51.0f,   70.0f, -4305.0f }, { 0.98f, 0.78f, 0.38f }, 720.0f, 0.46f }, // Whomp's Fortress
+            { 1, {  4100.0f,  680.0f,  -538.0f }, { 0.18f, 0.74f, 0.98f }, 720.0f, 0.48f }, // Jolly Roger Bay
+            { 1, { -2611.0f,  -30.0f, -4152.0f }, { 0.52f, 0.84f, 1.00f }, 720.0f, 0.46f }, // Cool, Cool Mountain
+            // Area 2: Upper Floors
+            { 2, {  -967.0f, 1580.0f,    40.0f }, { 0.24f, 0.80f, 0.96f }, 740.0f, 0.48f }, // Wet-Dry World
+            { 2, { -4450.0f, 1540.0f,  2880.0f }, { 0.32f, 0.88f, 0.44f }, 680.0f, 0.44f }, // Tiny-Huge Island (Tiny)
+            { 2, { -5320.0f, 2100.0f, -3040.0f }, { 0.32f, 0.88f, 0.44f }, 960.0f, 0.48f }, // Tiny-Huge Island (Huge)
+            { 2, {  -547.0f, 1480.0f,  3650.0f }, { 0.48f, 0.80f, 1.00f }, 620.0f, 0.44f }, // Tall, Tall Mountain
+            { 2, {     0.0f, 2900.0f,  7030.0f }, { 1.00f, 0.72f, 0.24f }, 760.0f, 0.52f }, // Tick Tock Clock
+            { 2, {  2980.0f, 1740.0f,  -271.0f }, { 0.56f, 0.86f, 1.00f }, 740.0f, 0.48f }, // Snowman's Land
+            // Area 3: Castle Basement
+            { 3, { -1690.0f, -840.0f, -3740.0f }, { 1.00f, 0.34f, 0.10f }, 800.0f, 0.58f }, // Lethal Lava Land
+            { 3, { -2410.0f, -900.0f, -1075.0f }, { 1.00f, 0.74f, 0.26f }, 760.0f, 0.50f }, // Shifting Sand Land
+            { 3, {  1950.0f, -1120.0f, -2120.0f }, { 0.62f, 0.80f, 0.98f }, 820.0f, 0.50f }, // Hazy Maze Cave
+            { 3, {  3250.0f, -680.0f,  1587.0f }, { 0.14f, 0.68f, 0.96f }, 840.0f, 0.52f }, // Dire, Dire Docks
+        };
+        for (s32 i = 0; i < (s32) ARRAY_COUNT(sPaintingLights) && day->num_lamps < MAX_SCENE_LAMPS; i++) {
+            const struct CastlePaintingLight *pl = &sPaintingLights[i];
+            if (pl->area != gCurrAreaIndex) {
+                continue;
+            }
+            f32 dx = pl->pos[0] - px, dy = pl->pos[1] - py, dz = pl->pos[2] - pz;
+            if (dx * dx + dy * dy + dz * dz > 3400.0f * 3400.0f) {
+                continue;
+            }
+            day->lamps[day->num_lamps++] = (struct SceneLamp) {
+                .position = { pl->pos[0], pl->pos[1], pl->pos[2] },
+                .half_width = pl->strength,
+                .half_height = 1.0f,
+                .color = { pl->col[0], pl->col[1], pl->col[2] },
+                .reach = pl->reach,
+                .kind = 2,
+            };
+        }
+    }
+
     // Add warm upward volcanic bounce glow in Lethal Lava Land, Fire Sea, and Bowser 2
     if ((gCurrLevelNum == LEVEL_LLL || gCurrLevelNum == LEVEL_BITFS || gCurrLevelNum == LEVEL_BOWSER_2)
         && day->num_lamps < MAX_SCENE_LAMPS) {
@@ -255,12 +305,24 @@ static void collect_local_lamps(struct SceneDay *day, s32 startSlot, f32 nightBo
 }
 
 static void update_atmosphere_extras(const struct SceneDay *day) {
-    // Castle Grand Hall skylight volumetric sunbeam onto the iconic central sun medallion
-    if (configBloom && gCurrLevelNum == LEVEL_CASTLE && gCurrAreaIndex == 1 && !gSceneEffects.underwater) {
+    // Castle interior: Grand Hall skylight sunbeam + Stained Glass projection + polished marble reflections
+    if (configBloom && gCurrLevelNum == LEVEL_CASTLE && !gSceneEffects.underwater) {
         gSceneEffects.castle_sun[0] = -1023.0f;
         gSceneEffects.castle_sun[1] = 0.0f;
         gSceneEffects.castle_sun[2] = 742.0f;
-        gSceneEffects.castle_sun[3] = 0.90f;
+        if (gCurrAreaIndex == 1) {
+            // Mood reflects active time of day setting: 0.90 bright day gold, 0.75 sunset amber, 0.60 night moonbeam
+            f32 mood = 0.90f;
+            if (configDaytime == 2 || (configDaytime == 1 && sTime >= 0.61f && sTime <= 0.72f)) {
+                mood = 0.75f;
+            } else if (configDaytime == 3 || (configDaytime == 1 && sTime > 0.72f && sTime < 0.95f)) {
+                mood = 0.60f;
+            }
+            gSceneEffects.castle_sun[3] = mood;
+        } else {
+            // Areas 2 & 3 (Upstairs & Basement): enable glossy polished marble floor reflections without Grand Hall skylight
+            gSceneEffects.castle_sun[3] = 0.20f;
+        }
     } else {
         gSceneEffects.castle_sun[3] = 0.0f;
     }

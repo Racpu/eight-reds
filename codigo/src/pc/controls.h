@@ -29,6 +29,7 @@ enum Action {
 #define KEY_F      0x21
 #define KEY_G      0x22
 #define KEY_H      0x23
+#define KEY_C      0x2E
 #define KEY_LSHIFT 0x2A
 #define KEY_RSHIFT 0x36
 #define KEY_SPACE  0x39

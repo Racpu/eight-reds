@@ -27,6 +27,7 @@ uniform vec4 u_sky[13];
 #define MOON      u_sky[9].xyz
 #define RAINBOW   u_sky[9].w
 #define USUAL_TOP     u_sky[10].rgb // These are of the original
+#define HORIZON_STYLE u_sky[10].a   // 1 = green/alpine kingdom, 2 = snowy peaks, 3 = desert mesas, 4 = high-altitude cloud sea
 #define USUAL_HORIZON u_sky[11]
 #define USUAL_CLOUD   u_sky[12]
 
@@ -109,6 +110,164 @@ vec3 rainbow_at(vec3 d, vec3 sun_dir, float strength)
 	return (bow1 + bow2 + vec3_splat(inner)) * horizon_fade * strength;
 }
 
+// Ridged multi-octave 1D mountain profile around the horizon (periodic in azimuth via sin/cos)
+float ridge_height(vec2 dir, float freq, float phase, float sharpness)
+{
+	vec2 p = dir * freq + vec2(phase, phase * 0.73);
+	float n1 = 1.0 - abs(water_noise(p).x);
+	float n2 = 1.0 - abs(water_noise(p * 2.13 + vec2(4.7, -3.1)).x);
+	float n3 = 1.0 - abs(water_noise(p * 4.47 + vec2(-8.2, 6.4)).x);
+	float h = pow(saturate(n1), sharpness) * 0.58 + pow(saturate(n2), sharpness) * 0.28 + n3 * 0.14;
+	return saturate(h);
+}
+
+// "The World Beyond": layered distant mountain ranges, alpine peaks, desert mesas & moving high-altitude cloud sea
+vec4 distant_vista(SkyLook l, vec3 sun_dir, vec3 horizon_col, float night, float warm, float storm)
+{
+	if (HORIZON_STYLE < 0.5)
+	{
+		return vec4_splat(0.0);
+	}
+	vec2 hdir = normalize(l.d.xz + vec2_splat(1e-5));
+	float el = l.d.y;
+	vec3 mist_col = mix(horizon_col, HAZE * mix(0.82, 0.96, SNOWS), saturate(0.32 + 0.55 * storm));
+	vec3 sun_tint = mix(vec3(1.0, 0.96, 0.88), vec3(1.0, 0.66, 0.34), warm);
+	float sun_dot = saturate(dot(hdir, normalize(sun_dir.xz + vec2_splat(1e-5))));
+
+	// Style 4: High-altitude moving sea of volumetric clouds below the level (WF, TTM, RR, Wing Cap)
+	if (HORIZON_STYLE > 3.5)
+	{
+		vec4 out_col = vec4_splat(0.0);
+		// Faint distant alpine spires piercing the cloud deck right at the horizon
+		if (el > -0.06 && el < 0.14)
+		{
+			vec2 pdir = normalize(hdir + CAMERA.xz * 0.000004);
+			float h_spire = -0.02 + 0.115 * ridge_height(pdir, 2.35, 11.4, 1.85);
+			float mask = 1.0 - smoothstep(h_spire - 0.004, h_spire + 0.004, el);
+			if (mask > 0.001)
+			{
+				vec2 eps = vec2(-hdir.y, hdir.x) * 0.014;
+				float slope = (ridge_height(normalize(pdir + eps), 2.35, 11.4, 1.85) - ridge_height(normalize(pdir - eps), 2.35, 11.4, 1.85)) * 18.0;
+				float lit = saturate(0.45 + 0.45 * slope * dot(eps / 0.014, normalize(sun_dir.xz + vec2_splat(1e-5))) + 0.25 * sun_dot);
+				vec3 rock = mix(vec3(0.32, 0.38, 0.54), vec3(0.76, 0.82, 0.92), smoothstep(0.035, 0.09, el)) * mix(1.0, 0.32, night);
+				rock *= mix(vec3(0.62, 0.70, 0.88), sun_tint, lit);
+				vec3 col = mix(rock, mist_col, saturate(0.58 + 0.32 * storm));
+				out_col = vec4(col, mask * 0.82);
+			}
+		}
+		// Moving sunlit valley cloud sea filling the expanse below the floating island
+		if (el < 0.045)
+		{
+			float below = smoothstep(0.045, -0.055, el);
+			float depth_denom = max(-el + 0.085, 0.075);
+			vec2 cq = l.d.xz / depth_denom * 0.85 - TRAVEL * 1.35 + CAMERA.xz * 0.00005;
+			float c1 = puffs(cq * 0.65, 0.02, SKY_TIME * 1.1, 4);
+			float c2 = puffs(cq * 1.45 + vec2(12.4, -7.8) - TRAVEL * 0.4, 0.03, SKY_TIME * 1.3, 3);
+			float billow = saturate(c1 * 0.65 + c2 * 0.45);
+			float lit = smoothstep(0.28, 0.86, billow);
+			vec3 cloud_shadow = mix(mix(vec3(0.50, 0.62, 0.82), vec3(0.42, 0.30, 0.48), warm), vec3(0.08, 0.12, 0.24), night);
+			vec3 cloud_top = mix(mix(vec3(0.96, 0.98, 1.0), vec3(1.0, 0.78, 0.54), warm), vec3(0.36, 0.44, 0.62), night);
+			vec3 sea_col = mix(cloud_shadow, cloud_top, lit);
+			sea_col += sun_tint * (0.20 * pow(sun_dot, 5.0) * (1.0 - night) * (1.0 - storm) * lit);
+			sea_col = mix(sea_col, mist_col, saturate(smoothstep(-0.24, 0.03, el) * 0.68 + 0.35 * storm));
+			float sea_a = below * smoothstep(0.18, 0.62, billow + 0.28 * below);
+			out_col.rgb = mix(out_col.rgb, sea_col, sea_a);
+			out_col.a = max(out_col.a, sea_a * 0.92);
+		}
+		return out_col;
+	}
+
+	// Styles 1..3: Multi-layer distant 3D-shaded mountain ranges framing the horizon
+	if (el < -0.055 || el > 0.21)
+	{
+		return vec4_splat(0.0);
+	}
+	bool is_snow = HORIZON_STYLE > 1.5 && HORIZON_STYLE < 2.5;
+	bool is_desert = HORIZON_STYLE > 2.5;
+	vec3 col = vec3_splat(0.0);
+	float alpha = 0.0;
+	vec2 tang = vec2(-hdir.y, hdir.x);
+	float side_sun = dot(tang, normalize(sun_dir.xz + vec2_splat(1e-5)));
+
+	// 3 layers: 0 = far towering alpine range, 1 = mid ridges, 2 = lower forested foothills / canyon bluffs
+	for (int layer = 0; layer < 3; layer++)
+	{
+		float lf = float(layer);
+		float parallax = (layer == 0 ? 0.000003 : layer == 1 ? 0.000007 : 0.000013);
+		vec2 pdir = normalize(hdir + CAMERA.xz * parallax);
+		float freq = layer == 0 ? (is_snow ? 2.6 : is_desert ? 2.1 : 2.3)
+		           : layer == 1 ? (is_snow ? 3.8 : is_desert ? 3.4 : 3.6)
+		           : (is_snow ? 5.2 : is_desert ? 4.8 : 5.0);
+		float phase = layer == 0 ? 3.7 : layer == 1 ? 19.2 : 41.5;
+		float sharp = is_snow ? 1.85 : is_desert ? 1.15 : (layer == 0 ? 1.60 : 1.15);
+		float raw_h = ridge_height(pdir, freq, phase, sharp);
+		if (is_desert)
+		{
+			// Terraced flat-top sandstone mesas & dunes
+			raw_h = mix(raw_h, floor(raw_h * 3.5 + 0.35) / 3.5, layer == 2 ? 0.45 : 0.28);
+		}
+		float base_el = layer == 0 ? 0.008 : layer == 1 ? -0.004 : -0.014;
+		float amp = layer == 0 ? (is_snow ? 0.165 : is_desert ? 0.115 : 0.135)
+		          : layer == 1 ? (is_snow ? 0.115 : is_desert ? 0.080 : 0.088)
+		          : (is_snow ? 0.068 : is_desert ? 0.050 : 0.052);
+		float h = base_el + amp * raw_h;
+		float mask = 1.0 - smoothstep(h - 0.0028, h + 0.0028, el);
+		if (mask > 0.001)
+		{
+			vec2 eps = tang * 0.012;
+			float h_r = ridge_height(normalize(pdir + eps), freq, phase, sharp);
+			float h_l = ridge_height(normalize(pdir - eps), freq, phase, sharp);
+			float slope = clamp((h_r - h_l) * 14.0, -1.0, 1.0);
+			float lit = saturate(0.46 + 0.44 * slope * side_sun + 0.20 * sun_dot);
+			float peak_frac = saturate((el - base_el) / max(amp, 0.01));
+
+			vec3 mat_col;
+			if (is_snow)
+			{
+				vec3 glacier = vec3(0.34, 0.46, 0.66);
+				vec3 snow_cap = vec3(0.90, 0.94, 0.99);
+				mat_col = mix(glacier, snow_cap, smoothstep(0.24, 0.68, peak_frac + 0.22 * lit));
+			}
+			else if (is_desert)
+			{
+				vec3 ochre = vec3(0.76, 0.50, 0.28);
+				vec3 sand = vec3(0.90, 0.72, 0.44);
+				float strata = 0.5 + 0.5 * sin(peak_frac * 22.0 + lf * 2.0);
+				mat_col = mix(ochre, sand, 0.35 + 0.35 * strata + 0.20 * peak_frac);
+			}
+			else
+			{
+				vec3 forest = layer == 2 ? vec3(0.16, 0.38, 0.18) : vec3(0.20, 0.36, 0.28);
+				vec3 alpine = vec3(0.36, 0.42, 0.54);
+				vec3 snow_tip = vec3(0.88, 0.92, 0.98);
+				mat_col = mix(forest, alpine, smoothstep(0.30, 0.72, peak_frac));
+				if (layer == 0)
+				{
+					mat_col = mix(mat_col, snow_tip, smoothstep(0.68, 0.90, peak_frac));
+				}
+			}
+
+			vec3 shadow_side = mix(vec3(0.46, 0.56, 0.78), vec3(0.46, 0.30, 0.48), warm);
+			vec3 light_side = mix(vec3(1.05, 1.02, 0.96), vec3(1.12, 0.76, 0.48), warm);
+			mat_col *= mix(shadow_side, light_side, lit) * mix(1.0, 0.22, night);
+			// Golden/silver atmospheric rim along ridge crest near sun
+			float ridge_rim = smoothstep(h - 0.014, h, el) * pow(sun_dot, 4.0) * (1.0 - storm);
+			mat_col += sun_tint * ridge_rim * (0.28 + 0.28 * warm) * (1.0 - night);
+
+			// Atmospheric perspective: distant layers dissolve gently into horizon haze
+			float aerial = (layer == 0 ? 0.62 : layer == 1 ? 0.40 : 0.20) + 0.22 * (1.0 - peak_frac) + 0.32 * storm;
+			mat_col = mix(mat_col, mist_col, saturate(aerial));
+
+			// Soft fade at the very bottom below the horizon so mountains blend into the sea/terrain edge
+			float bottom_fade = smoothstep(-0.050, -0.008, el);
+			float layer_a = mask * bottom_fade;
+			col = mix(col, mat_col, layer_a);
+			alpha = max(alpha, layer_a);
+		}
+	}
+	return vec4(col, alpha);
+}
+
 // The rain hides what is far away
 vec4 usual_sky(vec2 at, vec3 top, vec4 horizon, vec4 cloud)
 {
@@ -163,6 +322,16 @@ vec4 usual_sky(vec2 at, vec3 top, vec4 horizon, vec4 cloud)
 		}
 		alpha = max(alpha, max(cover * max(step(0.001, cloud.a), STORM), bow_alpha)) * edge;
 		result = vec4(saturate(c) * alpha, alpha);
+	}
+	BRANCH
+	if (HORIZON_STYLE > 0.5)
+	{
+		vec4 vista = distant_vista(l, SUN, horizon.rgb, 0.0, 0.0, STORM);
+		if (vista.a > 0.001)
+		{
+			result.rgb = result.rgb * (1.0 - vista.a) + vista.rgb * vista.a;
+			result.a = result.a * (1.0 - vista.a) + vista.a;
+		}
 	}
 	return result;
 }
@@ -380,6 +549,16 @@ vec4 day_sky(vec2 at, vec3 behind)
 			below += clear * (0.25 + 0.75 * ripples) * (0.75 * under_sun * vec3(1.0, 0.62, 0.28) + 0.42 * under_moon * vec3(0.62, 0.74, 1.0));
 		}
 		result = vec4(saturate(c) * edge + below * (1.0 - edge), 1.0 - (1.0 - edge) * KEPT);
+	}
+	BRANCH
+	if (HORIZON_STYLE > 0.5)
+	{
+		vec4 vista = distant_vista(l, DISC, HORIZON.rgb, NIGHT, WARM, STORM);
+		if (vista.a > 0.001)
+		{
+			result.rgb = result.rgb * (1.0 - vista.a) + vista.rgb * vista.a;
+			result.a = result.a * (1.0 - vista.a) + vista.a;
+		}
 	}
 	return result;
 }

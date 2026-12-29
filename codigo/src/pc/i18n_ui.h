@@ -408,13 +408,16 @@ static const struct UiTranslation sUiTable[] = {
     // Toasts & Photo Mode
     { "Visuals: Classic", { "Visuais: Clássico", "Visuales: Clásico", "Visuels: Classique", "Grafica: Classico", "Optik: Klassisch" } },
     { "Visuals: Enhanced", { "Visuais: Melhorado", "Visuales: Mejorado", "Visuels: Amélioré", "Grafica: Migliorato", "Optik: Erweitert" } },
-    { "Photo: WASD fly, T time, G weather, F bokeh, P PNG, F3 exit", {
-        "Foto: WASD voar, T hora, G clima, F foco, P PNG, F3 sair",
-        "Foto: WASD volar, T hora, G clima, F bokeh, P PNG, F3 salir",
-        "Photo: WASD vol, T heure, G météo, F flou, P PNG, F3 quitter",
-        "Foto: WASD vola, T ora, G meteo, F sfoca, P PNG, F3 esci",
-        "Foto: WASD Flug, T Zeit, G Wetter, F Bokeh, P PNG, F3 Ende"
+    { "Photo: WASD fly, C camera, T time, G weather, F bokeh, P PNG, F3 exit", {
+        "Foto: WASD voar, C câmara, T hora, G clima, F foco, P PNG, F3 sair",
+        "Foto: WASD volar, C cámara, T hora, G clima, F bokeh, P PNG, F3 salir",
+        "Photo: WASD vol, C caméra, T heure, G météo, F flou, P PNG, F3 quitter",
+        "Foto: WASD vola, C camera, T ora, G meteo, F sfoca, P PNG, F3 esci",
+        "Foto: WASD Flug, C Kamera, T Zeit, G Wetter, F Bokeh, P PNG, F3 Ende"
     } },
+    { "Camera: Free", { "Câmara: Livre", "Cámara: Libre", "Caméra: Libre", "Camera: Libera", "Kamera: Frei" } },
+    { "Camera: Smooth flyover", { "Câmara: Voo suave", "Cámara: Vuelo suave", "Caméra: Survol fluide", "Camera: Volo fluido", "Kamera: Sanfter Flug" } },
+    { "Camera: Cinematic orbit", { "Câmara: Órbita cinemat.", "Cámara: Órbita cinemát.", "Caméra: Orbite ciné", "Camera: Orbita cinema", "Kamera: Kino-Orbit" } },
     { "Saved screenshot to screenshots/", {
         "Captura guardada em screenshots/",
         "Captura guardada en screenshots/",

@@ -316,40 +316,156 @@ void main()
 	{
 		c += texture2DLod(s_bloom, gl_FragCoord.xy / PICTURE_SIZE, 0.0).rgb * 0.28 * (vec3_splat(1.0) - c);
 	}
-	// Volumetric sunbeams (Peach's Castle Grand Hall skylight + outdoor atmospheric god rays)
+	// Polished marble floor screen-space reflections & volumetric sunbeams inside Peach's Castle + outdoor god rays
 	if (u_under.a == 0.0)
 	{
 		vec3 view_dir = normalize(world - CAMERA);
-		if (u_effects[3].w > 0.01)
+		// Glossy polished marble floor reflections inside Peach's Castle (all floors, excluding red carpet & characters)
+		if (u_effects[3].w > 0.05 && depth < 1.0 && drawn.a > 0.5 && geo_n.y > 0.90 && z < 3400.0)
 		{
-			// Volumetric golden light cone streaming from the ceiling skylight onto the central sun carpet
+			float is_carpet = smoothstep(0.10, 0.28, c.r - max(c.g, c.b));
+			float is_marble = (1.0 - is_carpet) * smoothstep(0.14, 0.42, max(c.r, max(c.g, c.b)));
+			float fresnel = pow(1.0 - saturate(dot(geo_n, -view_dir)), 2.4);
+			float refl_amt = is_marble * (0.09 + 0.34 * fresnel) * (1.0 - smoothstep(2200.0, 3400.0, z));
+			if (refl_amt > 0.01)
+			{
+				vec3 rdir = normalize(reflect(view_dir, geo_n));
+				vec3 refl_col = vec3_splat(0.0);
+				float refl_hit = 0.0;
+				float step_dists[6];
+				step_dists[0] = 65.0;
+				step_dists[1] = 155.0;
+				step_dists[2] = 285.0;
+				step_dists[3] = 460.0;
+				step_dists[4] = 690.0;
+				step_dists[5] = 980.0;
+				for (int s = 0; s < 6; s++)
+				{
+					vec3 sp = world + rdir * step_dists[s];
+					vec3 sv = seen(sp - CAMERA);
+					if (sv.z <= NEAR_Z + 10.0)
+					{
+						continue;
+					}
+					vec2 suv = on_screen(sv);
+					if (suv.x < 0.02 || suv.x > 0.98 || suv.y < 0.02 || suv.y > 0.98)
+					{
+						continue;
+					}
+					ivec2 spix = ivec2(clamp(suv * PICTURE_SIZE, vec2_splat(0.0), PICTURE_SIZE - vec2_splat(1.0)));
+					float sd = texelFetch(s_tex1, spix, 0).r;
+					if (sd < 1.0)
+					{
+						float sz = distance_of(sd);
+						float diff = sv.z - sz;
+						if (diff > -18.0 && diff < 260.0)
+						{
+							// Soft 3-tap blur for natural satin-polished marble sheen
+							vec3 s0 = texelFetch(s_tex0, spix, 0).rgb;
+							vec3 s1 = texelFetch(s_tex0, clamp(spix + ivec2(2, 0), ivec2(0, 0), last), 0).rgb;
+							vec3 s2 = texelFetch(s_tex0, clamp(spix + ivec2(0, 2), ivec2(0, 0), last), 0).rgb;
+							float edge = smoothstep(0.02, 0.14, min(min(suv.x, 1.0 - suv.x), min(suv.y, 1.0 - suv.y)));
+							refl_col = (s0 * 0.5 + s1 * 0.25 + s2 * 0.25) * DAY_LIGHT;
+							refl_hit = edge * (1.0 - smoothstep(140.0, 260.0, max(diff, 0.0)));
+							break;
+						}
+					}
+				}
+				// Soft skylight sheen fallback when reflected ray looks straight up
+				vec3 env_fallback = mix(vec3(0.42, 0.44, 0.52), vec3(0.86, 0.80, 0.66), saturate(rdir.y));
+				vec3 final_refl = mix(env_fallback * 0.35, refl_col, refl_hit);
+				c = mix(c, final_refl, refl_amt * (0.35 + 0.65 * refl_hit));
+			}
+		}
+
+		if (u_effects[3].w > 0.45)
+		{
+			// Volumetric light cone streaming from the Grand Hall skylight onto the central Sun Medallion
+			// u_effects[3].w encodes lighting mood: ~0.90 day gold, ~0.75 sunset amber, ~0.60 moonbeam silver-blue
 			vec3 shaft_base = u_effects[3].xyz;
+			float is_moon = 1.0 - smoothstep(0.62, 0.70, u_effects[3].w);
+			float is_sunset = smoothstep(0.68, 0.74, u_effects[3].w) * (1.0 - smoothstep(0.80, 0.87, u_effects[3].w));
+			vec3 sun_col = mix(mix(vec3(1.0, 0.91, 0.66), vec3(1.0, 0.64, 0.34), is_sunset), vec3(0.56, 0.74, 1.0), is_moon);
+			float beam_str = mix(0.38, 0.28, is_moon);
 			float max_t = min(depth < 1.0 ? length(world - CAMERA) : 3200.0, 3200.0);
 			float dither = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
 			float beam = 0.0;
-			for (int i = 0; i < 8; i++)
+			for (int i = 0; i < 12; i++)
 			{
-				float t = max_t * (float(i) + dither) / 8.0;
+				float t = max_t * (float(i) + dither) / 12.0;
 				vec3 pt = CAMERA + view_dir * t;
 				float h = pt.y - shaft_base.y;
 				if (h > 5.0 && h < 1950.0)
 				{
 					float hfrac = saturate(h / 1950.0);
-					// Gently narrows toward the ceiling skylight and spreads onto the sun medallion floor
-					float rad = mix(430.0, 210.0, hfrac);
+					float rad = mix(445.0, 215.0, hfrac);
 					vec2 off = pt.xz - shaft_base.xz - vec2(h * 0.04, -h * 0.03);
 					float r = length(off);
-					float cone = (1.0 - smoothstep(rad * 0.18, rad, r));
-					// Soft fluted sunbeam rays + slow drifting dust shimmer
+					float cone = (1.0 - smoothstep(rad * 0.14, rad, r));
 					float ang = atan2(off.y, off.x);
-					float flutes = 0.72 + 0.28 * sin(ang * 5.0 + TIME_NOW * 0.12) * cos(ang * 3.0 - h * 0.0025);
-					float motes = 0.85 + 0.15 * sin(pt.x * 0.045 + TIME_NOW * 0.8) * cos(pt.y * 0.035 - TIME_NOW * 0.5);
-					float vert = smoothstep(5.0, 140.0, h) * (1.0 - smoothstep(1680.0, 1950.0, h));
-					beam += cone * cone * flutes * motes * vert * (max_t / 2400.0);
+					float flutes = 0.68 + 0.32 * sin(ang * 6.0 + TIME_NOW * 0.14) * cos(ang * 4.0 - h * 0.0028);
+					float motes = 0.82 + 0.18 * sin(pt.x * 0.048 + TIME_NOW * 0.85) * cos(pt.y * 0.038 - TIME_NOW * 0.55);
+					float vert = smoothstep(5.0, 125.0, h) * (1.0 - smoothstep(1680.0, 1950.0, h));
+					beam += cone * cone * flutes * motes * vert * (max_t / 2300.0);
 				}
 			}
-			vec3 sun_col = vec3(1.0, 0.90, 0.64);
-			c += sun_col * (beam / 8.0) * 0.34 * u_effects[3].w * (vec3_splat(1.0) - 0.55 * saturate(c));
+			c += sun_col * (beam / 12.0) * beam_str * (vec3_splat(1.0) - 0.52 * saturate(c));
+
+			// Luminous sunlit pool directly on the central Sun Medallion floor
+			if (depth < 1.0 && geo_n.y > 0.85 && abs(world.y - shaft_base.y) < 42.0)
+			{
+				float fr = length(world.xz - shaft_base.xz);
+				float pool_glow = (1.0 - smoothstep(140.0, 440.0, fr));
+				float rays = 0.82 + 0.18 * sin(atan2(world.z - shaft_base.z, world.x - shaft_base.x) * 8.0 + TIME_NOW * 0.18);
+				c += sun_col * pool_glow * pool_glow * rays * 0.24 * (vec3_splat(1.0) - 0.45 * saturate(c));
+			}
+
+			// Princess's Secret Slide stained glass window: diagonal pastel rose/gold/sky light shaft & floor projection
+			vec3 sg_win = vec3(-7178.0, 1140.0, -5989.0);
+			if (length(CAMERA.xz - sg_win.xz) < 2500.0)
+			{
+				vec3 sg_dir = normalize(vec3(0.56, -0.44, 0.70));
+				vec3 sg_right = normalize(cross(vec3(0.0, 1.0, 0.0), sg_dir));
+				vec3 sg_up = cross(sg_dir, sg_right);
+				vec3 sg_beam = vec3_splat(0.0);
+				for (int i = 0; i < 8; i++)
+				{
+					float t = max_t * (float(i) + dither) / 8.0;
+					vec3 pt = CAMERA + view_dir * t;
+					vec3 rel = pt - sg_win;
+					float along = dot(rel, sg_dir);
+					if (along > -60.0 && along < 960.0 && pt.y > 812.0)
+					{
+						float u = dot(rel, sg_right) / mix(220.0, 320.0, saturate(along / 960.0));
+						float v = dot(rel, sg_up) / mix(270.0, 360.0, saturate(along / 960.0));
+						float mask = (1.0 - smoothstep(0.35, 1.0, length(vec2(u, v))));
+						float fade = smoothstep(-40.0, 90.0, along) * (1.0 - smoothstep(680.0, 960.0, along));
+						// Peach's stained glass palette: sky-blue border, crown gold top, rose-pink dress center
+						vec3 stain = mix(vec3(0.45, 0.78, 1.0), vec3(1.0, 0.56, 0.74), smoothstep(0.65, 0.15, abs(u)));
+						stain = mix(stain, vec3(1.0, 0.86, 0.42), smoothstep(0.15, 0.65, v));
+						sg_beam += stain * mask * mask * fade * (max_t / 1900.0);
+					}
+				}
+				c += (sg_beam / 8.0) * mix(0.42, 0.24, is_moon) * (vec3_splat(1.0) - 0.50 * saturate(c));
+
+				// Crisp colorful stained-glass caustic projected onto the room floor below the window (y ~ 819)
+				if (depth < 1.0 && geo_n.y > 0.85 && abs(world.y - 819.0) < 45.0)
+				{
+					vec3 frel = world - sg_win;
+					float falong = dot(frel, sg_dir);
+					if (falong > 120.0 && falong < 1100.0)
+					{
+						float fu = dot(frel, sg_right) / 285.0;
+						float fv = dot(frel, sg_up) / 310.0;
+						float fr2 = length(vec2(fu, fv));
+						float fmask = (1.0 - smoothstep(0.45, 1.02, fr2));
+						float lead = 0.80 + 0.20 * cos(fu * 10.0) * cos(fv * 10.0);
+						vec3 fcol = mix(vec3(0.42, 0.76, 1.0), vec3(1.0, 0.52, 0.74), smoothstep(0.62, 0.12, abs(fu)));
+						fcol = mix(fcol, vec3(1.0, 0.88, 0.38), smoothstep(0.10, 0.60, fv));
+						c += fcol * fmask * fmask * lead * mix(0.44, 0.22, is_moon) * (vec3_splat(1.0) - 0.40 * saturate(c));
+					}
+				}
+			}
 		}
 		if (u_effects[2].x > 0.01 && OPEN_SKY > 0.5)
 		{

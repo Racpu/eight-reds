@@ -23,14 +23,21 @@ void main()
 	}
 	else if (kind == 2 && raw < 1.0)
 	{
-		// Real colored omnidirectional point light (stars, coins, Amps) illuminating floors, walls & Mario
+		// Real colored directional-aware point light (paintings, stars, coins, Amps) illuminating floors, walls & Mario
 		vec3 world = from_view(through_screen((vec2(pixel) + vec2_splat(0.5)) / PICTURE_SIZE) * z);
-		float away = length(world - v_lamp0.xyz);
+		vec3 to_l = v_lamp0.xyz - world;
+		float away = length(to_l);
 		float close = saturate(1.0 - away / max(v_lamp0.w, 1.0));
-		float falloff = close * close * (0.65 + 0.35 * close);
+		float falloff = close * close * (0.62 + 0.38 * close);
+		vec3 gn = normalize(cross(dFdx(world), dFdy(world)) + vec3(0.0, 1e-6, 0.0));
+		if (dot(gn, CAMERA - world) < 0.0)
+		{
+			gn = -gn;
+		}
+		float ndl = 0.52 + 0.48 * saturate(dot(gn, to_l / max(away, 1.0)));
 		vec3 c = texelFetch(s_tex0, pixel, 0).rgb;
 		vec3 tint = v_lamp1.xyz;
-		light = (c * 0.85 + vec3_splat(0.06)) * tint * falloff * 0.72;
+		light = (c * 0.88 + vec3_splat(0.055)) * tint * falloff * ndl * 0.78;
 	}
 	else if (kind == 3)
 	{
@@ -60,6 +67,14 @@ void main()
 			float gull = (1.0 - smoothstep(thickness * 0.4, thickness, abs(v_at.y - arch))) * (1.0 - smoothstep(0.75, 0.92, ax));
 			light = v_lamp1.xyz * gull * 0.55;
 		}
+	}
+	else if (kind == 5)
+	{
+		// Drifting sunlit golden dust mote floating inside Peach's Castle skylight & stained glass beams
+		float r = length(v_at.xy);
+		float soft = 0.42 * pow(saturate(1.0 - r), 2.4) + (1.0 - smoothstep(0.08, 0.24, r));
+		float vis = smoothstep(-6.0, 16.0, z - v_at.z);
+		light = v_lamp1.xyz * soft * vis * 0.85;
 	}
 	else if (kind == 0 && raw < 1.0)
 	{

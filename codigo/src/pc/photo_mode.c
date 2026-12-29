@@ -24,9 +24,11 @@ static bool sRequestedFromMenu;
 static bool sHideUi;
 static bool sScreenshotPending;
 static int sDofMode; // 0 = off, 1 = soft, 2 = strong
+static int sCamMode; // 0 = free, 1 = smooth flyover, 2 = cinematic orbit around Mario
 static unsigned int sOrigDaytime, sOrigWeather;
-static Vec3f sPos;
-static f32 sYaw, sPitch; // In SM64 angle units (65536 = full circle)
+static Vec3f sPos, sVel;
+static f32 sYaw, sPitch, sYawVel, sPitchVel; // In SM64 angle units (65536 = full circle)
+static f32 sOrbitAngle, sOrbitRadius, sOrbitHeight, sOrbitSpeed;
 static f32 sFov = 45.0f;
 static uint32_t sPrevPad;
 
@@ -50,6 +52,13 @@ static void enter_photo_mode(void) {
     sPitch = clampf((f32) pitch, -14500.0f, 14500.0f);
     sFov = 45.0f;
     sDofMode = 0;
+    sCamMode = 0;
+    sVel[0] = sVel[1] = sVel[2] = 0.0f;
+    sYawVel = sPitchVel = 0.0f;
+    sOrbitAngle = 0.0f;
+    sOrbitRadius = 460.0f;
+    sOrbitHeight = 150.0f;
+    sOrbitSpeed = 0.011f;
     sHideUi = false;
     sOrigDaytime = configDaytime;
     sOrigWeather = configWeather;
@@ -58,7 +67,7 @@ static void enter_photo_mode(void) {
     controls_set_photo_mode(true);
     controls_get_pad_state(NULL, NULL, NULL, NULL, &sPrevPad);
     play_sound(SOUND_MENU_CAMERA_ZOOM_IN, gGlobalSoundSource);
-    options_menu_show_toast("Photo: WASD fly, T time, G weather, F bokeh, P PNG, F3 exit");
+    options_menu_show_toast("Photo: WASD fly, C camera, T time, G weather, F bokeh, P PNG, F3 exit");
 }
 
 static void exit_photo_mode(void) {
@@ -68,6 +77,9 @@ static void exit_photo_mode(void) {
     sActive = false;
     sHideUi = false;
     sDofMode = 0;
+    sCamMode = 0;
+    sVel[0] = sVel[1] = sVel[2] = 0.0f;
+    sYawVel = sPitchVel = 0.0f;
     configDaytime = sOrigDaytime;
     configWeather = sOrigWeather;
     gSceneEffects.dof_strength = 0.0f;
@@ -154,8 +166,20 @@ void photo_mode_update(void) {
     if (controls_key_down(KEY_RIGHT)) turn += 520.0f;
     if (controls_key_down(KEY_UP))    tilt -= 380.0f;
     if (controls_key_down(KEY_DOWN))  tilt += 380.0f;
-    sYaw -= turn;
-    sPitch = clampf(sPitch - tilt, -14500.0f, 14500.0f);
+    if (sCamMode == 1) {
+        // Silky damped cinematic flyover rotation
+        sYawVel += (-turn * 0.35f - sYawVel) * 0.16f;
+        sPitchVel += (-tilt * 0.35f - sPitchVel) * 0.16f;
+        sYaw += sYawVel;
+        sPitch = clampf(sPitch + sPitchVel, -14500.0f, 14500.0f);
+    } else if (sCamMode == 0) {
+        sYaw -= turn;
+        sPitch = clampf(sPitch - tilt, -14500.0f, 14500.0f);
+    } else {
+        // In orbit mode, mouse/arrows gently nudge orbit angle & elevation
+        sOrbitAngle -= turn * 0.00018f;
+        sOrbitHeight = clampf(sOrbitHeight + tilt * 0.08f, -120.0f, 1200.0f);
+    }
     if (sYaw > 65536.0f || sYaw < -65536.0f) {
         sYaw -= sYaw > 0.0f ? 65536.0f : -65536.0f;
     }
@@ -173,6 +197,26 @@ void photo_mode_update(void) {
     }
     if (controls_take_hotkey(KEY_R)) {
         sFov = 45.0f;
+    }
+
+    // Cycle cinematic camera mode: Free / Smooth flyover / Auto-Orbit (C / R3)
+    if (controls_take_hotkey(KEY_C) || (padNew & (1u << PAD_R3))) {
+        static const char *sCamLabels[3] = { "Camera: Free", "Camera: Smooth flyover", "Camera: Cinematic orbit" };
+        sCamMode = (sCamMode + 1) % 3;
+        sVel[0] = sVel[1] = sVel[2] = 0.0f;
+        sYawVel = sPitchVel = 0.0f;
+        if (sCamMode == 2 && gMarioState != NULL) {
+            f32 dx = sPos[0] - gMarioState->pos[0];
+            f32 dz = sPos[2] - gMarioState->pos[2];
+            sOrbitRadius = clampf(sqrtf(dx * dx + dz * dz), 160.0f, 2200.0f);
+            sOrbitHeight = clampf(sPos[1] - (gMarioState->pos[1] + 65.0f), -80.0f, 1200.0f);
+            sOrbitAngle = atan2f(dx, dz);
+            sOrbitSpeed = 0.011f;
+        }
+        play_sound(SOUND_MENU_CHANGE_SELECT, gGlobalSoundSource);
+        if (!sHideUi) {
+            options_menu_show_toast(sCamLabels[sCamMode]);
+        }
     }
 
     // Live Photo Mode creative tools: Time of day (T / Y), Weather (G / Left), Bokeh DoF (F / Right), Hide UI (H), Screenshot (P / F12)
@@ -251,10 +295,43 @@ void photo_mode_update(void) {
         speed *= 0.35f;
     }
 
-    for (s32 i = 0; i < 3; i++) {
-        sPos[i] += (fwd[i] * moveFwd + right[i] * moveRight) * speed;
+    if (sCamMode == 2 && gMarioState != NULL) {
+        // Auto-Orbit smoothly circles around Mario for trailer-style cinematic shots
+        sOrbitRadius = clampf(sOrbitRadius - moveFwd * speed * 0.45f, 120.0f, 3200.0f);
+        sOrbitHeight = clampf(sOrbitHeight + moveUp * speed * 0.40f, -120.0f, 1600.0f);
+        if (fabsf(moveRight) > 0.05f) {
+            sOrbitSpeed = clampf(sOrbitSpeed + moveRight * 0.0008f, -0.045f, 0.045f);
+        }
+        sOrbitAngle += sOrbitSpeed;
+        f32 targetX = gMarioState->pos[0] + sinf(sOrbitAngle) * sOrbitRadius;
+        f32 targetY = gMarioState->pos[1] + 65.0f + sOrbitHeight;
+        f32 targetZ = gMarioState->pos[2] + cosf(sOrbitAngle) * sOrbitRadius;
+        sPos[0] += (targetX - sPos[0]) * 0.14f;
+        sPos[1] += (targetY - sPos[1]) * 0.14f;
+        sPos[2] += (targetZ - sPos[2]) * 0.14f;
+        Vec3f focusPt = { gMarioState->pos[0], gMarioState->pos[1] + 68.0f, gMarioState->pos[2] };
+        f32 dist = 0.0f;
+        s16 oPitch = 0, oYaw = 0;
+        vec3f_get_dist_and_angle(sPos, focusPt, &dist, &oPitch, &oYaw);
+        sYaw = (f32) oYaw;
+        sPitch = clampf((f32) oPitch, -14500.0f, 14500.0f);
+    } else if (sCamMode == 1) {
+        // Silky damped flyover velocity with gentle cinematic inertia
+        f32 desired[3] = {
+            (fwd[0] * moveFwd + right[0] * moveRight) * speed * 0.85f,
+            (fwd[1] * moveFwd + moveUp) * speed * 0.85f,
+            (fwd[2] * moveFwd + right[2] * moveRight) * speed * 0.85f,
+        };
+        for (s32 i = 0; i < 3; i++) {
+            sVel[i] += (desired[i] - sVel[i]) * 0.10f;
+            sPos[i] += sVel[i];
+        }
+    } else {
+        for (s32 i = 0; i < 3; i++) {
+            sPos[i] += (fwd[i] * moveFwd + right[i] * moveRight) * speed;
+        }
+        sPos[1] += moveUp * speed;
     }
-    sPos[1] += moveUp * speed;
 }
 
 void photo_mode_apply_camera(Vec3f pos, Vec3f focus) {

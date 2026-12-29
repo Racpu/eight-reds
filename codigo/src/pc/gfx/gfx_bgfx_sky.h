@@ -8,11 +8,12 @@ enum SkyKind { SKY_USUAL, SKY_BLACK_TREES, SKY_ABOVE_SEA, SKY_AMONG_CLOUDS, NUM_
 struct Lamp {
     float position[3], reach;
     float facing[3], half_width;
-    float half_height, strength, kind, unused; // Kind: 0 = window, 1 = firefly, 2 = colored point light, 3 = butterfly, 4 = seagull
+    float half_height, strength, kind, unused; // Kind: 0 = window, 1 = firefly, 2 = colored point light, 3 = butterfly, 4 = seagull, 5 = castle sunbeam dust mote
 };
 #define MAX_FIREFLIES 180
 #define MAX_BUTTERFLIES 36
 #define MAX_SEAGULLS 10
+#define MAX_CASTLE_DUST 58
 #define FIREFLY_SPACING 390.0f
 
 static struct {
@@ -89,6 +90,12 @@ static void gfx_bgfx_draw_sky(int background) {
         u[8][3] = day->own_haze * (1.0f - day->night);
         memcpy(u[9], day->moon, sizeof(day->moon));
     }
+    // Distant 3D mountain horizons & moving high-altitude cloud sea ("The World Beyond")
+    u[10][3] = background == 0 ? 1.0f
+             : background == 4 ? 2.0f
+             : background == 5 ? 3.0f
+             : (background == 3 || background == 8) ? 4.0f
+             : 0.0f;
     // Natural rainbow after rain showers (while puddles glisten and sun returns) or during light sunshowers
     if (scene->open_sky && scene->snow <= 0.0f && configRain && configWeather != 1 && day->night < 0.38f) {
         const float day_vis = fmaxf(0.0f, 1.0f - day->night / 0.38f);
@@ -245,21 +252,89 @@ static int add_seagulls(struct Lamp *list, float visible) {
     return count;
 }
 
+// Drifting sunlit golden dust motes floating inside Peach's Castle skylight & stained glass beams
+static int add_castle_dust(struct Lamp *list, float beam_mood) {
+    const struct SceneEffects *scene = &gSceneEffects;
+    const float time = scene->particles.time;
+    const float bx = scene->castle_sun[0], by = scene->castle_sun[1], bz = scene->castle_sun[2];
+    const bool is_moon = beam_mood < 0.66f;
+    const bool is_sunset = !is_moon && beam_mood < 0.82f;
+    const float cr = is_moon ? 0.72f : 1.00f;
+    const float cg = is_moon ? 0.86f : is_sunset ? 0.76f : 0.94f;
+    const float cb = is_moon ? 1.00f : is_sunset ? 0.48f : 0.68f;
+    int count = 0;
+
+    // 42 golden motes inside the Grand Hall skylight column
+    for (int i = 0; i < 42; i++) {
+        uint32_t seed = (uint32_t) (i + 1) * 2654435761u ^ 0x517cc1b7u;
+        float r0 = firefly_random(&seed), r1 = firefly_random(&seed), r2 = firefly_random(&seed), r3 = firefly_random(&seed);
+        float ang = r0 * 6.2831853f + time * (0.05f + 0.04f * r3) * ((i & 1) ? 1.0f : -1.0f);
+        float rad = (35.0f + 335.0f * sqrtf(r1));
+        float h = fmodf(r2 * 1020.0f + time * (10.0f + 9.0f * r3), 1020.0f) + 45.0f;
+        float px = bx + cosf(ang) * rad + 26.0f * sinf(time * 0.42f + r0 * 6.28f);
+        float py = by + h;
+        float pz = bz + sinf(ang) * rad + 26.0f * cosf(time * 0.37f + r1 * 6.28f);
+        float dx = px - scene->camera[0], dy = py - scene->camera[1], dz = pz - scene->camera[2];
+        float away = sqrtf(dx * dx + dy * dy + dz * dz);
+        if (away > 2400.0f) {
+            continue;
+        }
+        float twinkle = 0.45f + 0.55f * sinf(time * (1.2f + 1.8f * r3) + r0 * 25.0f);
+        float edge = 1.0f - fminf(fmaxf((away - 1500.0f) / 900.0f, 0.0f), 1.0f);
+        list[count++] = (struct Lamp) {
+            .position = { px, py, pz },
+            .reach = 5.5f + 3.5f * r3 + 0.003f * away,
+            .facing = { cr, cg, cb },
+            .strength = 0.52f * twinkle * edge,
+            .kind = 5.0f,
+        };
+    }
+
+    // 16 rose-gold motes inside the Princess's Secret Slide stained glass sunbeam
+    const float sx = -7030.0f, sy = 840.0f, sz = -5810.0f;
+    float sdx = scene->camera[0] - sx, sdz = scene->camera[2] - sz;
+    if (sdx * sdx + sdz * sdz < 2400.0f * 2400.0f) {
+        for (int i = 0; i < 16; i++) {
+            uint32_t seed = (uint32_t) (i + 71) * 2246822519u ^ 0x9e3779b9u;
+            float r0 = firefly_random(&seed), r1 = firefly_random(&seed), r2 = firefly_random(&seed), r3 = firefly_random(&seed);
+            float ang = r0 * 6.2831853f + time * 0.06f;
+            float rad = 20.0f + 220.0f * sqrtf(r1);
+            float h = fmodf(r2 * 480.0f + time * (8.0f + 7.0f * r3), 480.0f) + 25.0f;
+            float px = sx + cosf(ang) * rad;
+            float py = sy + h;
+            float pz = sz + sinf(ang) * rad;
+            float twinkle = 0.48f + 0.52f * sinf(time * (1.3f + 1.6f * r3) + r1 * 21.0f);
+            float r_col = (i % 3 == 0) ? 1.00f : (i % 3 == 1) ? 1.00f : 0.65f;
+            float g_col = (i % 3 == 0) ? 0.68f : (i % 3 == 1) ? 0.90f : 0.88f;
+            float b_col = (i % 3 == 0) ? 0.82f : (i % 3 == 1) ? 0.54f : 1.00f;
+            list[count++] = (struct Lamp) {
+                .position = { px, py, pz },
+                .reach = 5.0f + 3.0f * r3,
+                .facing = { r_col, g_col, b_col },
+                .strength = 0.58f * twinkle * (is_moon ? 0.6f : 1.0f),
+                .kind = 5.0f,
+            };
+        }
+    }
+    return count;
+}
+
 // On the finished picture, in the last view. The scene is what it was made from.
 static void draw_lamps(const struct Target *from) {
     const struct SceneEffects *scene = &gSceneEffects;
     const struct SceneDay *day = &scene->day;
     const bool has_night = day->active && day->night > 0.0f;
     const bool has_local = day->num_lamps > 0;
+    const bool has_castle_dust = configParticles > 0 && configBloom && !scene->underwater && scene->castle_sun[3] > 0.45f;
     const bool sunny_day = scene->open_sky && !scene->underwater && (!day->active || day->night < 0.25f) && scene->wetness < 0.15f && scene->snow <= 0.0f;
     const float butterfly_vis = (sunny_day && scene->particles.visible && scene->particles.leaves > 0.15f)
         ? fminf(1.0f, scene->particles.leaves * 1.4f) * (1.0f - scene->wetness * 6.0f) * (day->active ? 1.0f - day->night * 4.0f : 1.0f) : 0.0f;
     const float seagull_vis = (sunny_day && configParticles > 0 && scene->clouds < 0.65f)
         ? (1.0f - scene->clouds) * (day->active ? 1.0f - day->night * 4.0f : 1.0f) : 0.0f;
-    if (!scene->valid || (!has_night && !has_local && butterfly_vis <= 0.01f && seagull_vis <= 0.01f)) {
+    if (!scene->valid || (!has_night && !has_local && !has_castle_dust && butterfly_vis <= 0.01f && seagull_vis <= 0.01f)) {
         return;
     }
-    static struct Lamp list[MAX_SCENE_LAMPS + MAX_FIREFLIES + MAX_BUTTERFLIES + MAX_SEAGULLS];
+    static struct Lamp list[MAX_SCENE_LAMPS + MAX_FIREFLIES + MAX_BUTTERFLIES + MAX_SEAGULLS + MAX_CASTLE_DUST];
     int count = 0;
     const float time = scene->particles.time;
     float on = day->active ? fminf(fmaxf((day->night - 0.15f) / 0.5f, 0.0f), 1.0f) : 1.0f;
@@ -331,6 +406,9 @@ static void draw_lamps(const struct Target *from) {
     }
     if (seagull_vis > 0.01f) {
         count += add_seagulls(list + count, seagull_vis);
+    }
+    if (has_castle_dust) {
+        count += add_castle_dust(list + count, scene->castle_sun[3]);
     }
     if (count == 0) {
         return;

@@ -751,7 +751,9 @@ Surface surface_of(vec4 original, vec2 uv, vec2 uvdx, vec2 uvdy, vec3 p, vec3 dx
 	}
 	if (GLOSS0 > 0.0)
 	{
-		made.shine = GLOSS0 * l.hollow * (0.52 * pow(facing, 50.0) + 0.28 * glancing) * mix(vec3(1.0, 0.98, 0.94), SKY, 0.32);
+		vec3 g_refl = reflect(-view, bumped);
+		float hall_band = 0.62 + 0.38 * smoothstep(-0.1, 0.75, g_refl.y);
+		made.shine = GLOSS0 * l.hollow * (0.58 * pow(facing, 56.0) + 0.36 * glancing * hall_band) * mix(vec3(1.0, 0.98, 0.93), SKY, 0.32);
 	}
 	// Crisp icy crystalline sheen & Mario Odyssey-style sunlit diamond snow micro-sparkles (CCM, SL)
 	{
