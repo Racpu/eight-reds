@@ -598,7 +598,7 @@ static void gfx_bgfx_draw_tree(int index) {
     distance = sqrtf(distance) * scene->tan_half_fov / 0.41f / fmaxf(tree->scale, 0.1f);
     struct HdMaterial *bark = hd_textures_photo("bark_brown_02");
     const bool photo = bark != NULL && hd_material_ready(bark);
-    set_tree(tree, fminf(fmaxf(1500.0f / fmaxf(distance, 1.0f), 0.22f), 1.0f), 0.0f, photo, 78.0f);
+    set_tree(tree, fminf(fmaxf(3400.0f / fmaxf(distance, 1.0f), 0.45f), 1.0f), 0.0f, photo, 78.0f);
     bgfx_set_texture(1, sPlants.bark, photo ? bark->colors[0]->handle : sTextures[0].handle, SMOOTH_FILTER);
     bgfx_set_texture(2, sPlants.bark_relief, photo ? bark->reliefs[0]->handle : sTextures[0].handle, SMOOTH_FILTER);
     // The shader says how much of a pixel is covered in the alpha, but what stays there is 0: trees are like casters

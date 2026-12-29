@@ -20,7 +20,7 @@ uniform vec4 u_effects[4]; // [0]: footprints, occlusion, bloom, vivid; [1]: haz
 
 float shadow_at(vec3 p, bool on_caster)
 {
-	bool near_player = length(p.xz - PLAYER.xz) < 110.0 && abs(p.y - PLAYER.y) < 130.0;
+	bool near_player = length(p.xz - PLAYER.xz) < 75.0 && abs(p.y - PLAYER.y) < 120.0;
 	float size = u_air.z;
 	vec2 middle = (p.xz - MAP_CENTER.xz) / MAP_SIZE * 0.5 + vec2_splat(0.5);
 	float sum = 0.0;
@@ -50,8 +50,9 @@ float shadow_at(vec3 p, bool on_caster)
 					if (w > 0.0 && i >= 0 && j >= 0 && i < end && j < end)
 					{
 						vec4 t = texelFetch(s_shadows, ivec2(i, j), 0);
-						// A caster has no shadow on itself, but trees have, and what is above the player
-						float shade = !on_caster || t.b < 0.0 ? abs(t.b) : near_player && t.r > PLAYER.y + 160.0 - MAP_CENTER.y ? t.b : 0.0;
+						// Ground receives all shadows; Mario receives tree shadows (t.b < 0) and overhead casters;
+						// tree canopies do NOT self-shadow from the 2D shadow map (eliminates leaf shadow flicker while moving!)
+						float shade = !on_caster ? abs(t.b) : near_player ? (t.b < 0.0 ? abs(t.b) : (t.r > PLAYER.y + 160.0 - MAP_CENTER.y ? t.b : 0.0)) : 0.0;
 						// Not on what is higher than the caster, nor through the ground to the floor below
 						sum += w * shade * smoothstep(3.0, 12.0, t.r - y) * smoothstep(-190.0, -90.0, y - t.g);
 					}
