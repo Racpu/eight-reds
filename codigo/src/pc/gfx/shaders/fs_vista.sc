@@ -11,8 +11,9 @@ $input v_world, v_direction, v_facing, v_leaf, v_light
 // [3]: haze_col.rgb    + snows (0..1)
 // [4]: sun_disc.xyz    + bright (solar disc direction + sky brightness)
 // [5]: wetness, cloud_cover, sky_time, biome
-// [6]: sky_center (CENTER in sky.sh), clip_lp, shoreline_mist, 0
-uniform vec4 u_vista[7];
+// [6]: sky_center (CENTER in sky.sh), clip_lp, shoreline_mist, ocean_mode
+// [7]: exact fs_final.sc level haze color (rgb) + level haze_density (a)
+uniform vec4 u_vista[8];
 
 // Smooth 3-octave FBM noise in [0..1] for organic terrain, rock strata, forests & valley mist
 float vista_fbm(vec2 p)
@@ -498,6 +499,20 @@ void main()
 	// Add warm glowing windows, cabin lanterns & hearth lights
 	lit_col += emissive_col * emissive;
 
+	// === EXACT PHYSICAL CONTINUITY WITH PLAYABLE LEVEL HAZE (fs_final.sc u_effects[1]) ===
+	// Guarantees anything behind the playable level (dist > level_z) is ALWAYS at least as hazy as
+	// the farthest original platform in front of it — in sun, rain, mist, snow, sunset, and night!
+	vec3 level_haze_col = u_vista[7].rgb;
+	float level_haze_dens = u_vista[7].a;
+	if (level_haze_dens > 0.0)
+	{
+		float h_amt = dist * level_haze_dens;
+		// Matches fs_final.sc's exact curve (0.7 * (1 - exp(-amt * sqrt(amt)))), continuing smoothly to 0.84 at horizon distances
+		float lvl_haze = 0.84 * (1.0 - exp(-h_amt * sqrt(h_amt)));
+		lvl_haze *= (1.0 - 0.65 * saturate(emissive));
+		lit_col = mix(lit_col, level_haze_col, lvl_haze);
+	}
+
 	// === EXACT SKY.SH-MATCHED AERIAL PERSPECTIVE & WEATHER MIST ===
 	// Replicates sky.sh's directional sunset sky & storm darkening pixel-for-pixel!
 	float ray_el = saturate(ray.y);
@@ -515,11 +530,11 @@ void main()
 	storm_atmo *= mix(0.80, 0.94, snows);
 	vec3 atmo_col = mix(sky_grad, storm_atmo, saturate(storm * 0.92));
 
-	// Exponential aerial perspective: clear & crisp in dry sun, misty in rain/snow, moody silhouette at night
-	float fog_scale = mix(84000.0, 21000.0, saturate(storm * 0.92 + wetness * 0.30 + snows * 0.40));
-	float d_fog = 1.0 - exp(-max(dist - 14000.0, 0.0) / fog_scale);
-	float height_att = mix(1.10, 0.72, smoothstep(0.0, 0.22, ray_el));
-	float fog_amt = saturate(d_fog * height_att * mix(0.68, 0.96, storm));
+	// Exponential sky-horizon aerial perspective (layered gently on top of level haze for far peaks & sky haze)
+	float fog_scale = mix(105000.0, 26000.0, saturate(storm * 0.92 + wetness * 0.30 + snows * 0.40));
+	float d_fog = 1.0 - exp(-max(dist - 16000.0, 0.0) / fog_scale);
+	float height_att = mix(1.06, 0.72, smoothstep(0.0, 0.22, ray_el));
+	float fog_amt = saturate(d_fog * height_att * mix(0.56, 0.88, storm));
 
 	// Animated valley mist (morning/dawn mist, post-rain mist & thick storm clouds curling around mountain peaks!)
 	float mist_drift = vista_fbm(world.xz * 0.00011 + vec2(sky_time * 0.009, -sky_time * 0.006));

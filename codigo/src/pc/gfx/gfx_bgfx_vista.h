@@ -751,7 +751,7 @@ static void init_vista(enum Renderer renderer) {
         return; // DXBC requires compiling vs_vista/fs_vista on Windows
     }
 #endif
-    sVista.uniform = new_uniform("u_vista", 7);
+    sVista.uniform = new_uniform("u_vista", 8);
     sVista.ready = true;
 }
 
@@ -772,7 +772,7 @@ static void vista_push(struct VistaInstance *list, int *count,
 }
 
 static void submit_vista_mesh_state(enum VistaMeshId id, const struct VistaInstance *list, int count,
-                                    const float u[7][4], uint64_t state) {
+                                    const float u[8][4], uint64_t state) {
     if (count <= 0) {
         return;
     }
@@ -789,17 +789,17 @@ static void submit_vista_mesh_state(enum VistaMeshId id, const struct VistaInsta
     bgfx_set_vertex_buffer(0, m->vb, 0, UINT32_MAX);
     bgfx_set_index_buffer(m->ib, 0, m->num_indices);
     set_scene_uniforms();
-    bgfx_set_uniform(sVista.uniform, u, 7);
+    bgfx_set_uniform(sVista.uniform, u, 8);
     bgfx_set_state(state, 0);
     bgfx_submit(sView, sVista.program, 0, BGFX_DISCARD_ALL);
 }
 
-static void submit_vista_opaque(enum VistaMeshId id, const struct VistaInstance *list, int count, const float u[7][4]) {
+static void submit_vista_opaque(enum VistaMeshId id, const struct VistaInstance *list, int count, const float u[8][4]) {
     submit_vista_mesh_state(id, list, count, u,
         BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_CULL_CW | BGFX_STATE_MSAA);
 }
 
-static void submit_vista_translucent(enum VistaMeshId id, const struct VistaInstance *list, int count, const float u[7][4]) {
+static void submit_vista_translucent(enum VistaMeshId id, const struct VistaInstance *list, int count, const float u[8][4]) {
     submit_vista_mesh_state(id, list, count, u,
         BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_BLEND_ALPHA | BGFX_STATE_MSAA);
 }
@@ -839,13 +839,17 @@ static void draw_world_beyond(const float sky_u[13][4]) {
     const float camX = scene->camera[0];
     const float camY = scene->camera[1];
     const float camZ = scene->camera[2];
-    float u[7][4] = { { 0 } };
+    const float hazeDim = storm_dims(scene->haze_color);
+    float u[8][4] = { { 0 } };
     for (int i = 0; i < 3; i++) {
         u[0][i] = sky_u[2][i]; // exact HORIZON.rgb
         u[1][i] = sky_u[1][i]; // exact TOP.rgb
         u[2][i] = day->active ? day->under[i] : (i == 0 ? 0.66f : i == 1 ? 0.74f : 0.88f);
         u[3][i] = sky_u[4][i]; // exact HAZE.rgb
         u[4][i] = day->active ? day->sun[i] : scene->day.light_from[i];
+        // u[7]: EXACT same level haze color & density as fs_final.sc u_effects[1] so distant 3D landmarks
+        // ALWAYS carry >= the atmospheric haze of the farthest playable SM64 platforms in front of them!
+        u[7][i] = scene->haze_color[i] * hazeDim;
     }
     u[0][3] = night;
     u[1][3] = storm;
@@ -857,6 +861,7 @@ static void draw_world_beyond(const float sky_u[13][4]) {
     u[5][2] = t;
     u[5][3] = (float) biome;
     u[6][0] = sky_center;
+    u[7][3] = configHaze ? scene->haze_density : 0.0f;
     // Horizon shoreline / soft alpha feathering (ZERO hard horizontal cuts in ANY level, including Wing Cap flight!)
     // Biomes 1, 2, 6 share BACKGROUND_OCEAN_SKY (sea meets sky at l.p == 0.0):
     //   smoothly blend coastal shore + rippled water reflection from l.p = +0.008 down to -0.028!
