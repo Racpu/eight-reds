@@ -1,13 +1,6 @@
 #!/bin/bash
 # Compila o jogo em Linux a partir da ROM de quem o usa:
-#   lancador/construir_linux.sh ROM.z64 [--sem-texturas] [--sem-modelos] [--guardar]
-#
-#   --sem-texturas  fica com as texturas originais
-#   --sem-modelos   fica com as personagens originais
-#   --guardar       nao apaga o codigo e as transferencias no fim
-#
-# Com ER_LANCADOR=1 (usado por launcher_linux.py) escreve tambem "@passo TEXTO" e "@parte 0..1" (ou "@parte -1").
-# A ROM pode vir em ER_ROM.
+# lancador/construir_linux.sh ROM.z64 [--sem-texturas] [--sem-modelos] [--guardar]
 set -uo pipefail
 
 CODIGO=https://github.com/sm64-port/sm64-port.git
@@ -17,18 +10,7 @@ VERSAO_DO_CODIGO=$(sed -n 's/^VERSAO_DO_CODIGO=//p' "$AQUI/construir.sh" | tr -d
 JOGO=$NOSSO/jogo
 DADOS=${XDG_DATA_HOME:-$HOME/.local/share}/Eight Reds
 
-etapa() { echo; echo "== $1"; }
-falha() {
-    echo
-    echo "[ERROR] $1" >&2
-    exit 1
-}
-passo() {
-    echo "$1"
-    [ -z "${ER_LANCADOR:-}" ] || echo "@passo $1"
-}
-parte() { [ -z "${ER_LANCADOR:-}" ] || echo "@parte $1"; }
-partes() { if [ -n "${ER_LANCADOR:-}" ]; then cat; else cat >/dev/null; fi; }
+. "$AQUI/comum.sh"
 
 ROM=${ER_ROM:-} TEXTURAS=1 MODELOS=1 GUARDAR=0
 for a in "$@"; do
@@ -51,6 +33,10 @@ for cmd in gcc g++ make python3 git sdl2-config pkg-config; do
     command -v "$cmd" >/dev/null 2>&1 || falha "Missing required tool: $cmd"
 done
 pkg-config --exists libusb-1.0 || falha "Missing libusb-1.0 development package."
+if [ "$MODELOS" = 1 ]; then
+    command -v 7z >/dev/null 2>&1 || command -v bsdtar >/dev/null 2>&1 || \
+        falha "Missing 7z or bsdtar (needed to extract HD characters, or pass --sem-modelos)."
+fi
 
 TRABALHO=${ER_TRABALHO:-${XDG_CACHE_HOME:-$HOME/.cache}/eight-reds-compilar}
 case "$TRABALHO" in *[[:space:]]*) TRABALHO=/tmp/eight-reds-compilar-$(id -u) ;; esac
@@ -58,6 +44,11 @@ FONTE=$TRABALHO/codigo
 BGFX=${ER_BGFX:-$TRABALHO/bgfx}
 TRANSF=$TRABALHO/transferencias
 mkdir -p "$TRABALHO" "$TRANSF" "$DADOS" || falha "Could not create build folders."
+adquirir_bloqueio "$TRABALHO"
+
+precisa=1200
+[ "$TEXTURAS" = 1 ] && precisa=3000
+verificar_espaco "$TRABALHO" "$precisa"
 
 etapa "2/5 Game code"
 passo "Downloading the base code from github.com/sm64-port"
@@ -106,17 +97,6 @@ etapa "4/5 Preparing the game folder"
 parte -1
 mkdir -p "$JOGO" && strip -o "$JOGO/eight-reds" "$exe" || falha "Could not write to $JOGO."
 
-trocar() {
-    local nova=$1 lugar=$2
-    mkdir -p "$(dirname "$lugar")" && rm -rf "$lugar.nova" "$lugar.anterior" && cp -R "$nova" "$lugar.nova" || return 1
-    if [ -e "$lugar" ]; then mv "$lugar" "$lugar.anterior" || return 1; fi
-    if ! mv "$lugar.nova" "$lugar"; then
-        [ -e "$lugar.anterior" ] && mv "$lugar.anterior" "$lugar"
-        return 1
-    fi
-    rm -rf "$lugar.anterior"
-}
-
 conjuntos=1
 if [ "$TEXTURAS$MODELOS" != 00 ]; then
     etapa "5/5 HD textures and characters"
@@ -155,8 +135,8 @@ if [ "$TEXTURAS$MODELOS" != 00 ]; then
             fi
             if [ "$conjuntos" = 1 ]; then
                 gcc -O2 -pthread tools/make_texture_pack.c -o "$TRABALHO/make_texture_pack" -lm &&
-                    "$TRABALHO/make_texture_pack" "$receita" "$TRANSF/fotos" "$TRABALHO/texturas" "$TRANSF/imagens/gfx" &&
-                    [ -f "$TRABALHO/texturas/materiais.txt" ] || conjuntos=0
+                "$TRABALHO/make_texture_pack" "$receita" "$TRANSF/fotos" "$TRABALHO/texturas" "$TRANSF/imagens/gfx" &&
+                [ -f "$TRABALHO/texturas/materiais.txt" ] || conjuntos=0
             fi
         fi
         if [ "$conjuntos" = 1 ]; then
@@ -177,7 +157,6 @@ fi
 cd "$TRABALHO" || exit 1
 [ "$GUARDAR" = 1 ] || rm -rf "$FONTE"
 [ "$GUARDAR" = 1 ] || [ "$conjuntos" = 0 ] || rm -rf "$TRABALHO/modelos" "$TRABALHO/texturas" "$TRABALHO/receita.txt" "$TRANSF"
-parte 1
 echo
 echo "Done: jogo/eight-reds"
 echo "It has data from your ROM: it's only for you, don't share it."
@@ -185,3 +164,4 @@ if [ "$conjuntos" = 0 ]; then
     echo
     echo "[WARNING] The game is ready, but without the HD textures and characters. Try again to get them."
 fi
+fim "$JOGO/eight-reds"
