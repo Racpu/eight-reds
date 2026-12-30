@@ -4,7 +4,7 @@ $input v_tex, v_fog, v_input1, v_input2, v_input3, v_input4, v_surface, v_smooth
 
 void main()
 {
-	vec4 texel = mixed_inputs(texture2D(s_tex0, v_tex), texture2D(s_tex1, v_tex), v_input1, v_input2, v_input3, v_input4);
+	vec4 texel = mixed_inputs(filtered(s_tex0, v_tex, dFdx(v_tex), dFdy(v_tex)), filtered(s_tex1, v_tex, dFdx(v_tex), dFdy(v_tex)), v_input1, v_input2, v_input3, v_input4);
 	vec3 own = v_edges.xyz;
 	vec3 dx = dFdx(own);
 	vec3 dy = dFdy(own);

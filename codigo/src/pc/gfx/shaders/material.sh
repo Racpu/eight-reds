@@ -175,7 +175,7 @@ Layer sample_layer(sampler2D color, sampler2D relief, vec2 uv, vec3 gu, vec3 gv,
 	l.slope = -(slopes.x * normalize(gu) + slopes.y * normalize(gv)) / up_z * strength;
 	l.height = r.b;
 	l.hollow = mix(1.0, saturate((r.a - 0.2) / 0.8), min(strength, 1.0));
-	l.color = texture2DGrad(color, at, uvdx, uvdy).rgb;
+	l.color = filtered(color, at, uvdx, uvdy).rgb;
 	return l;
 }
 
